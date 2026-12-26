@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f6f5f0">
+  <title>Boardmania — Good games. Great stories.</title>
+  <link rel="stylesheet" href="/styles.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="/" aria-label="Boardmania home"><span class="brand-mark">✳</span> boardmania<span class="brand-dot">.</span></a>
+    <div class="topbar-right"><span class="header-note">YOUR GAME NIGHT COMPANION</span><button class="button button-outline small" id="new-group-top" type="button">+ New group</button></div>
+  </header>
+
+  <main>
+    <section id="welcome" class="welcome container">
+      <div class="welcome-copy">
+        <div class="eyebrow"><span class="eyebrow-dot"></span> FOR THE LOVE OF GAME NIGHT</div>
+        <h1>Good games.<br><em>Great stories.</em></h1>
+        <p>Remember the wins, the rivalries, and the one-more-rounds. Your group’s game night history, all in one place.</p>
+        <form id="create-form" class="create-form">
+          <label for="group-name">START YOUR GROUP</label>
+          <div class="create-row"><input id="group-name" name="name" maxlength="60" placeholder="Give your group a name" required><button class="button button-dark" type="submit">Create group <span>↗</span></button></div>
+          <p class="form-hint">No account needed. Share your group link to invite friends.</p>
+        </form>
+      </div>
+      <div class="welcome-art" aria-hidden="true">
+        <div class="art-label">A LITTLE FRIENDLY COMPETITION <span>✳</span></div>
+        <div class="art-center"><div class="die">✣</div><div class="art-title">THE GAME<br>NIGHT CLUB<span>™</span></div><div class="art-line"></div><div class="art-footer">GOOD FRIENDS. GREAT GAMES.<br>EVERY PLAY COUNTS.</div></div>
+        <div class="art-bottom"><span>EST. WHENEVER YOU PLAY</span><span>NO. 001</span></div>
+      </div>
+    </section>
+
+    <section id="dashboard" class="container dashboard" hidden>
+      <div class="dashboard-heading">
+        <div><div class="eyebrow"><span class="eyebrow-dot"></span> YOUR GROUP’S CORNER OF THE INTERNET</div><h1 id="group-title"></h1><p>Good friends, great games, and a little healthy competition.</p></div>
+        <div class="heading-actions"><button class="button button-outline" id="share-button" type="button">↗ &nbsp; Share group</button><button class="button button-dark" id="open-play" type="button">+ &nbsp; Log a game</button></div>
+      </div>
+      <div class="section-heading"><div><div class="eyebrow muted">THE BIG PICTURE</div><h2>Your group at a glance<span class="accent">.</span></h2></div><div class="period-control"><label for="period">RECAP PERIOD</label><select id="period"><option value="all">All time</option><option value="year">This year</option><option value="month">This month</option></select></div></div>
+      <div class="stats-grid">
+        <article class="stat-card"><div class="stat-top"><span>GAMES PLAYED</span><span class="stat-icon peach">✳</span></div><strong id="stat-plays">0</strong><p>Good times on the table</p></article>
+        <article class="stat-card"><div class="stat-top"><span>UNIQUE GAMES</span><span class="stat-icon lavender">▦</span></div><strong id="stat-games">0</strong><p>Different games explored</p></article>
+        <article class="stat-card"><div class="stat-top"><span>PLAYERS</span><span class="stat-icon yellow">♧</span></div><strong id="stat-players">0</strong><p>Friends around the table</p></article>
+        <article class="stat-card featured"><div class="stat-top"><span>MOST PLAYED</span><span class="stat-icon dark-icon">♛</span></div><strong id="stat-favorite">—</strong><p id="stat-favorite-detail">Waiting for your first game</p></article>
+      </div>
+      <div class="content-grid">
+        <section class="panel activity"><div class="panel-heading"><div><div class="eyebrow muted">THE GAME NIGHT DIARY</div><h2>Recent activity<span class="accent">.</span></h2></div><span class="count-label" id="activity-count">0 PLAYS</span></div><div id="play-list"></div></section>
+        <section class="panel leaderboard"><div class="panel-heading"><div><div class="eyebrow muted">A LITTLE FRIENDLY RIVALRY</div><h2>Leaderboard<span class="accent">.</span></h2></div><span class="trophy">♛</span></div><p class="panel-description">The people making moves. Ranked by wins in this recap period.</p><div id="leaderboard-list"></div><div class="leaderboard-note">✦ &nbsp; It’s all fun and games... mostly.</div></section>
+      </div>
+      <div class="bottom-banner"><span class="banner-star">✳</span><div><strong>The best stories start around a table.</strong><p>Keep the memories rolling, one game at a time.</p></div><button class="button button-dark" id="bottom-log" type="button">Log a game &nbsp; ↗</button></div>
+    </section>
+  </main>
+  <footer class="footer container"><span class="brand footer-brand"><span class="brand-mark">✳</span> boardmania<span class="brand-dot">.</span></span><span>MADE FOR GAME NIGHTS & GOOD COMPANY</span><span>LET THE GOOD GAMES ROLL ✳</span></footer>
+
+  <dialog id="play-dialog">
+    <form id="play-form">
+      <div class="dialog-heading"><div><div class="eyebrow muted">ADD TO THE STORY</div><h2>Log a game<span class="accent">.</span></h2></div><button class="close-button" id="close-play" type="button" aria-label="Close">×</button></div>
+      <p class="panel-description">Every great game night deserves a spot in the books.</p>
+      <label for="game">GAME NAME</label><input id="game" maxlength="80" placeholder="e.g. Catan" required>
+      <label for="date">DATE PLAYED</label><input id="date" type="date" required>
+      <label for="players">WHO PLAYED?</label><input id="players" placeholder="e.g. Alex, Sam, Jordan" required><p class="form-hint">Separate names with commas.</p>
+      <label for="winner">WINNER <span class="optional">OPTIONAL</span></label><select id="winner"><option value="">No winner recorded</option></select>
+      <button class="button button-dark dialog-submit" type="submit">Save game &nbsp; ↗</button>
+    </form>
+  </dialog>
+  <div id="notice" class="notice" role="status" aria-live="polite"></div>
+</body>
+</html>

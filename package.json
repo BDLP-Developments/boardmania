@@ -1,0 +1,11 @@
+{
+  "name": "boardmania",
+  "version": "1.0.0",
+  "private": true,
+  "description": "A shared board game journal for friends.",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test"
+  }
+}
