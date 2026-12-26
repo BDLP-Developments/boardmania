@@ -38,7 +38,8 @@
         <div><div class="eyebrow"><span class="eyebrow-dot"></span> YOUR GROUP’S CORNER OF THE INTERNET</div><h1 id="group-title"></h1><p>Good friends, great games, and a little healthy competition.</p></div>
         <div class="heading-actions"><button class="button button-outline" id="share-button" type="button">↗ &nbsp; Share group</button><button class="button button-dark" id="open-play" type="button">+ &nbsp; Log a game</button></div>
       </div>
-      <div class="section-heading"><div><div class="eyebrow muted">THE BIG PICTURE</div><h2>Your group at a glance<span class="accent">.</span></h2></div><div class="period-control"><label for="period">RECAP PERIOD</label><select id="period"><option value="all">All time</option><option value="year">This year</option><option value="month">This month</option></select></div></div>
+      <div class="section-heading"><div><div class="eyebrow muted">THE BIG PICTURE</div><h2>Your group at a glance<span class="accent">.</span></h2></div><div class="period-control"><label for="period">RECAP PERIOD</label><select id="period"><option value="all">All time</option><option value="year">This year</option><option value="month">This month</option><option value="custom">Custom dates</option></select></div></div>
+      <div id="custom-period" class="custom-period" hidden><label for="period-from">FROM <input id="period-from" type="date"></label><label for="period-to">TO <input id="period-to" type="date"></label></div>
       <div class="stats-grid">
         <article class="stat-card"><div class="stat-top"><span>GAMES PLAYED</span><span class="stat-icon peach">✳</span></div><strong id="stat-plays">0</strong><p>Good times on the table</p></article>
         <article class="stat-card"><div class="stat-top"><span>UNIQUE GAMES</span><span class="stat-icon lavender">▦</span></div><strong id="stat-games">0</strong><p>Different games explored</p></article>

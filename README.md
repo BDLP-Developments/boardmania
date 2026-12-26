@@ -1,6 +1,6 @@
 # Boardmania
 
-A mobile-friendly website for keeping a shared game-night diary. Create a group, share its link with friends, and log games, players, and an optional winner. The dashboard shows recent plays, a wins leaderboard, and a recap for all time, this year, or this month. Names are matched case-insensitively in the recap; ties are broken by games played and then name.
+A mobile-friendly website for keeping a shared game-night diary. Create a group, share its link with friends, and log games, players, and an optional winner. The dashboard shows recent plays, a wins leaderboard, and a recap for all time, this year, this month, or a custom date range (inclusive). Names are matched case-insensitively in the recap; ties are broken by games played and then name.
 
 ## Run locally
 

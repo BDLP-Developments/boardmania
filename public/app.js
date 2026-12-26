@@ -58,7 +58,14 @@ function render() {
   document.title = `${group.name} — Boardmania`;
   const today = localDate();
   const period = $('#period').value;
-  const plays = group.plays.filter(play => period === 'all' || (play.date <= today && play.date.startsWith(period === 'year' ? today.slice(0, 4) : today.slice(0, 7))))
+  const from = $('#period-from').value;
+  const to = $('#period-to').value;
+  $('#custom-period').hidden = period !== 'custom';
+  const plays = group.plays.filter(play => {
+    if (period === 'all') return true;
+    if (period === 'custom') return (!from || play.date >= from) && (!to || play.date <= to);
+    return play.date <= today && play.date.startsWith(period === 'year' ? today.slice(0, 4) : today.slice(0, 7));
+  })
     .slice().sort((a, b) => b.date.localeCompare(a.date));
   const games = new Map();
   const players = new Map();
@@ -158,6 +165,8 @@ $('#play-form').addEventListener('submit', async event => {
 
 $('#players').addEventListener('input', updateWinners);
 $('#period').addEventListener('change', render);
+$('#period-from').addEventListener('change', render);
+$('#period-to').addEventListener('change', render);
 $('#open-play').addEventListener('click', openPlay);
 $('#bottom-log').addEventListener('click', openPlay);
 $('#close-play').addEventListener('click', () => dialog.close());
