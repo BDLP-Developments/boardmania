@@ -125,6 +125,9 @@ test('everyone gets a different piece, and choosing one moves as few others as p
   assert.deepEqual(chosen.get('jo'), { color: 2, shape: 2 });
   assert.deepEqual([chosen.get('sam'), chosen.get('alexandria')], [automatic.get('sam'), automatic.get('alexandria')]);
   assert.equal(new Set([...chosen.values()].map(piece => JSON.stringify(piece))).size, names.length);
+  const many = Array.from({ length: 31 }, (_, index) => `player ${index}`);
+  const busy = stats.dealPieces(many, [{ name: 'player 0', color: 4, shape: 0 }, { name: 'player 1', color: 5, shape: 1 }]);
+  assert.equal(new Set([...busy.values()].map(piece => JSON.stringify(piece))).size, 31);
   const crowd = stats.dealPieces(Array.from({ length: 40 }, (_, index) => `player ${index}`), [{ name: 'player 0', color: 3, shape: 3 }]);
   assert.equal(crowd.size, 40);
   assert.ok([...crowd.values()].every(piece => piece.color < 8 && piece.shape < 6));
