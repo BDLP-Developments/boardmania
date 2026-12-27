@@ -423,6 +423,16 @@ test('a leaked link can be replaced, and only the new one works', async () => {
   assert.equal((await request(`/api/groups/${made.viewKey}`)).data.canEdit, false);
   assert.equal((await request(`/api/groups/${key}/plays`, 'POST', { game: 'Azul', date: '2026-02-28', players: ['Alex'], winners: [] })).status, 201);
   assert.equal((await replace(key, randomBytes(24).toString('hex'))).status, 200); // As often as needed.
+
+  // Two people at once: one new link works, and the other person hears that theirs doesn't.
+  for (let round = 0; round < 10; round++) {
+    const { data: group } = await request('/api/groups', 'POST', { name: 'The Table' });
+    const keys = Array.from({ length: 4 }, () => randomBytes(24).toString('hex'));
+    const replies = await Promise.all(keys.map(next => replace(group.id, next)));
+    assert.deepEqual(replies.map(reply => reply.status).sort(), [200, 404, 404, 404]);
+    const works = await Promise.all(keys.map(async next => (await request(`/api/groups/${next}`)).status));
+    assert.deepEqual(works, replies.map(reply => reply.status));
+  }
 });
 
 test('ratings follow a corrected game name', async () => {
