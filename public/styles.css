@@ -310,6 +310,7 @@ dialog::backdrop { background: #2b1740b3; }
 .champion > span { display: flex; flex: none; }
 .champion .piece { width: 40px; height: 70px; }
 .champion .piece + .piece { margin-left: -10px; }
+.champion p, .player-titles { overflow-wrap: anywhere; }
 .champion h3 { margin: 0; font: 400 21px/1.15 var(--title); overflow-wrap: anywhere; }
 .champion-rule { margin-top: 6px; color: var(--soft); font-size: 15px; }
 .player-titles { margin-top: 14px; padding: 10px 14px; border-radius: 14px; background: #fff1b8; font-weight: 800; }
