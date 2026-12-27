@@ -2,8 +2,8 @@
 
 A mobile-friendly website for keeping score of game night. Start a group, share its link with friends, and log games.
 
-- **Who's winning:** every player has a playing piece, and each win moves it one space along the track. Count wins from all time, this year, this month, or dates you pick (inclusive). Names match in any case; ties are ordered by games played and then name.
-- **Log a game:** three questions, mostly taps. What did you play, who played, and who won.
+- **Who's winning:** every player has a playing piece, and each win moves it one space along the track. Count wins from all time, this year, this month, or dates you pick (inclusive). Names match in any case; players with the same wins are ordered by games played and then name.
+- **Log a game:** three questions, mostly taps. What did you play, who played, and who won. A game can end in a tie, a win or loss for the whole table, or with nobody winning, and scores are optional. A tie or a team win counts as a win for everyone who won.
 - **Game nights:** every game by date. Tap one to see who played, or to remove it.
 
 ## Run locally

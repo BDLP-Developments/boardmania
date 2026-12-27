@@ -107,10 +107,55 @@ test('sending the same game again updates it instead of adding a copy', async t 
   const { data: { id } } = await request('/api/groups', 'POST', { name: 'The Table' });
   const plays = `/api/groups/${id}/plays`;
   const chess = { id: 'a1'.repeat(12), game: 'Chess', date: '2026-02-28', players: ['Alex', 'Sam'], winner: 'Sam' };
-  assert.deepEqual((await request(plays, 'POST', chess)).data, chess);
+  const { winner, ...rest } = chess;
+  const saved = { ...rest, winners: ['Sam'], team: '', scores: [] };
+  assert.deepEqual((await request(plays, 'POST', chess)).data, saved);
   assert.equal((await request(plays, 'POST', { ...chess, winner: 'Alex' })).status, 201);
-  assert.deepEqual((await request(`/api/groups/${id}`)).data.plays, [{ ...chess, winner: 'Alex' }]);
+  assert.deepEqual((await request(`/api/groups/${id}`)).data.plays, [{ ...saved, winners: ['Alex'] }]);
   for (const bad of ['nope', 7, '']) assert.equal((await request(plays, 'POST', { ...chess, id: bad })).status, 400);
+});
+
+test('a game can end in a tie, a team win or loss, or no winner, with optional scores', async t => {
+  const app = await setUp(t);
+  const { request } = app;
+  await app.start();
+  const { data: { id } } = await request('/api/groups', 'POST', { name: 'The Table' });
+  const log = details => request(`/api/groups/${id}/plays`, 'POST', { game: 'Azul', date: '2026-02-28', players: ['Alex', 'Sam', 'Kim'], ...details });
+
+  const tie = await log({ winners: ['Alex', 'Sam'], scores: [40, 40, -2.5] });
+  assert.equal(tie.status, 201);
+  assert.deepEqual([tie.data.winners, tie.data.team, tie.data.scores], [['Alex', 'Sam'], '', [40, 40, -2.5]]);
+  const won = (await log({ team: 'won' })).data;
+  assert.deepEqual([won.winners, won.team], [['Alex', 'Sam', 'Kim'], 'won']);
+  const lost = (await log({ team: 'lost', winners: ['Sam'] })).data;
+  assert.deepEqual([lost.winners, lost.team], [[], 'lost']);
+  const nobody = (await log({ winners: [], scores: [null, null, null] })).data;
+  assert.deepEqual([nobody.winners, nobody.team, nobody.scores], [[], '', []]);
+  assert.deepEqual((await log({ winners: ['Kim'], scores: [null, 0, 12] })).data.scores, [null, 0, 12]);
+
+  for (const bad of [
+    { winners: ['Lee'] }, { winners: ['Sam', 'Sam'] }, { team: 'drew' }, { team: 1 },
+    { scores: [1, 2] }, { scores: ['1', 2, 3] }, { scores: [1e10, 2, 3] }, { scores: 'high' },
+  ]) assert.equal((await log(bad)).status, 400, JSON.stringify(bad));
+});
+
+test('games logged before ties and scores still show correctly', async t => {
+  const app = await setUp(t);
+  const id = 'c3'.repeat(24);
+  const old = { game: 'Chess', date: '2026-02-28', players: ['Alex', 'Sam'] };
+  fs.writeFileSync(path.join(app.dataDir, 'groups.json'), JSON.stringify({
+    [id]: { name: 'The Table', plays: [{ id: 'a1'.repeat(12), ...old, winner: 'Sam' }, { id: 'b2'.repeat(12), ...old, winner: '' }] },
+  }));
+  await app.start();
+  const upgraded = [
+    { id: 'a1'.repeat(12), ...old, winners: ['Sam'], team: '', scores: [] },
+    { id: 'b2'.repeat(12), ...old, winners: [], team: '', scores: [] },
+  ];
+  assert.deepEqual((await app.request(`/api/groups/${id}`)).data.plays, upgraded);
+  await app.request('/api/groups', 'POST', { name: 'Another' }); // Saves everything in the new shape.
+  await app.stop();
+  await app.start();
+  assert.deepEqual((await app.request(`/api/groups/${id}`)).data.plays, upgraded);
 });
 
 test('every file the page asks for is served', async t => {

@@ -141,15 +141,19 @@ function piece(name, crown = '') {
   return node;
 }
 
-function die() {
-  const node = svg('svg', { class: 'die', viewBox: '0 0 48 52', 'aria-hidden': 'true' });
+// The crowned one stands for several winners.
+function die(crowned = false) {
+  const node = svg('svg', { class: crowned ? 'die crowned' : 'die', viewBox: crowned ? '0 -30 48 85' : '0 0 48 52', 'aria-hidden': 'true' });
   const pips = svg('g', { class: 'die-pips' });
   for (const [cx, cy] of [[14, 14], [34, 14], [24, 24], [14, 34], [34, 34]]) pips.append(svg('circle', { cx, cy, r: 4.5 }));
   node.append(svg('rect', { class: 'die-side', y: 4, width: 48, height: 48, rx: 12 }), svg('rect', { class: 'die-face tinted', width: 48, height: 48, rx: 12 }), pips);
+  if (crowned) node.append(svg('use', { href: '#crown', x: -4, y: -26, width: 56, height: 98 }));
   return node;
 }
 
 // ---------- Group page ----------
+
+const wonBy = (play, name) => play.winners.some(winner => same(winner) === same(name));
 
 function playsInPeriod() {
   const period = $('#period').value;
@@ -169,7 +173,7 @@ function standings(plays) {
     for (const name of play.players) {
       const player = players.get(same(name)) || { name, plays: 0, wins: 0 };
       player.plays++;
-      if (play.winner && same(play.winner) === same(name)) player.wins++;
+      if (wonBy(play, name)) player.wins++;
       players.set(same(name), player);
     }
   }
@@ -237,9 +241,14 @@ function renderRace() {
 }
 
 function summary(play) {
-  const others = play.players.filter(name => !play.winner || same(name) !== same(play.winner));
-  if (!play.winner) return `${list(play.players)}, no winner`;
-  return others.length ? `${play.winner} beat ${list(others)}` : `${play.winner} won solo`;
+  const { players, winners, team } = play;
+  if (team === 'lost') return `${list(players)} lost to the game`;
+  if (!winners.length) return `${list(players)}, no winner`;
+  if (players.length === 1) return `${players[0]} won solo`;
+  if (team === 'won') return `${list(players)} won together`;
+  const others = players.filter(name => !wonBy(play, name));
+  if (winners.length === 1) return `${winners[0]} beat ${list(others)}`;
+  return others.length ? `${list(winners)} tied, ahead of ${list(others)}` : `${list(winners)} tied`;
 }
 
 function renderNights() {
@@ -256,7 +265,7 @@ function renderNights() {
       const words = element('span');
       button.type = 'button';
       words.append(element('strong', '', play.game), element('small', '', summary(play)));
-      button.append(play.winner ? piece(play.winner, 'on') : die(), words);
+      button.append(play.winners.length === 1 ? piece(play.winners[0], 'on') : die(play.winners.length > 1), words);
       button.addEventListener('click', () => showPlay(play));
       night.append(button);
     }
@@ -395,12 +404,15 @@ function startLog() {
     names: standings(group.plays).sort((a, b) => b.plays - a.plays).map(player => player.name),
     // Still the same evening? Then it's probably the same people.
     playing: new Set(last?.date === today ? last.players.map(same) : []),
-    winner: null, // null is "not picked yet", '' is "nobody won"
+    winners: new Set(),
+    ending: '', // or 'won', 'lost' or 'nobody', when it didn't come down to who won
+    scores: new Map(), // lower-case name -> what they typed
   };
   assignPieces();
   release($('#log-next'));
   $('#log-form').reset();
   $('#date').value = today;
+  showScores(false);
   const games = recentGames();
   $('#game-label').textContent = games.length ? 'Something else' : 'Name of the game';
   $('#game-chips').replaceChildren(...games.map(game => {
@@ -434,23 +446,20 @@ function goToStep(step) {
   else $('#log-title').focus();
 }
 
-function tile(type, name, value, checked, onChange) {
+function tile(name, marker, checked, onChange) {
   const label = element('label', 'tile');
   const input = element('input');
-  input.type = type;
-  input.name = type === 'radio' ? 'winner' : 'player';
-  input.value = value;
+  input.type = 'checkbox';
   input.checked = checked;
   input.addEventListener('change', () => { logError(''); onChange(input.checked); });
   label.append(input);
-  if (value) label.append(piece(value, type === 'radio' ? 'crown-spot' : ''));
-  else label.classList.add('nobody');
+  if (marker) label.append(marker);
   label.append(name);
   return label;
 }
 
 function renderPlayerTiles() {
-  $('#player-tiles').replaceChildren(...draft.names.map(name => tile('checkbox', name, name, draft.playing.has(same(name)), checked => {
+  $('#player-tiles').replaceChildren(...draft.names.map(name => tile(name, piece(name), draft.playing.has(same(name)), checked => {
     if (checked) draft.playing.add(same(name));
     else draft.playing.delete(same(name));
   })));
@@ -460,11 +469,49 @@ const chosenPlayers = () => draft.names.filter(name => draft.playing.has(same(na
 
 function renderWinnerTiles() {
   const players = chosenPlayers();
-  if (draft.winner && !players.includes(draft.winner)) draft.winner = null;
-  $('#winner-tiles').replaceChildren(
-    ...players.map(name => tile('radio', name, name, draft.winner === name, () => { draft.winner = name; })),
-    tile('radio', 'Nobody, it was just for fun', '', draft.winner === '', () => { draft.winner = ''; }),
-  );
+  const alone = players.length === 1;
+  for (const winner of draft.winners) if (!players.some(name => same(name) === winner)) draft.winners.delete(winner);
+  if (alone && draft.ending === 'won') draft.ending = '';
+  const winnerTiles = players.map(name => tile(name, piece(name, 'crown-spot'), draft.winners.has(same(name)), checked => {
+    if (checked) draft.winners.add(same(name));
+    else draft.winners.delete(same(name));
+    draft.ending = '';
+    uncheck(endingTiles);
+  }));
+  const endings = alone ? { lost: 'The game won', nobody: 'Just for fun' } : { won: 'We all won', lost: 'We all lost', nobody: 'Nobody won' };
+  const endingTiles = Object.entries(endings).map(([ending, words]) => {
+    const node = tile(words, null, draft.ending === ending, checked => {
+      draft.winners.clear();
+      draft.ending = checked ? ending : '';
+      uncheck([...winnerTiles, ...endingTiles.filter(other => other !== node)]);
+    });
+    return node;
+  });
+  $('#winner-tiles').replaceChildren(...winnerTiles);
+  $('#ending-tiles').replaceChildren(...endingTiles);
+  $('#tie-hint').hidden = alone;
+  $('#score-rows').replaceChildren(...players.map(name => {
+    const label = element('label', '', name);
+    const input = element('input');
+    input.type = 'number';
+    input.step = 'any';
+    input.min = -1e9;
+    input.max = 1e9;
+    input.autocomplete = 'off';
+    input.value = draft.scores.get(same(name)) ?? '';
+    input.addEventListener('input', () => { logError(''); draft.scores.set(same(name), input.value); });
+    label.append(input);
+    return label;
+  }));
+}
+
+function uncheck(tiles) {
+  for (const node of tiles) node.querySelector('input').checked = false;
+}
+
+function showScores(shown) {
+  $('#open-scores').hidden = shown;
+  $('#scores').hidden = !shown;
 }
 
 function addPlayers() {
@@ -481,6 +528,14 @@ function addPlayers() {
   return typed.length > 0;
 }
 
+function cheer({ game, players, winners, team }) {
+  if (team === 'lost') return `${game} won this time. Rematch?`;
+  if (team === 'won' && players.length > 1) return `You beat ${game} together!`;
+  if (winners.length > 3) return `A ${winners.length}-way tie at ${game}!`;
+  if (winners.length > 1) return `${list(winners)} tie at ${game}!`;
+  return winners.length ? `${winners[0]} wins ${game}!` : `${game} is in the books.`;
+}
+
 async function nextStep() {
   if (draft.step === 1) {
     const typed = $('#game').value.trim();
@@ -494,14 +549,26 @@ async function nextStep() {
     if (players.length > 20) return logError('That’s a big table! A game can have up to 20 players.');
     goToStep(3);
   } else {
-    if (draft.winner === null) return logError('Tap the winner, or “Nobody”.');
+    if (!draft.winners.size && !draft.ending) return logError('Tap who won, or how it ended.');
+    const badScore = [...$('#score-rows').querySelectorAll('input')].find(input => !input.validity.valid);
+    if (badScore) { logError('Scores need to be numbers.'); badScore.focus(); return; }
     if (!$('#date').value) return logError('Pick the day you played.');
     const id = groupId;
     const saving = draft;
+    const players = chosenPlayers();
+    const score = name => draft.scores.get(same(name)) || null;
+    const details = {
+      game: draft.game,
+      date: $('#date').value,
+      players,
+      winners: players.filter(name => draft.winners.has(same(name))),
+      team: draft.ending === 'nobody' ? '' : draft.ending,
+      scores: players.map(name => score(name) && Number(score(name))),
+    };
     const stillOpen = () => draft === saving && $('#log').open; // They may have closed it, or started another game.
     let play;
     try {
-      play = await request(`/api/groups/${encodeURIComponent(id)}/plays`, 'POST', { id: draft.id, game: draft.game, date: $('#date').value, players: chosenPlayers(), winner: draft.winner });
+      play = await request(`/api/groups/${encodeURIComponent(id)}/plays`, 'POST', { id: draft.id, ...details });
     } catch (error) {
       if (stillOpen()) {
         saving.unsure = true;
@@ -520,7 +587,7 @@ async function nextStep() {
     if (!group) return openGroup(id); // They left and came back; what's loading may not have this game yet.
     setPlays([...group.plays.filter(entry => entry.id !== play.id), play]);
     scrollTo(0, 0);
-    toast(play.winner ? `${play.winner} wins ${play.game}!` : `${play.game} is in the books.`);
+    toast(cheer(play));
   }
 }
 
@@ -530,10 +597,12 @@ function showPlay(play) {
   openPlay = play;
   $('#play-title').textContent = play.game;
   $('#play-date').textContent = dayName(play.date);
-  $('#play-players').replaceChildren(...play.players.map(name => {
-    const won = play.winner && same(name) === same(play.winner);
+  $('#play-players').replaceChildren(...play.players.map((name, index) => {
+    const won = wonBy(play, name);
+    const score = play.scores[index] ?? null;
     const item = element('li');
     item.append(piece(name, won ? 'on' : ''), element('span', '', won ? `${name} won` : name));
+    if (score !== null) item.append(element('small', '', score.toLocaleString('en')));
     return item;
   }));
   $('#play-error').textContent = '';
@@ -632,6 +701,7 @@ $('#nights-more').addEventListener('click', () => { nightsShown += NIGHTS_AT_A_T
 
 $('#open-log').addEventListener('click', startLog);
 $('#log-back').addEventListener('click', () => goToStep(draft.step - 1));
+$('#open-scores').addEventListener('click', () => { showScores(true); $('#score-rows input').focus(); });
 $('#log-close').addEventListener('click', () => $('#log').close());
 // After a save that seemed to fail, show whether the game made it before they log it again.
 $('#log').addEventListener('close', () => { if (draft.unsure) catchUp(); });
