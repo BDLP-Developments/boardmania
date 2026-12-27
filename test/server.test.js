@@ -354,6 +354,33 @@ test('each player has one rating per game, which follows them to a new name', as
   assert.deepEqual((await ratings()).filter(line => line.includes('bob')), ['azul bob 3', 'chess bob 4']);
 });
 
+test('ratings follow a corrected game name', async () => {
+  const group = await newGroup();
+  const details = { date: '2026-02-28', players: ['Alex', 'Sam'], winners: [] };
+  const log = async game => (await request(`${group}/plays`, 'POST', { ...details, game })).data.id;
+  const correct = (id, game) => request(`${group}/plays/${id}`, 'PUT', { ...details, game });
+  const rate = (name, stars, game) => request(`${group}/rating`, 'PUT', { name, game, stars });
+  const ratings = async () => (await request(group)).data.ratings.map(({ game, player, stars }) => `${game} ${player} ${stars}`).sort();
+  const typo = await log('Azull');
+  await rate('Alex', 4, 'Azull');
+  assert.equal((await correct(typo, 'Azul')).status, 200);
+  assert.deepEqual(await ratings(), ['azul alex 4']);
+  await correct(typo, 'AZUL');
+  assert.deepEqual(await ratings(), ['azul alex 4']);
+
+  // The right name was already rated: a rating there wins.
+  const again = await log('Azull');
+  await rate('Alex', 1, 'Azull');
+  await rate('Sam', 2, 'Azull');
+  await correct(again, 'Azul');
+  assert.deepEqual((await ratings()).filter(line => line.startsWith('azul ')), ['azul alex 4', 'azul sam 2']);
+
+  // Another play still has the old name, so its ratings stay.
+  await correct(again, 'Chess');
+  assert.deepEqual((await ratings()).filter(line => line.startsWith('azul ')), ['azul alex 4', 'azul sam 2']);
+  assert.equal((await correct('00000000-0000-4000-8000-000000000000', 'Go')).status, 404);
+});
+
 test('every file the page asks for is served', async () => {
   const publicDir = path.join(root, 'public');
   const page = fs.readFileSync(path.join(publicDir, 'index.html'), 'utf8');

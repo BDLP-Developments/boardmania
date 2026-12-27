@@ -170,12 +170,17 @@ async function handle(request, db) {
     const tags = body.tags === undefined ? null : readTags(body.tags);
     // A page that was opened before notes or finishing orders existed doesn't send them, so keep what's there.
     // The order only stays if the same people still won.
-    if (body.note === undefined || body.places === undefined) {
-      const before = (await readPlays(db, id)).find(play => play.id === match[2]);
-      if (before && body.note === undefined) details.note = before.note;
-      if (before && body.places === undefined && sameResult(before, details)) details.places = before.places;
-    }
-    const { meta } = await db.prepare('UPDATE plays SET details = ? WHERE group_id = ? AND id = ?').bind(JSON.stringify(details), id, match[2]).run();
+    const plays = await readPlays(db, id);
+    const before = plays.find(play => play.id === match[2]);
+    if (!before) return send(404, { error: 'Play not found.' });
+    if (body.note === undefined) details.note = before.note;
+    if (body.places === undefined && sameResult(before, details)) details.places = before.places;
+    // A corrected name keeps its ratings, unless the old name is still in use for another play.
+    const corrected = !sameName(before.game, details.game) && !plays.some(play => play !== before && sameName(play.game, before.game));
+    const [{ meta }] = await db.batch([
+      db.prepare('UPDATE plays SET details = ? WHERE group_id = ? AND id = ?').bind(JSON.stringify(details), id, match[2]),
+      ...(corrected ? [db.prepare('UPDATE OR IGNORE ratings SET game = ? WHERE group_id = ? AND game = ?').bind(details.game.toLowerCase(), id, before.game.toLowerCase())] : []),
+    ]);
     if (!meta.changes) return send(404, { error: 'Play not found.' });
     if (tags) await saveTags(db, id, details.game, tags, { onlyIfNone: true }).run();
     return send(200, { id: match[2], ...details });
