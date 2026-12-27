@@ -206,7 +206,7 @@ function streakInWords(plays, name) {
   const run = `${current} wins in a row`;
   if (current < best) return { on: true, words: `${run}, best ${best}` };
   // The best one this month may not be their best ever.
-  return { on: true, words: best === streaksOf(group.plays, name).best ? `${run}, a personal best` : run };
+  return { on: true, words: best === streaksOf(group.plays.filter(hasTag), name).best ? `${run}, a personal best` : run };
 }
 
 // A strip of the board with a piece on it.
@@ -534,12 +534,13 @@ function startLog(game = '') {
 // Opens the same three questions, already answered.
 function startEdit(play) {
   const played = new Set(play.players.map(same));
+  const onlyTime = group.plays.filter(({ game }) => same(game) === same(play.game)).length === 1;
   draft = {
     editing: true,
     id: play.id,
     step: 1,
     game: play.game,
-    tags: [],
+    tags: onlyTime ? [...tagsOf(group, play.game)] : [], // A corrected name keeps its types.
     fresh: false,
     names: [...play.players, ...regulars().filter(name => !played.has(same(name)))],
     playing: played,
