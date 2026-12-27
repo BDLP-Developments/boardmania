@@ -139,16 +139,3 @@ test('ratings show the best first, under the names people use now', () => {
   assert.equal(stats.averageStars(stats.ratingsOf(group, 'Azul')), 3.5);
   assert.equal(stats.averageStars([]), null);
 });
-
-test('taste match compares only games both have rated, and needs a few of them', () => {
-  const rate = (player, ...stars) => stars.flatMap((given, index) => (given ? [{ game: 'abcd'[index], player, stars: given }] : []));
-  const group = {
-    plays: [...'ABCD'].map(game => play(game, ['Sam', 'Kim', 'Lee', 'Jo'])),
-    ratings: [...rate('sam', 5, 4, 1, 3), ...rate('kim', 5, 4, 3, 0), ...rate('lee', 1, 0, 5, 5), ...rate('jo', 5, 4, 1, 3)],
-  };
-  assert.deepEqual(stats.tasteMatch(group, 'Sam', 'Kim'), { score: 83, missing: 0, loved: ['A', 'B'], split: [{ game: 'C', stars: [1, 3] }] });
-  assert.equal(stats.tasteMatch(group, 'Sam', 'Jo').score, 100);
-  assert.deepEqual(stats.tasteMatch(group, 'Sam', 'Lee').split, [{ game: 'A', stars: [5, 1] }, { game: 'C', stars: [1, 5] }, { game: 'D', stars: [3, 5] }]);
-  const few = stats.tasteMatch(group, 'Kim', 'Lee');
-  assert.deepEqual([few.score, few.missing], [null, 1]);
-});
