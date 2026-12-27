@@ -15,6 +15,7 @@ let openPlayer = null; // the player whose page is open
 let openGame = ''; // the game whose page is open
 let openTags = []; // the types picked for it so far
 let addOpenTag = null; // adds a type that's still in the box
+let duel = []; // the two players being compared
 let twin = ''; // the name they may be the same person as
 let drawnOn = ''; // the day the page was last drawn, because "Today" and "this month" move on
 let toastTimer;
@@ -297,6 +298,7 @@ function render() {
   assignPieces();
   $('#group-title').textContent = group.name;
   $('#group').classList.toggle('empty', !group.plays.length);
+  $('#open-rivals').hidden = standings(group.plays).length < 2;
   document.title = `${group.name} · Boardmania`;
   renderTagFilter();
   renderRace();
@@ -1134,6 +1136,91 @@ async function renamePlayer(from, to, merge) {
   toast(merge ? `${from} is now part of ${to}.` : `${from} is now ${to}.`);
 }
 
+// ---------- Rivals ----------
+
+// Says which games count, such as "This year, Party games".
+function viewInWords() {
+  const from = $('#period-from').value;
+  const to = $('#period-to').value;
+  const dates = [from && `from ${dayName(from)}`, to && `up to ${dayName(to)}`].filter(Boolean).join(' ');
+  const when = ($('#period').value === 'custom' && dates) || ($('#period').value === 'custom' ? 'all time' : $('#period').selectedOptions[0].textContent);
+  return `${when[0].toUpperCase()}${when.slice(1)}${$('#tag').value ? `, ${$('#tag').value} games` : ''}`;
+}
+
+function showRivals() {
+  const plays = playsInView();
+  const names = standings(plays).map(({ name }) => name);
+  const pair = biggestRivalry(plays)?.names || names;
+  const enough = names.length > 1;
+  $('#rivals-period').textContent = enough ? viewInWords() : `${viewInWords()}: not enough games to compare anyone.`;
+  for (const part of ['.duel', '#duel-words', '.grid-head', '.grid-scroll', '#grid-hint']) $(`#rivals ${part}`).hidden = !enough;
+  if (enough) {
+    [0, 1].forEach(side => {
+      $(`#duel-${side}`).replaceChildren(...names.map(name => element('option', '', name)));
+      $(`#duel-${side}`).value = pair[side];
+    });
+    renderRivals();
+  }
+  $('#rivals').showModal();
+}
+
+function renderRivals() {
+  const plays = playsInView();
+  const by = $('#rivals-by').value;
+  duel = [$('#duel-0').value, $('#duel-1').value];
+  const [a, b] = duel;
+  const { together, wins, last } = headToHead(plays, a, b, by);
+  $('#duel-piece-0').replaceChildren(piece(a, wins[0] > wins[1] ? 'on' : ''));
+  $('#duel-piece-1').replaceChildren(piece(b, wins[1] > wins[0] ? 'on' : ''));
+  $('#duel-score').textContent = wins.join(' – ');
+  $('#duel-words').textContent = last
+    ? `${count(together, 'game')} together. Last time was ${last.game}, ${dayName(last.date).replace(/^(Today|Yesterday)$/, day => day.toLowerCase())}: ${summary(last)}.`
+    : `${a} and ${b} haven’t played together.`;
+
+  const names = standings(plays).map(({ name }) => name);
+  const head = element('tr');
+  head.append(element('td'), ...names.map(name => {
+    const cell = element('th');
+    cell.scope = 'col';
+    cell.setAttribute('aria-label', name);
+    cell.append(piece(name));
+    return cell;
+  }));
+  $('#rival-grid').replaceChildren(head, ...names.map(row => {
+    const line = element('tr');
+    const label = element('th', '', row);
+    label.scope = 'row';
+    line.append(label, ...names.map(column => {
+      const cell = element('td');
+      if (row === column) return cell;
+      const { together: met, wins: [won, lost] } = headToHead(plays, row, column, by);
+      if (!met) return cell;
+      const button = element('button', won > lost ? 'ahead' : '', `${won}–${lost}`);
+      button.type = 'button';
+      button.setAttribute('aria-label', `${row} beat ${column} ${won} to ${lost}`);
+      button.setAttribute('aria-pressed', row === a && column === b);
+      button.addEventListener('click', () => {
+        $('#duel-0').value = row;
+        $('#duel-1').value = column;
+        renderRivals();
+        $('#rivals').scrollTop = 0;
+        $('#duel-0').focus();
+      });
+      cell.append(button);
+      return cell;
+    }));
+    return line;
+  }));
+  $('#grid-hint').textContent = by === 'place' ? 'Read across. It counts who finished higher, in games with a finishing order or where one of them won.' : 'Read across. It counts games one of them won and the other didn’t.';
+}
+
+// Picking the same person on both sides swaps them.
+function pickRival(side) {
+  const other = $(`#duel-${1 - side}`);
+  if (other.value === $(`#duel-${side}`).value) other.value = duel[side];
+  renderRivals();
+}
+
 // ---------- Invites ----------
 
 const inviteLink = () => `${location.origin}/?group=${encodeURIComponent(groupId)}`;
@@ -1249,6 +1336,11 @@ $('#player-form').addEventListener('submit', event => {
 });
 $('#merge-yes').addEventListener('click', event => busy(event.currentTarget, () => renamePlayer(openPlayer.name, twin, true), error => { $('#merge-error').textContent = error.message; }));
 $('#merge-no').addEventListener('click', editPlayer);
+
+$('#open-rivals').addEventListener('click', showRivals);
+$('#rivals-close').addEventListener('click', () => $('#rivals').close());
+$('#rivals-by').addEventListener('change', renderRivals);
+for (const side of [0, 1]) $(`#duel-${side}`).addEventListener('change', () => pickRival(side));
 
 $('#open-invite').addEventListener('click', openInvite);
 $('#invite-share').addEventListener('click', shareInvite);

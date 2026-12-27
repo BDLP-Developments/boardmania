@@ -6,6 +6,7 @@ A mobile-friendly website for keeping score of game night. Start a group, share 
 - **Log a game:** three questions, mostly taps. What did you play, who played, and who won. A game can end in a tie, a win or loss for the whole table, or with nobody winning, and scores and a finishing order are optional. A tie or a team win counts as a win for everyone who won, and nobody else gets one for coming 2nd.
 - **Games:** everything you’ve played. Tag each game by type, like party or engine building, and see the race and game nights for one type only.
 - **Players:** tap anyone to see how they do, with a spider web of how often they win each type of game and a graph of how they do in one game over time. Rename someone in every game at once, or merge two entries that are the same person.
+- **Rivals:** compare two players, or see how often everyone beats everyone else. Follows the same period and type as the race.
 - **Game nights:** every game by date. Tap one to see who played, to change it, or to remove it.
 
 ## Run locally

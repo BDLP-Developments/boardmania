@@ -223,9 +223,29 @@ dialog::backdrop { background: #2b1740b3; }
 .progress-line { fill: none; stroke: var(--p); stroke-width: 3; stroke-linejoin: round; stroke-linecap: round; }
 .progress-hit { fill: transparent; }
 .progress-choices { display: flex; gap: 8px; margin-top: 8px; }
-.progress-choices select { width: auto; min-height: 44px; padding: 0 34px 0 14px; appearance: none; border-radius: 13px; background: var(--lilac) url("chevron.svg") no-repeat right 12px center / 14px; font-weight: 800; text-overflow: ellipsis; }
+.progress-choices select, #rivals select { width: auto; min-height: 44px; padding: 0 34px 0 14px; appearance: none; border-radius: 13px; background: var(--lilac) url("chevron.svg") no-repeat right 12px center / 14px; font-weight: 800; text-overflow: ellipsis; }
 .progress-choices #progress-by { flex: none; }
 .progress-note { margin-top: 6px; }
+.duel { display: grid; grid-template-columns: 1fr auto 1fr; align-items: end; gap: 10px; margin-top: 22px; }
+.duel > div { display: grid; justify-items: center; gap: 6px; }
+.duel .piece { width: 56px; height: 98px; }
+#rivals .duel select { width: 100%; padding: 0 30px 0 12px; background-position: right 10px center; }
+#rivals-by { flex: none; }
+.duel > strong { align-self: center; font: 400 38px/1 var(--title); white-space: nowrap; }
+.duel-words { margin-top: 14px; }
+.grid-head { display: flex; align-items: end; justify-content: space-between; gap: 12px; margin-top: 24px; }
+.grid-head h3 { margin: 0 0 10px; }
+.grid-scroll { margin: 10px -22px 0; padding: 0 22px 4px 0; overflow-x: auto; }
+.rival-grid { border-spacing: 4px; }
+.rival-grid th[scope=row] { position: sticky; z-index: 1; left: 0; min-width: 112px; max-width: 124px; padding: 0 6px 0 18px; background: var(--paper); font-size: 15px; font-weight: 800; line-height: 1.15; text-align: left; overflow-wrap: break-word; }
+.rival-grid th .piece { width: 24px; height: 42px; margin: 0 auto; }
+.rival-grid td { padding: 0; }
+.rival-grid td:empty { background: #f7f4fd; border-radius: 10px; }
+.rival-grid tr:first-child td:empty { background: none; }
+.rival-grid button { width: 48px; height: 44px; padding: 0; border: 0; border-radius: 10px; background: var(--lilac); font-weight: 800; white-space: nowrap; }
+.rival-grid .ahead { background: var(--table); }
+.rival-grid [aria-pressed='true'] { box-shadow: inset 0 0 0 3px var(--ink); }
+.grid-hint { margin-top: 8px; color: var(--soft); font-size: 15px; }
 .type-row { margin-top: 14px; }
 .card .track { background: var(--lilac); box-shadow: none; }
 .card .track i { background: #fff; }
@@ -265,4 +285,8 @@ dialog::backdrop { background: #2b1740b3; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
+}
+@media (max-width: 359px) {
+  .duel { gap: 6px; }
+  .duel > strong { font-size: 26px; }
 }

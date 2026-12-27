@@ -66,3 +66,20 @@ test('results in a game run from oldest to newest', () => {
     { date: '2026-03-02', place: 1, score: 4, players: 2 },
   ]);
 });
+
+test('head-to-head counts games one of them won, or who finished higher', () => {
+  const plays = [
+    play('Azul', ['Sam', 'Kim', 'Lee'], 1, { places: [1, 2, 3] }),
+    play('Azul', ['Sam', 'Kim', 'Lee'], 1, { places: [1, 3, 2], date: '2026-03-05' }),
+    play('Codenames', ['Sam', 'Kim', 'Lee'], 2),
+    play('Pandemic', ['Sam', 'Kim'], 2, { team: 'won' }),
+    play('Chess', ['Kim', 'Sam'], 1),
+  ];
+  const { together, wins, last } = stats.headToHead(plays, 'sam', 'Kim');
+  assert.deepEqual([together, wins, last.date], [5, [2, 1], '2026-03-05']);
+  assert.deepEqual(stats.headToHead(plays, 'Kim', 'Lee').wins, [1, 0]); // Only Codenames.
+  assert.deepEqual(stats.headToHead(plays, 'Kim', 'Lee', 'place').wins, [2, 1]);
+  assert.deepEqual(stats.headToHead(plays, 'Kim', 'Alexandria'), { together: 0, wins: [0, 0], last: null });
+  assert.deepEqual(stats.biggestRivalry(plays).names, ['Sam', 'Kim']);
+  assert.equal(stats.biggestRivalry([play('Solo', ['Sam'])]), null);
+});
