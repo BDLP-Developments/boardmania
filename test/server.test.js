@@ -213,6 +213,32 @@ test('games logged before ties and scores still show correctly', async () => {
   ]);
 });
 
+test('tags belong to a game and can come with a new play or be changed later', async () => {
+  const group = await newGroup();
+  const azul = { game: 'Azul', date: '2026-02-28', players: ['Alex', 'Sam'], winners: ['Sam'] };
+  const games = async () => (await request(group)).data.games;
+  assert.deepEqual(await games(), []);
+  const { data: play } = await request(`${group}/plays`, 'POST', { ...azul, tags: [' Tiles ', 'tiles', 'Strategy', ''] });
+  assert.equal(play.tags, undefined); // They aren't part of the play.
+  assert.deepEqual(await games(), [{ name: 'azul', tags: ['Tiles', 'Strategy'] }]);
+  await request(`${group}/plays`, 'POST', { ...azul, game: 'AZUL' }); // Logging it again leaves them alone.
+  assert.deepEqual(await games(), [{ name: 'azul', tags: ['Tiles', 'Strategy'] }]);
+
+  const changed = await request(`${group}/tags`, 'PUT', { game: 'azul', tags: ['Abstract'] });
+  assert.equal(changed.status, 200);
+  assert.deepEqual(changed.data, (await request(group)).data);
+  assert.deepEqual(changed.data.games, [{ name: 'azul', tags: ['Abstract'] }]);
+  await request(`${group}/plays/${play.id}`, 'PUT', { ...azul, game: 'Catan', tags: ['Trading'] });
+  assert.deepEqual(await games(), [{ name: 'azul', tags: ['Abstract'] }, { name: 'catan', tags: ['Trading'] }]);
+
+  for (const bad of [{ game: '', tags: [] }, { game: 'Azul' }, { game: 'Azul', tags: 'Party' }, { game: 'Azul', tags: [...'abcdefghi'] }]) {
+    assert.equal((await request(`${group}/tags`, 'PUT', bad)).status, 400, JSON.stringify(bad));
+  }
+  assert.equal((await request(`${group}/plays`, 'POST', { ...azul, tags: 'Party' })).status, 400);
+  assert.equal((await request(group)).data.plays.length, 2); // A bad request saves nothing.
+  assert.deepEqual((await request(await newGroup())).data.games, []);
+});
+
 test('every file the page asks for is served', async () => {
   const publicDir = path.join(root, 'public');
   const page = fs.readFileSync(path.join(publicDir, 'index.html'), 'utf8');
