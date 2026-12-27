@@ -334,6 +334,16 @@ test('each player has one rating per game, which follows them to a new name', as
   assert.deepEqual(await ratings(), ['azul alex 5', 'azul kimberly 2']);
   await request(`${group}/rename-player`, 'POST', { from: 'Kimberly', to: 'Sam', merge: true });
   assert.deepEqual(await ratings(), ['azul alex 5', 'azul sam 2']); // Sam had taken theirs back.
+
+  // A name nobody has now: its old rating gives way to a new one, and otherwise stays.
+  const { data: play } = await request(`${group}/plays`, 'POST', { game: 'Chess', date: '2026-02-01', players: ['Bob', 'Rob'], winners: [] });
+  await rate('Bob', 1, 'Chess');
+  await rate('Bob', 3);
+  await rate('Rob', 4, 'Chess');
+  await request(`${group}/plays/${play.id}`, 'DELETE');
+  await request(`${group}/plays`, 'POST', { game: 'Chess', date: '2026-02-01', players: ['Rob'], winners: [] });
+  await request(`${group}/rename-player`, 'POST', { from: 'Rob', to: 'Bob' });
+  assert.deepEqual((await ratings()).filter(line => line.includes('bob')), ['azul bob 3', 'chess bob 4']);
 });
 
 test('every file the page asks for is served', async () => {
