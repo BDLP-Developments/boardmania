@@ -90,10 +90,12 @@ test('a wrong address or a broken request gets an error the page can show', asyn
 test('sending the same game again updates it in place instead of adding a copy', async () => {
   const group = await newGroup();
   const chess = { id: 'a1'.repeat(12), game: 'Chess', date: '2026-02-28', players: ['Alex', 'Sam'], winner: 'Sam' };
-  assert.deepEqual((await request(`${group}/plays`, 'POST', chess)).data, chess);
+  const { winner, ...rest } = chess;
+  const saved = { ...rest, winners: ['Sam'], team: '', scores: [] };
+  assert.deepEqual((await request(`${group}/plays`, 'POST', chess)).data, saved);
   const { data: azul } = await request(`${group}/plays`, 'POST', { ...chess, id: undefined, game: 'Azul' });
   assert.equal((await request(`${group}/plays`, 'POST', { ...chess, winner: 'Alex' })).status, 201);
-  assert.deepEqual((await request(group)).data.plays, [{ ...chess, winner: 'Alex' }, azul]);
+  assert.deepEqual((await request(group)).data.plays, [{ ...saved, winners: ['Alex'] }, azul]);
   for (const bad of ['nope', 7, '']) assert.equal((await request(`${group}/plays`, 'POST', { ...chess, id: bad })).status, 400);
 });
 
@@ -110,6 +112,41 @@ test('one group can’t see or remove another group’s games', async () => {
   assert.equal((await request(`${theirs}/plays/${play.id}`, 'DELETE')).status, 404);
   assert.deepEqual((await request(theirs)).data.plays, []);
   assert.deepEqual((await request(ours)).data.plays, [play]);
+});
+
+test('a game can end in a tie, a team win or loss, or no winner, with optional scores', async () => {
+  const group = await newGroup();
+  const log = details => request(`${group}/plays`, 'POST', { game: 'Azul', date: '2026-02-28', players: ['Alex', 'Sam', 'Kim'], ...details });
+
+  const tie = await log({ winners: ['Alex', 'Sam'], scores: [40, 40, -2.5] });
+  assert.equal(tie.status, 201);
+  assert.deepEqual([tie.data.winners, tie.data.team, tie.data.scores], [['Alex', 'Sam'], '', [40, 40, -2.5]]);
+  const won = (await log({ team: 'won' })).data;
+  assert.deepEqual([won.winners, won.team], [['Alex', 'Sam', 'Kim'], 'won']);
+  const lost = (await log({ team: 'lost', winners: ['Sam'] })).data;
+  assert.deepEqual([lost.winners, lost.team], [[], 'lost']);
+  const nobody = (await log({ winners: [], scores: [null, null, null] })).data;
+  assert.deepEqual([nobody.winners, nobody.team, nobody.scores], [[], '', []]);
+  assert.deepEqual((await log({ winners: ['Kim'], scores: [null, 0, 12] })).data.scores, [null, 0, 12]);
+
+  for (const bad of [
+    { winners: ['Lee'] }, { winners: ['Sam', 'Sam'] }, { team: 'drew' }, { team: 1 },
+    { scores: [1, 2] }, { scores: ['1', 2, 3] }, { scores: [1e10, 2, 3] }, { scores: 'high' },
+  ]) assert.equal((await log(bad)).status, 400, JSON.stringify(bad));
+});
+
+test('games logged before ties and scores still show correctly', async () => {
+  const group = await newGroup();
+  const old = { game: 'Chess', date: '2026-02-28', players: ['Alex', 'Sam'] };
+  const row = (id, winner) => `('${group.split('/').at(-1)}', '${id}', '${JSON.stringify({ ...old, winner })}')`;
+  await stop();
+  execFileSync(process.execPath, [wrangler, 'd1', 'execute', 'DB', '--local', '--persist-to', dataDir, '--command',
+    `INSERT INTO plays (group_id, id, details) VALUES ${row('a1'.repeat(12), 'Sam')}, ${row('b2'.repeat(12), '')}`], { ...options, stdio: 'pipe' });
+  await start();
+  assert.deepEqual((await request(group)).data.plays, [
+    { id: 'a1'.repeat(12), ...old, winners: ['Sam'], team: '', scores: [] },
+    { id: 'b2'.repeat(12), ...old, winners: [], team: '', scores: [] },
+  ]);
 });
 
 test('every file the page asks for is served', async () => {

@@ -121,7 +121,11 @@
         <div class="add-row"><input id="new-player" maxlength="200" autocomplete="off" enterkeyhint="done" placeholder="Their name" aria-describedby="log-error"><button id="add-player" class="button quiet" type="button">Add</button></div>
       </div>
       <div class="step" data-step="3">
-        <div id="winner-tiles" class="tiles" role="radiogroup" aria-labelledby="log-title"></div>
+        <div id="winner-tiles" class="tiles" role="group" aria-labelledby="log-title" aria-describedby="tie-hint"></div>
+        <p id="tie-hint" class="tie-hint">A tie? Tap everyone who won.</p>
+        <div id="ending-tiles" class="endings" role="group" aria-label="Or it ended another way"></div>
+        <button id="open-scores" class="link" type="button">Add scores</button>
+        <fieldset id="scores" class="scores" hidden><legend>Scores</legend><div id="score-rows"></div></fieldset>
         <label for="date">Played on</label>
         <input id="date" type="date" aria-describedby="log-error">
       </div>

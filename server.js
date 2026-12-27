@@ -30,10 +30,40 @@ function text(value, max) {
   return typeof value === 'string' ? value.trim().slice(0, max) : '';
 }
 
+// Checks a game from the page. Throws a 400 with the reason if something is off.
+function readPlay(body) {
+  const check = (ok, message) => { if (!ok) throw Object.assign(new Error(message), { status: 400 }); };
+  const names = value => (Array.isArray(value) ? value.map(name => text(name, 40)).filter(Boolean) : []);
+  const unique = list => new Set(list.map(name => name.toLowerCase())).size === list.length;
+  const game = text(body?.game, 80);
+  const date = text(body?.date, 10);
+  const players = names(body?.players);
+  // '' when players compete. 'won' or 'lost' when everyone plays together against the game.
+  const team = body?.team ?? '';
+  // A page that was opened before ties existed still sends one `winner`.
+  let winners = names(body?.winners ?? [body?.winner]);
+  // One score per player, in the same order. null means that player has none.
+  let scores = body?.scores ?? [];
+
+  const validDate = /^\d{4}-\d{2}-\d{2}$/.test(date) && !Number.isNaN(Date.parse(`${date}T00:00:00Z`)) && new Date(`${date}T00:00:00Z`).toISOString().slice(0, 10) === date;
+  check(game && validDate && players.length >= 1 && players.length <= 20 && unique(players), 'Enter a game, a valid date, and 1–20 different players.');
+  check(['', 'won', 'lost'].includes(team), 'Invalid request.');
+  if (team) winners = team === 'won' ? players : [];
+  check(unique(winners) && winners.every(name => players.includes(name)), 'Every winner must be one of the players.');
+  check(Array.isArray(scores) && (!scores.length || scores.length === players.length) && scores.every(score => score === null || (Number.isFinite(score) && Math.abs(score) <= 1e9)), 'Scores must be numbers, one for each player.');
+  if (scores.every(score => score === null)) scores = [];
+  return { game, date, players, winners, team, scores };
+}
+
+// Games logged before ties, team games and scores had one `winner`, or '' for nobody.
+function upgradePlay({ winner, ...play }) {
+  return play.winners ? play : { ...play, winners: winner ? [winner] : [], team: '', scores: [] };
+}
+
 // Every game is one row, so two people logging at once can't overwrite each other.
 async function readPlays(db, groupId) {
   const { results } = await db.prepare('SELECT id, details FROM plays WHERE group_id = ? ORDER BY position').bind(groupId).all();
-  return results.map(row => ({ id: row.id, ...JSON.parse(row.details) }));
+  return results.map(row => upgradePlay({ id: row.id, ...JSON.parse(row.details) }));
 }
 
 async function handle(request, db) {
@@ -61,17 +91,9 @@ async function handle(request, db) {
   }
   if (method === 'POST' && url.pathname.endsWith('/plays')) {
     const body = await readBody(request);
-    const game = text(body?.game, 80);
-    const date = text(body?.date, 10);
-    const players = Array.isArray(body?.players) ? body.players.map(player => text(player, 40)).filter(Boolean) : [];
-    const winner = text(body?.winner, 40);
     const playId = body?.id ?? randomId(12);
     if (typeof playId !== 'string' || !/^[a-f0-9]{24}$/.test(playId)) return send(400, { error: 'Invalid request.' });
-    const validDate = /^\d{4}-\d{2}-\d{2}$/.test(date) && !Number.isNaN(Date.parse(`${date}T00:00:00Z`)) && new Date(`${date}T00:00:00Z`).toISOString().slice(0, 10) === date;
-    if (!game || !validDate || players.length < 1 || players.length > 20 || new Set(players.map(player => player.toLowerCase())).size !== players.length || (winner && !players.includes(winner))) {
-      return send(400, { error: 'Enter a game, a valid date, and 1–20 different players. The winner must be a player.' });
-    }
-    const details = { game, date, players, winner };
+    const details = readPlay(body);
     // The page picks the id, so a retry after a lost reply updates the game instead of adding it again.
     await db.prepare('INSERT INTO plays (group_id, id, details) VALUES (?, ?, ?) ON CONFLICT (group_id, id) DO UPDATE SET details = excluded.details')
       .bind(id, playId, JSON.stringify(details)).run();
