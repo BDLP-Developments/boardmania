@@ -323,6 +323,72 @@ test('a player can choose a piece nobody else has, and keeps it through a new na
   assert.deepEqual((await pieces()).find(({ name }) => name === 'bob'), { name: 'bob', color: 7, shape: 5 });
 });
 
+test('each player has one rating per game, which follows them to a new name', async () => {
+  const group = await newGroup();
+  for (const players of [['Alex', 'Sam'], ['Kim']]) await request(`${group}/plays`, 'POST', { game: 'Azul', date: '2026-02-28', players, winners: [] });
+  const rate = (name, stars, game = 'Azul') => request(`${group}/rating`, 'PUT', { name, game, stars });
+  const ratings = async () => (await request(group)).data.ratings.map(({ game, player, stars }) => `${game} ${player} ${stars}`);
+  assert.equal((await rate('Alex', 4)).status, 200);
+  assert.deepEqual((await rate('alex', 5, 'AZUL')).data.ratings, [{ game: 'azul', player: 'alex', stars: 5 }]);
+  await rate('Kim', 2);
+  await rate('Sam', 3);
+  await rate('Sam', 0); // Taken back.
+  assert.deepEqual(await ratings(), ['azul alex 5', 'azul kim 2']);
+  for (const stars of [6, -1, 2.5, '3', null]) assert.equal((await rate('Alex', stars)).status, 400);
+  assert.equal((await rate('Lee', 3)).status, 404);
+  assert.equal((await rate('Alex', 3, 'Catan')).status, 404);
+
+  await request(`${group}/rename-player`, 'POST', { from: 'Kim', to: 'Kimberly' });
+  assert.deepEqual(await ratings(), ['azul alex 5', 'azul kimberly 2']);
+  await request(`${group}/rename-player`, 'POST', { from: 'Kimberly', to: 'Sam', merge: true });
+  assert.deepEqual(await ratings(), ['azul alex 5', 'azul sam 2']); // Sam had taken theirs back.
+
+  // A name nobody has now: its old rating gives way to a new one, and otherwise stays.
+  const { data: play } = await request(`${group}/plays`, 'POST', { game: 'Chess', date: '2026-02-01', players: ['Bob', 'Rob'], winners: [] });
+  await rate('Bob', 1, 'Chess');
+  await rate('Bob', 3);
+  await rate('Rob', 4, 'Chess');
+  await request(`${group}/plays/${play.id}`, 'DELETE');
+  await request(`${group}/plays`, 'POST', { game: 'Chess', date: '2026-02-01', players: ['Rob'], winners: [] });
+  await request(`${group}/rename-player`, 'POST', { from: 'Rob', to: 'Bob' });
+  assert.deepEqual((await ratings()).filter(line => line.includes('bob')), ['azul bob 3', 'chess bob 4']);
+});
+
+test('ratings follow a corrected game name', async () => {
+  const group = await newGroup();
+  const details = { date: '2026-02-28', players: ['Alex', 'Sam'], winners: [] };
+  const log = async game => (await request(`${group}/plays`, 'POST', { ...details, game })).data.id;
+  const correct = (id, game) => request(`${group}/plays/${id}`, 'PUT', { ...details, game });
+  const rate = (name, stars, game) => request(`${group}/rating`, 'PUT', { name, game, stars });
+  const ratings = async () => (await request(group)).data.ratings.map(({ game, player, stars }) => `${game} ${player} ${stars}`).sort();
+  const typo = await log('Azull');
+  await rate('Alex', 4, 'Azull');
+  assert.equal((await correct(typo, 'Azul')).status, 200);
+  assert.deepEqual(await ratings(), ['azul alex 4']);
+  await correct(typo, 'AZUL');
+  assert.deepEqual(await ratings(), ['azul alex 4']);
+
+  // The right name was already rated: a rating there wins.
+  const again = await log('Azull');
+  await rate('Alex', 1, 'Azull');
+  await rate('Sam', 2, 'Azull');
+  await correct(again, 'Azul');
+  assert.deepEqual((await ratings()).filter(line => line.startsWith('azul ')), ['azul alex 4', 'azul sam 2']);
+
+  // Another play still has the old name, so its ratings stay.
+  await correct(again, 'Chess');
+  assert.deepEqual((await ratings()).filter(line => line.startsWith('azul ')), ['azul alex 4', 'azul sam 2']);
+
+  // An old rating for a game nobody has played since gives way.
+  await rate('Alex', 1, 'Chess');
+  await request(`${group}/plays/${again}`, 'DELETE');
+  const chess = await log('Ches');
+  await rate('Alex', 5, 'Ches');
+  await correct(chess, 'Chess');
+  assert.ok((await ratings()).includes('chess alex 5'));
+  assert.equal((await correct('00000000-0000-4000-8000-000000000000', 'Go')).status, 404);
+});
+
 test('every file the page asks for is served', async () => {
   const publicDir = path.join(root, 'public');
   const page = fs.readFileSync(path.join(publicDir, 'index.html'), 'utf8');

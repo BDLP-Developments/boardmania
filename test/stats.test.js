@@ -132,3 +132,13 @@ test('everyone gets a different piece, and choosing one moves as few others as p
   assert.equal(crowd.size, 40);
   assert.ok([...crowd.values()].every(piece => piece.color < 8 && piece.shape < 6));
 });
+
+test('ratings show the best first, under the names people use now', () => {
+  const group = {
+    plays: [play('Azul', ['Sam', 'Kim', 'Lee'])],
+    ratings: [{ game: 'azul', player: 'kim', stars: 5 }, { game: 'azul', player: 'gone', stars: 1 }, { game: 'azul', player: 'lee', stars: 2 }, { game: 'chess', player: 'sam', stars: 1 }],
+  };
+  assert.deepEqual(stats.ratingsOf(group, 'Azul'), [{ name: 'Kim', stars: 5 }, { name: 'Lee', stars: 2 }]);
+  assert.equal(stats.averageStars(stats.ratingsOf(group, 'Azul')), 3.5);
+  assert.equal(stats.averageStars([]), null);
+});

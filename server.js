@@ -91,11 +91,18 @@ async function readPlays(db, groupId) {
 // Everything the page needs to draw a group.
 async function readGroup(db, id, name) {
   const plays = await readPlays(db, id);
-  const [games, pieces] = await db.batch([
+  const [games, pieces, ratings] = await db.batch([
     db.prepare('SELECT name_key, tags FROM games WHERE group_id = ? ORDER BY name_key').bind(id),
     db.prepare('SELECT player AS name, color, shape FROM pieces WHERE group_id = ? ORDER BY player').bind(id),
+    db.prepare('SELECT game, player, stars FROM ratings WHERE group_id = ? ORDER BY game, player').bind(id),
   ]);
-  return { name, plays, games: games.results.map(row => ({ name: row.name_key, tags: JSON.parse(row.tags) })), pieces: pieces.results };
+  return {
+    name,
+    plays,
+    games: games.results.map(row => ({ name: row.name_key, tags: JSON.parse(row.tags) })),
+    pieces: pieces.results,
+    ratings: ratings.results,
+  };
 }
 
 const sameResult = (a, b) => ['players', 'winners', 'team'].every(key => JSON.stringify(a[key]) === JSON.stringify(b[key]));
@@ -113,15 +120,14 @@ async function renamePlayer(db, groupId, plays, from, to) {
     FROM json_each(?) AS change WHERE plays.group_id = ? AND plays.id = json_extract(change.value, '$.id')`)
     .bind(JSON.stringify(changes), groupId);
   if (sameName(from, to)) return games.run();
-  // Their piece moves along, unless the person they become already has one.
+  // Their piece and ratings move along, unless the person they become already has their own.
   const names = [from.toLowerCase(), to.toLowerCase()];
   // If nobody has that name now, what an earlier player left under it gives way.
   const clash = plays.some(play => playedIn(play, to)) ? 'IGNORE' : 'REPLACE';
-  await db.batch([
-    games,
-    db.prepare(`UPDATE OR ${clash} pieces SET player = ? WHERE group_id = ? AND player = ?`).bind(names[1], groupId, names[0]),
-    db.prepare('DELETE FROM pieces WHERE group_id = ? AND player = ?').bind(groupId, names[0]),
-  ]);
+  await db.batch([games, ...['pieces', 'ratings'].flatMap(table => [
+    db.prepare(`UPDATE OR ${clash} ${table} SET player = ? WHERE group_id = ? AND player = ?`).bind(names[1], groupId, names[0]),
+    db.prepare(`DELETE FROM ${table} WHERE group_id = ? AND player = ?`).bind(groupId, names[0]),
+  ])]);
 }
 
 async function handle(request, db) {
@@ -139,7 +145,7 @@ async function handle(request, db) {
     return send(201, { id, ...await readGroup(db, id, name) });
   }
 
-  const match = url.pathname.match(/^\/api\/groups\/([a-f0-9]{48})(?:\/rename-player|\/tags|\/piece|\/plays(?:\/([a-f0-9]{24}))?)?$/);
+  const match = url.pathname.match(/^\/api\/groups\/([a-f0-9]{48})(?:\/rename-player|\/tags|\/piece|\/rating|\/plays(?:\/([a-f0-9]{24}))?)?$/);
   const group = match && await db.prepare('SELECT name FROM groups WHERE id = ?').bind(match[1]).first();
   if (!group) return send(404, { error: 'Group not found.' });
   const id = match[1];
@@ -164,12 +170,19 @@ async function handle(request, db) {
     const tags = body.tags === undefined ? null : readTags(body.tags);
     // A page that was opened before notes or finishing orders existed doesn't send them, so keep what's there.
     // The order only stays if the same people still won.
-    if (body.note === undefined || body.places === undefined) {
-      const before = (await readPlays(db, id)).find(play => play.id === match[2]);
-      if (before && body.note === undefined) details.note = before.note;
-      if (before && body.places === undefined && sameResult(before, details)) details.places = before.places;
-    }
-    const { meta } = await db.prepare('UPDATE plays SET details = ? WHERE group_id = ? AND id = ?').bind(JSON.stringify(details), id, match[2]).run();
+    const plays = await readPlays(db, id);
+    const before = plays.find(play => play.id === match[2]);
+    if (!before) return send(404, { error: 'Play not found.' });
+    if (body.note === undefined) details.note = before.note;
+    if (body.places === undefined && sameResult(before, details)) details.places = before.places;
+    // A corrected name keeps its ratings, unless the old name is still in use for another play.
+    const corrected = !sameName(before.game, details.game) && !plays.some(play => play !== before && sameName(play.game, before.game));
+    // Where the new name has a rating too, that one stays if the game is still played, and is a leftover if not.
+    const clash = plays.some(play => sameName(play.game, details.game)) ? 'IGNORE' : 'REPLACE';
+    const [{ meta }] = await db.batch([
+      db.prepare('UPDATE plays SET details = ? WHERE group_id = ? AND id = ?').bind(JSON.stringify(details), id, match[2]),
+      ...(corrected ? [db.prepare(`UPDATE OR ${clash} ratings SET game = ? WHERE group_id = ? AND game = ?`).bind(details.game.toLowerCase(), id, before.game.toLowerCase())] : []),
+    ]);
     if (!meta.changes) return send(404, { error: 'Play not found.' });
     if (tags) await saveTags(db, id, details.game, tags, { onlyIfNone: true }).run();
     return send(200, { id: match[2], ...details });
@@ -199,6 +212,22 @@ async function handle(request, db) {
       if (/UNIQUE/.test(error.message)) return send(409, { error: 'Someone just chose that piece. Pick another one.' });
       throw error;
     }
+    return send(200, await readGroup(db, id, group.name));
+  }
+  if (method === 'PUT' && url.pathname.endsWith('/rating')) {
+    const body = await readBody(request);
+    const player = text(body?.name, 40);
+    const game = text(body?.game, 80);
+    const { stars } = body ?? {};
+    if (!player || !game || !Number.isInteger(stars) || stars < 0 || stars > 5) return send(400, { error: 'Invalid request.' });
+    const plays = await readPlays(db, id);
+    if (!plays.some(play => playedIn(play, player))) return send(404, { error: 'That player isn’t in this group any more.' });
+    if (!plays.some(play => sameName(play.game, game))) return send(404, { error: 'That game isn’t in this group any more.' });
+    const key = [id, game.toLowerCase(), player.toLowerCase()];
+    // No stars takes a rating back.
+    await (stars
+      ? db.prepare('INSERT INTO ratings (group_id, game, player, stars) VALUES (?, ?, ?, ?) ON CONFLICT (group_id, game, player) DO UPDATE SET stars = excluded.stars').bind(...key, stars)
+      : db.prepare('DELETE FROM ratings WHERE group_id = ? AND game = ? AND player = ?').bind(...key)).run();
     return send(200, await readGroup(db, id, group.name));
   }
   if (method === 'POST' && url.pathname.endsWith('/rename-player')) {

@@ -13,9 +13,11 @@ let draft = null;
 let openPlay = null;
 let openPlayer = null; // the player whose page is open
 let openGame = ''; // the game whose page is open
+let savingStars = false; // whether a rating is on its way
 let openTags = []; // the types picked for it so far
 let addOpenTag = null; // adds a type that's still in the box
 let newLook = null; // the color and shape they're choosing
+let iAm = ''; // who this phone belongs to, if the browser won't keep it
 let duel = []; // the two players being compared
 let onTable = []; // the games to choose from
 let picked = ''; // the one the die chose
@@ -143,6 +145,36 @@ function saveMyGroups(entries) {
 
 const remember = () => saveMyGroups([{ id: groupId, name: group.name }, ...myGroups().filter(entry => entry.id !== groupId)]);
 const forget = id => saveMyGroups(myGroups().filter(entry => entry.id !== id));
+
+// ---------- Who is holding this phone ----------
+
+// The player this phone belongs to in this group, or '' if they haven't said or go by another name now.
+function whoAmI() {
+  let saved = iAm;
+  try { saved = localStorage.getItem(`boardmania.me.${groupId}`) || iAm; } catch { /* Private browsing: they'll be asked again next time. */ }
+  return standings(group.plays).find(({ name }) => same(name) === same(saved))?.name || '';
+}
+
+function rememberMe(name) {
+  iAm = name;
+  try { localStorage.setItem(`boardmania.me.${groupId}`, name); } catch { /* It still counts until they close the page. */ }
+}
+
+// Asks who they are, then carries on with the answer. Closing it does nothing more.
+function askWhoIAm(then) {
+  $('#me-chips').replaceChildren(...standings(group.plays).sort((a, b) => b.plays - a.plays).map(({ name }) => {
+    const chip = element('button', '', name);
+    chip.type = 'button';
+    chip.setAttribute('aria-pressed', name === whoAmI());
+    chip.addEventListener('click', () => {
+      rememberMe(name);
+      $('#me').close();
+      then(name);
+    });
+    return chip;
+  }));
+  $('#me').showModal();
+}
 
 // ---------- Playing pieces ----------
 
@@ -331,6 +363,7 @@ function render() {
   renderTagFilter();
   renderRace();
   renderNights();
+  refreshGames();
   if ($('#rivals').open) { // Someone may have a new name, or be gone.
     const inGrid = $('#rival-grid').contains(document.activeElement);
     showRivals();
@@ -360,6 +393,7 @@ function goHome() {
 }
 
 function enterGroup(id, data) {
+  iAm = '';
   groupId = id;
   group = data;
   positions = new Map();
@@ -896,8 +930,10 @@ async function nextStep() {
     if (!group) return openGroup(id); // They left and came back; what's loading may not have this game yet.
     if (tags.tags) group = { ...group, games: [...group.games.filter(({ name }) => name !== same(play.game)), { name: same(play.game), tags: tags.tags }] };
     if (saving.editing) {
+      const renamed = group.plays.some(entry => entry.id === play.id && same(entry.game) !== same(play.game));
       setPlays(group.plays.map(entry => (entry.id === play.id ? play : entry)));
       toast(`${play.game} is updated.`);
+      if (renamed) await catchUp(); // Its ratings moved along.
       return;
     }
     setPlays([...group.plays.filter(entry => entry.id !== play.id), play]);
@@ -976,19 +1012,27 @@ async function removePlay() {
 
 // ---------- Games ----------
 
-function showGames() {
+function renderGames() {
+  const focused = [...$('#game-list').children].findIndex(item => item.contains(document.activeElement));
   $('#game-list').replaceChildren(...gamesPlayed(group.plays).map(({ name, plays }) => {
     const item = element('li');
     const button = element('button');
     const words = element('strong', '', name);
     const tags = tagsOf(group, name);
     button.type = 'button';
-    if (tags.length) words.append(element('small', '', tags.join(', ')));
+    const stars = averageStars(ratingsOf(group, name));
+    const more = [stars && `★ ${stars.toFixed(1)}`, ...tags].filter(Boolean);
+    if (more.length) words.append(element('small', '', more.join(', ')));
     button.append(words, element('span', '', count(plays, 'play')));
     button.addEventListener('click', () => showGame(name));
     item.append(button);
     return item;
   }));
+  $('#game-list').children[focused]?.firstChild.focus();
+}
+
+function showGames() {
+  renderGames();
   showPart('#games-all', '#games-title');
 }
 
@@ -1001,7 +1045,81 @@ function showGame(name) {
   $('#game-plays').textContent = `${count(game.plays, 'play')}. Last played: ${dayName(game.last)}.`;
   $('#game-tags').replaceChildren(...tags.map(tag => element('span', '', tag)));
   $('#game-retag').textContent = tags.length ? 'Change its types' : 'Say what type of game it is';
+  $('#game-error').textContent = '';
+  renderStars();
   showPart('#game-page', '#game-title');
+}
+
+function star(filled) {
+  const node = svg('svg', { class: filled ? 'star filled' : 'star', viewBox: '0 0 24 24', 'aria-hidden': 'true' });
+  node.append(svg('use', { href: '#star' }));
+  return node;
+}
+
+function renderStars() {
+  const game = openGame;
+  const me = whoAmI();
+  const ratings = ratingsOf(group, game);
+  const mine = ratings.find(({ name }) => name === me)?.stars || 0;
+  const average = averageStars(ratings);
+  const focused = [...$('#my-stars').children].indexOf(document.activeElement);
+  $('#stars-title').textContent = average ? `${average.toFixed(1)} stars from ${count(ratings.length, 'player')}` : 'Did you like it?';
+  $('#my-stars').replaceChildren(...[1, 2, 3, 4, 5].map(stars => {
+    const button = element('button');
+    button.type = 'button';
+    button.disabled = savingStars;
+    button.setAttribute('aria-label', count(stars, 'star'));
+    button.setAttribute('aria-pressed', stars === mine);
+    button.append(star(stars <= mine));
+    button.addEventListener('click', () => {
+      const rate = name => saveStars(game, name, stars === mine && name === me ? 0 : stars);
+      if (me) rate(me);
+      else askWhoIAm(rate);
+    });
+    return button;
+  }));
+  if (focused >= 0) $('#my-stars').children[focused].focus();
+  $('#stars-as').hidden = !me;
+  $('#stars-as span').textContent = mine ? `Your rating, ${me}. Tap it again to take it back.` : `Tap to rate it as ${me}.`;
+  $('#all-stars').replaceChildren(...ratings.map(({ name, stars }) => {
+    const item = element('li');
+    const row = element('span', 'stars');
+    row.setAttribute('role', 'img');
+    row.setAttribute('aria-label', count(stars, 'star'));
+    row.append(...[1, 2, 3, 4, 5].map(at => star(at <= stars)));
+    item.append(piece(name), element('strong', '', name), row);
+    return item;
+  }));
+}
+
+// One at a time, so that two quick taps can't overtake each other.
+async function saveStars(game, name, stars) {
+  if (savingStars) return;
+  const id = groupId;
+  let problem = '';
+  $('#game-error').textContent = '';
+  savingStars = true;
+  renderStars();
+  try {
+    await saveToGroup('rating', 'PUT', { game, name, stars });
+  } catch (error) {
+    problem = error.message;
+    await catchUp(); // A friend may have changed their name.
+  }
+  savingStars = false;
+  if (!group) return;
+  refreshGames();
+  if (groupId !== id || openGame !== game || !$('#games').open || $('#game-page').hidden) return; // They went on to something else.
+  $('#game-error').textContent = problem;
+  const focused = document.activeElement; // Saving takes the focus off the stars, so give it back unless it moved on.
+  if (focused === document.body || focused === $('#games') || $('#my-stars').contains(focused)) $(`#my-stars button:nth-child(${stars || 1})`).focus();
+}
+
+// Redraws what can change in the games while they're looking.
+function refreshGames() {
+  if (!$('#games').open) return;
+  if (!$('#games-all').hidden) renderGames();
+  if (!$('#game-page').hidden) renderStars();
 }
 
 function editTags() {
@@ -1309,6 +1427,7 @@ async function renamePlayer(from, to, merge) {
   const id = groupId;
   const before = group;
   const player = openPlayer;
+  const wasMe = same(whoAmI()) === same(from);
   const stillOpen = () => openPlayer === player && $('#players').open;
   const known = name => group.plays.some(play => play.players.includes(name));
   let data;
@@ -1325,6 +1444,7 @@ async function renamePlayer(from, to, merge) {
     }
   }
   if (groupId !== id) return;
+  if (wasMe) rememberMe(to);
   if (!group) return openGroup(id);
   if (data && group === before) {
     group = data;
@@ -1595,6 +1715,8 @@ $('#open-games').addEventListener('click', showGames);
 $('#games-close').addEventListener('click', () => $('#games').close());
 $('#game-back').addEventListener('click', showGames);
 $('#game-retag').addEventListener('click', editTags);
+$('#stars-other').addEventListener('click', () => askWhoIAm(renderStars));
+$('#me-close').addEventListener('click', () => $('#me').close());
 $('#tag-back').addEventListener('click', () => showGame(openGame));
 $('#tag-form').addEventListener('submit', event => {
   event.preventDefault();
