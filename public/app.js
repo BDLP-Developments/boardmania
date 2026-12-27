@@ -327,7 +327,11 @@ function render() {
   renderTagFilter();
   renderRace();
   renderNights();
-  if ($('#rivals').open) showRivals(); // Someone may have a new name, or be gone.
+  if ($('#rivals').open) { // Someone may have a new name, or be gone.
+    const inGrid = $('#rival-grid').contains(document.activeElement);
+    showRivals();
+    if (inGrid) $('#duel-0').focus({ preventScroll: true }); // The square they were on was redrawn.
+  }
 }
 
 // ---------- Getting around ----------
