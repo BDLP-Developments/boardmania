@@ -531,12 +531,14 @@ function startLog(game = '') {
 function startEdit(play) {
   const played = new Set(play.players.map(same));
   const onlyTime = group.plays.filter(({ game }) => same(game) === same(play.game)).length === 1;
+  const carried = onlyTime ? tagsOf(group, play.game) : []; // A corrected name keeps its types.
   draft = {
     editing: true,
     id: play.id,
     step: 1,
     game: play.game,
-    tags: onlyTime ? [...tagsOf(group, play.game)] : [], // A corrected name keeps its types.
+    tags: [...carried],
+    carried,
     fresh: false,
     names: [...play.players, ...regulars().filter(name => !played.has(same(name)))],
     playing: played,
@@ -812,7 +814,9 @@ async function nextStep() {
       places,
     };
     if (details.scores.every(value => value === null)) details.scores = []; // How the server keeps a game without scores.
-    const tags = saving.tags.length && !tagsOf(group, saving.game).length ? { tags: saving.tags } : {};
+    // Types that only came along with a corrected name are for a new name, not for a game the group already has.
+    const leftAlone = saving.carried?.join() === saving.tags.join() && group.plays.some(({ game }) => same(game) === same(saving.game));
+    const tags = saving.tags.length && !leftAlone && !tagsOf(group, saving.game).length ? { tags: saving.tags } : {};
     const stillOpen = () => draft === saving && $('#log').open; // They may have closed it, or started another game.
     let play;
     try {
