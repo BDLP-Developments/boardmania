@@ -10,6 +10,10 @@ const assets = {
   '/': ['index.html', 'text/html; charset=utf-8'],
   '/app.js': ['app.js', 'text/javascript; charset=utf-8'],
   '/styles.css': ['styles.css', 'text/css; charset=utf-8'],
+  '/icon.svg': ['icon.svg', 'image/svg+xml'],
+  '/chevron.svg': ['chevron.svg', 'image/svg+xml'],
+  '/fonts/lilita-one.woff2': ['fonts/lilita-one.woff2', 'font/woff2'],
+  '/fonts/nunito.woff2': ['fonts/nunito.woff2', 'font/woff2'],
 };
 
 fs.mkdirSync(dataDir, { recursive: true });
@@ -18,10 +22,17 @@ if (fs.existsSync(dataFile)) {
   groups = JSON.parse(fs.readFileSync(dataFile, 'utf8'));
 }
 
-function save() {
+// Saves the new groups before they replace the ones in memory, so a failed
+// save changes nothing and trying again can't add the same thing twice.
+function save(next) {
   const temporary = `${dataFile}.tmp`;
-  fs.writeFileSync(temporary, JSON.stringify(groups), { mode: 0o600 });
+  fs.writeFileSync(temporary, JSON.stringify(next), { mode: 0o600 });
   fs.renameSync(temporary, dataFile);
+  groups = next;
+}
+
+function savePlays(id, plays) {
+  save({ ...groups, [id]: { ...groups[id], plays } });
 }
 
 function send(res, status, data) {
@@ -59,11 +70,17 @@ const server = http.createServer(async (req, res) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Referrer-Policy', 'no-referrer');
   res.setHeader('Content-Security-Policy', "default-src 'self'; style-src 'self'; script-src 'self'; base-uri 'none'; frame-ancestors 'none'");
-  const url = new URL(req.url, 'http://localhost');
+  let url;
+  try {
+    url = new URL(req.url, 'http://localhost');
+  } catch {
+    send(res, 400, { error: 'Invalid request.' });
+    return;
+  }
 
   if (req.method === 'GET' && assets[url.pathname]) {
     const [file, type] = assets[url.pathname];
-    res.writeHead(200, { 'Content-Type': type });
+    res.writeHead(200, { 'Content-Type': type, 'Cache-Control': type === 'font/woff2' ? 'public, max-age=604800' : 'no-cache' });
     fs.createReadStream(path.join(__dirname, 'public', file)).pipe(res);
     return;
   }
@@ -86,17 +103,16 @@ const server = http.createServer(async (req, res) => {
       const name = text(body?.name, 60);
       if (!name) return send(res, 400, { error: 'Enter a group name.' });
       const id = randomBytes(24).toString('hex');
-      groups[id] = { name, plays: [] };
-      save();
+      save({ ...groups, [id]: { name, plays: [] } });
       return send(res, 201, { id, ...groups[id] });
     }
 
     const match = url.pathname.match(/^\/api\/groups\/([a-f0-9]{48})(?:\/plays(?:\/([a-f0-9]{24}))?)?$/);
     if (!match || !Object.hasOwn(groups, match[1])) return send(res, 404, { error: 'Group not found.' });
-    const group = groups[match[1]];
+    const id = match[1];
 
     if (req.method === 'GET' && !url.pathname.includes('/plays')) {
-      return send(res, 200, group);
+      return send(res, 200, groups[id]);
     }
     if (req.method === 'POST' && url.pathname.endsWith('/plays')) {
       const body = await readBody(req);
@@ -109,15 +125,13 @@ const server = http.createServer(async (req, res) => {
         return send(res, 400, { error: 'Enter a game, a valid date, and 1–20 different players. The winner must be a player.' });
       }
       const play = { id: randomBytes(12).toString('hex'), game, date, players, winner };
-      group.plays.push(play);
-      save();
+      savePlays(id, [...groups[id].plays, play]);
       return send(res, 201, play);
     }
     if (req.method === 'DELETE' && match[2]) {
-      const index = group.plays.findIndex(play => play.id === match[2]);
-      if (index === -1) return send(res, 404, { error: 'Play not found.' });
-      group.plays.splice(index, 1);
-      save();
+      const { plays } = groups[id];
+      if (!plays.some(play => play.id === match[2])) return send(res, 404, { error: 'Play not found.' });
+      savePlays(id, plays.filter(play => play.id !== match[2]));
       return send(res, 200, { ok: true });
     }
     return send(res, 404, { error: 'Not found.' });

@@ -1,37 +1,49 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { spawn } = require('node:child_process');
+const http = require('node:http');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { once } = require('node:events');
 
-test('shared groups persist plays and validate changes', async t => {
+// Starts the real server on a free port with its own empty data folder.
+async function setUp(t) {
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'boardmania-'));
+  const app = { dataDir };
   let server;
-  t.after(async () => {
-    if (server && server.exitCode === null) {
+  app.stop = async () => {
+    if (server && server.exitCode === null && server.signalCode === null) {
       server.kill();
       await once(server, 'exit');
     }
-    fs.rmSync(dataDir, { recursive: true, force: true });
-  });
-  async function start() {
+  };
+  app.start = async () => {
     server = spawn(process.execPath, [path.join(__dirname, '..', 'server.js')], {
       env: { ...process.env, PORT: '0', DATA_DIR: dataDir },
-      stdio: ['ignore', 'pipe', 'inherit'],
+      stdio: ['ignore', 'pipe', app.quiet ? 'ignore' : 'inherit'],
     });
     const [chunk] = await once(server.stdout, 'data');
-    return `http://localhost:${chunk.toString().match(/:(\d+)/)[1]}`;
-  }
-  let base = await start();
-  async function request(url, method = 'GET', body, headers = {}) {
-    const response = await fetch(base + url, {
+    app.port = Number(chunk.toString().match(/:(\d+)/)[1]);
+  };
+  app.request = async (url, method = 'GET', body, headers = {}) => {
+    const response = await fetch(`http://localhost:${app.port}${url}`, {
       method, headers: { 'Content-Type': 'application/json', ...headers },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     });
     return { status: response.status, data: await response.json() };
-  }
+  };
+  t.after(async () => {
+    await app.stop();
+    fs.rmSync(dataDir, { recursive: true, force: true });
+  });
+  return app;
+}
+
+test('shared groups persist plays and validate changes', async t => {
+  const app = await setUp(t);
+  const { request } = app;
+  await app.start();
 
   assert.equal((await request('/api/groups', 'POST', { name: '  ' })).status, 400);
   const created = await request('/api/groups', 'POST', { name: 'The Table' });
@@ -45,10 +57,63 @@ test('shared groups persist plays and validate changes', async t => {
   assert.equal((await request(`${group}/plays`, 'POST', { game: 'Chess', date: '2026-02-28', players: ['Alex'] }, { Origin: 'https://example.com' })).status, 403);
   const play = await request(`${group}/plays`, 'POST', { game: 'Chess', date: '2026-02-28', players: ['Alex', 'Sam'], winner: 'Sam' });
   assert.equal(play.status, 201);
-  server.kill();
-  await once(server, 'exit');
-  base = await start();
+  await app.stop();
+  await app.start();
   assert.deepEqual((await request(group)).data.plays, [play.data]);
   assert.equal((await request(`${group}/plays/${play.data.id}`, 'DELETE')).status, 200);
   assert.deepEqual((await request(group)).data.plays, []);
+});
+
+test('a malformed address gets a 400 and the server keeps running', async t => {
+  const app = await setUp(t);
+  await app.start();
+  const status = await new Promise((resolve, reject) => {
+    http.get({ host: 'localhost', port: app.port, path: '//' }, response => {
+      response.resume();
+      resolve(response.statusCode);
+    }).on('error', reject);
+  });
+  assert.equal(status, 400);
+  assert.equal((await app.request('/api/groups', 'POST', { name: 'Still here' })).status, 201);
+});
+
+test('a failed save changes nothing, so trying again is safe', async t => {
+  const app = await setUp(t);
+  const { request } = app;
+  app.quiet = true; // The server logs the failures this test causes.
+  await app.start();
+  const { data: { id } } = await request('/api/groups', 'POST', { name: 'The Table' });
+  const plays = `/api/groups/${id}/plays`;
+  const chess = { game: 'Chess', date: '2026-02-28', players: ['Alex', 'Sam'], winner: 'Sam' };
+  const { data: first } = await request(plays, 'POST', chess);
+
+  const blocker = path.join(app.dataDir, 'groups.json.tmp'); // A folder here makes every save fail.
+  fs.mkdirSync(blocker);
+  assert.equal((await request(plays, 'POST', chess)).status, 500);
+  assert.equal((await request(`${plays}/${first.id}`, 'DELETE')).status, 500);
+  assert.equal((await request('/api/groups', 'POST', { name: 'Nope' })).status, 500);
+  assert.deepEqual((await request(`/api/groups/${id}`)).data.plays, [first]);
+  fs.rmdirSync(blocker);
+
+  const { data: second } = await request(plays, 'POST', chess);
+  assert.deepEqual((await request(`/api/groups/${id}`)).data.plays, [first, second]);
+  assert.deepEqual(Object.keys(JSON.parse(fs.readFileSync(path.join(app.dataDir, 'groups.json'), 'utf8'))), [id]);
+});
+
+test('every file the page asks for is served', async t => {
+  const app = await setUp(t);
+  await app.start();
+  const publicDir = path.join(__dirname, '..', 'public');
+  const page = fs.readFileSync(path.join(publicDir, 'index.html'), 'utf8');
+  const styles = fs.readFileSync(path.join(publicDir, 'styles.css'), 'utf8');
+  const files = [
+    ...[...page.matchAll(/(?:src|href)="([\w./-]+\.\w+)"/g)].map(match => match[1]),
+    ...[...styles.matchAll(/url\(["']([^"']+)["']\)/g)].map(match => match[1]),
+  ];
+  assert.ok(files.length >= 6);
+  for (const file of new Set(files)) {
+    const response = await fetch(`http://localhost:${app.port}/${file}`);
+    assert.equal(response.status, 200, file);
+    assert.deepEqual(Buffer.from(await response.arrayBuffer()), fs.readFileSync(path.join(publicDir, file)), file);
+  }
 });
