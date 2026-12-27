@@ -178,6 +178,17 @@ function playsInPeriod() {
   });
 }
 
+// Their run of wins in the games that are showing, or null if they never won twice in a row.
+function streakInWords(plays, name) {
+  const { current, best } = streaksOf(plays, name);
+  if (best < 2) return null;
+  if (current < 2) return { on: false, words: `Best streak ${best}` };
+  const run = `${current} wins in a row`;
+  if (current < best) return { on: true, words: `${run}, best ${best}` };
+  // The best one this month may not be their best ever.
+  return { on: true, words: best === streaksOf(group.plays, name).best ? `${run}, a personal best` : run };
+}
+
 function renderRace() {
   const plays = playsInPeriod();
   const ranked = standings(plays);
@@ -203,7 +214,10 @@ function renderRace() {
     const marker = piece(player.name, player.wins && player.wins === most ? 'on' : '');
     marker.style.setProperty('--at', before);
     track.append(marker);
-    lane.append(label, track);
+    lane.append(label);
+    const streak = streakInWords(plays, player.name);
+    if (streak) lane.append(element('span', streak.on ? 'streak on' : 'streak', streak.words));
+    lane.append(track);
     return { lane, marker, before, at };
   });
   const short = ranked.length > RACE_SHORT + 1; // Don't hide a single player behind a button.

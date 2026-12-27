@@ -66,3 +66,22 @@ function matchingGames(plays, typed) {
     return off <= allowed ? [{ name, rank: 1 + off }] : [];
   }).sort((a, b) => a.rank - b.rank).slice(0, 5).map(({ name }) => name);
 }
+
+// Oldest first. Games on the same day stay in the order they were logged.
+function inOrder(plays) {
+  return plays.map((play, index) => ({ play, index }))
+    .sort((a, b) => a.play.date.localeCompare(b.play.date) || a.index - b.index)
+    .map(({ play }) => play);
+}
+
+// Wins in a row, over the games someone played. A tie or a team win keeps a streak going, because it counts as a win.
+function streaksOf(plays, name) {
+  let current = 0;
+  let best = 0;
+  for (const play of inOrder(plays)) {
+    if (!play.players.some(player => same(player) === same(name))) continue;
+    current = wonBy(play, name) ? current + 1 : 0;
+    best = Math.max(best, current);
+  }
+  return { current, best };
+}

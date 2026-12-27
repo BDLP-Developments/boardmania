@@ -36,3 +36,16 @@ test('past games are suggested from part of a name, and through typos', () => {
   assert.notEqual(stats.plain('♟️'), stats.plain('♠️'));
   assert.deepEqual(stats.matchingGames([...plays, play('Go Fish', ['Sam']), play('Go Fish', ['Sam']), play('Argo', ['Sam'])], 'go'), ['Go Fish', 'Go', 'Argo']);
 });
+
+test('streaks follow the order games were played, and same-day games the order they were logged', () => {
+  const plays = [
+    play('Azul', ['Sam', 'Kim'], 1, { date: '2026-03-02' }),
+    play('Azul', ['Kim', 'Sam'], 1, { date: '2026-03-02' }),
+    play('Azul', ['Sam', 'Kim'], 2, { date: '2026-03-02' }),
+    play('Azul', ['Sam', 'Kim'], 1, { date: '2026-03-01' }), // Logged late.
+    play('Azul', ['Kim', 'Lee'], 1, { date: '2026-03-03' }), // Sam sat this one out.
+  ];
+  assert.deepEqual(stats.streaksOf(plays, 'sam'), { current: 1, best: 2 });
+  assert.deepEqual(stats.streaksOf(plays, 'Kim'), { current: 3, best: 3 });
+  assert.deepEqual(stats.streaksOf(plays, 'Lee'), { current: 0, best: 0 });
+});
