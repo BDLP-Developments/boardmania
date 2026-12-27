@@ -145,3 +145,21 @@ function biggestRivalry(plays) {
   });
   return best;
 }
+
+const COLORS = 8;
+const AUTOMATIC_SHAPES = 4; // The other shapes are only for people who choose them.
+
+// Gives everyone a piece: the one they chose, or the next in line. `names` are in lower case, in the order they first played.
+function dealPieces(names, chosen) {
+  const look = ({ color, shape }) => `${color}/${shape}`;
+  const inLine = index => ({ color: index % COLORS, shape: (index + Math.floor(index / COLORS)) % AUTOMATIC_SHAPES });
+  const mine = new Map(chosen.map(({ name, color, shape }) => [name, { color, shape }]));
+  const wanted = new Set([...mine.values()].map(look));
+  const used = new Set([...wanted, ...names.map((name, index) => look(inLine(index)))]);
+  // Someone whose piece was chosen by a friend gets a spare one from the far end, so nobody else's changes.
+  const spares = Array.from({ length: COLORS * AUTOMATIC_SHAPES }, (_, index) => inLine(index)).filter(piece => !used.has(look(piece)));
+  return new Map(names.map((name, index) => {
+    const next = inLine(index);
+    return [name, mine.get(name) || (wanted.has(look(next)) && spares.pop()) || next];
+  }));
+}

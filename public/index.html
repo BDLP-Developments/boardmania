@@ -18,10 +18,14 @@
       <path id="tower" d="M7 4h7v5h3V4h6v5h3V4h7v13l-4 5v13l5 5v8H6v-8l5-5V22l-4-5z"/>
       <path id="house" d="M20 3l16 16v29H4V19z"/>
       <path id="timer" d="M7 3h26v7c0 8-7 10-7 15s7 7 7 15v8H7v-8c0-8 7-10 7-15S7 18 7 10z"/>
+      <path id="meeple" d="M20 2a8 8 0 0 1 7 12c7 1 11 5 11 9 0 3-3 4-9 3 2 6 5 11 7 17q1 5-3 5h-8q-2 0-5-3-3 3-5 3H7q-4 0-3-5c2-6 5-11 7-17-6 1-9 0-9-3 0-4 4-8 11-9a8 8 0 0 1 7-12z"/>
+      <path id="cat" d="M6 4l9 9h10l9-9v18q0 5 2 11v10q0 5-5 5H9q-5 0-5-5V33q2-6 2-11z"/>
       <symbol id="shape-0" viewBox="0 -16 40 70"><use href="#pawn" class="side" y="3"/><use href="#pawn" class="face"/></symbol>
       <symbol id="shape-1" viewBox="0 -16 40 70"><use href="#tower" class="side" y="3"/><use href="#tower" class="face"/></symbol>
       <symbol id="shape-2" viewBox="0 -16 40 70"><use href="#house" class="side" y="3"/><use href="#house" class="face"/></symbol>
       <symbol id="shape-3" viewBox="0 -16 40 70"><use href="#timer" class="side" y="3"/><use href="#timer" class="face"/></symbol>
+      <symbol id="shape-4" viewBox="0 -16 40 70"><use href="#meeple" class="side" y="3"/><use href="#meeple" class="face"/></symbol>
+      <symbol id="shape-5" viewBox="0 -16 40 70"><use href="#cat" class="side" y="3"/><use href="#cat" class="face"/></symbol>
       <symbol id="crown" viewBox="0 -16 40 70"><path class="crown" d="M9 2L6-10l8 5 6-9 6 9 8-5-3 12z"/></symbol>
     </defs>
   </svg>
@@ -173,7 +177,7 @@
       <div class="actions"><button id="players-close" class="button" type="button">Done</button></div>
     </div>
     <div id="player-page" hidden>
-      <div class="player-head"><span id="player-piece"></span><div><h2 id="player-name-title" tabindex="-1"></h2><p id="player-wins"></p><p id="player-average"></p></div></div>
+      <div class="player-head"><button id="player-piece" type="button" aria-label="Change this piece"></button><div><h2 id="player-name-title" tabindex="-1"></h2><p id="player-wins"></p><p id="player-average"></p></div></div>
       <h3 id="web-title">Wins by type of game</h3>
       <div id="web"></div>
       <section id="progress" hidden>
@@ -185,8 +189,16 @@
         <div id="progress-chart"></div>
         <p id="progress-note" class="progress-note" aria-live="polite"></p>
       </section>
-      <div class="actions"><button id="player-close" class="button" type="button">Done</button><button id="player-edit" class="link" type="button">Change name or merge</button><button id="player-others" class="link" type="button">All players</button></div>
+      <div class="actions"><button id="player-close" class="button" type="button">Done</button><button id="player-repiece" class="link" type="button">Change piece</button><button id="player-edit" class="link" type="button">Change name or merge</button><button id="player-others" class="link" type="button">All players</button></div>
     </div>
+    <form id="piece-form" novalidate hidden>
+      <h2 id="piece-title" tabindex="-1"></h2>
+      <div id="piece-preview" class="piece-preview" aria-hidden="true"></div>
+      <div id="piece-shapes" class="piece-choices" role="radiogroup" aria-label="Shape"></div>
+      <div id="piece-colors" class="piece-choices" role="radiogroup" aria-label="Color"></div>
+      <p id="piece-error" class="error" role="alert"></p>
+      <div class="actions"><button id="piece-save" class="button" type="submit">Use this piece</button><button id="piece-back" class="link" type="button">Back</button></div>
+    </form>
     <form id="player-form" novalidate hidden>
       <h2 id="player-title" tabindex="-1"></h2>
       <label for="player-name">Name</label>

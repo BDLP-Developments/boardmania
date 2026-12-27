@@ -83,3 +83,17 @@ test('head-to-head counts games one of them won, or who finished higher', () => 
   assert.deepEqual(stats.biggestRivalry(plays).names, ['Sam', 'Kim']);
   assert.equal(stats.biggestRivalry([play('Solo', ['Sam'])]), null);
 });
+
+test('everyone gets a different piece, and choosing one moves as few others as possible', () => {
+  const names = ['sam', 'kim', 'lee', 'alexandria', 'jo'];
+  const automatic = stats.dealPieces(names, []);
+  assert.deepEqual(automatic.get('sam'), { color: 0, shape: 0 });
+  assert.deepEqual(automatic.get('lee'), { color: 2, shape: 2 });
+  const chosen = stats.dealPieces(names, [{ name: 'jo', color: 2, shape: 2 }, { name: 'gone', color: 1, shape: 1 }]);
+  assert.deepEqual(chosen.get('jo'), { color: 2, shape: 2 });
+  assert.deepEqual([chosen.get('sam'), chosen.get('alexandria')], [automatic.get('sam'), automatic.get('alexandria')]);
+  assert.equal(new Set([...chosen.values()].map(piece => JSON.stringify(piece))).size, names.length);
+  const crowd = stats.dealPieces(Array.from({ length: 40 }, (_, index) => `player ${index}`), [{ name: 'player 0', color: 3, shape: 3 }]);
+  assert.equal(crowd.size, 40);
+  assert.ok([...crowd.values()].every(piece => piece.color < 8 && piece.shape < 6));
+});

@@ -264,6 +264,31 @@ test('a play can have a note, which older pages leave alone', async () => {
   assert.equal(await put({ note: '' }), '');
 });
 
+test('a player can choose a piece nobody else has, and keeps it through a new name', async () => {
+  const group = await newGroup();
+  await request(`${group}/plays`, 'POST', { game: 'Azul', date: '2026-02-28', players: ['Alex', 'Sam'], winners: ['Sam'] });
+  await request(`${group}/plays`, 'POST', { game: 'Azul', date: '2026-02-28', players: ['Kim'], winners: [] });
+  const choose = (name, color, shape) => request(`${group}/piece`, 'PUT', { name, color, shape });
+  const pieces = async () => (await request(group)).data.pieces;
+  const saved = await choose('Alex', 2, 5);
+  assert.deepEqual(saved.data.pieces, [{ name: 'alex', color: 2, shape: 5 }]);
+  assert.equal((await choose('Sam', 2, 5)).status, 409);
+  assert.equal((await choose('alex', 3, 4)).status, 200);
+  assert.equal((await choose('Sam', 2, 5)).status, 200); // Free again.
+  for (const bad of [['Alex', 8, 0], ['Alex', 0, 6], ['Alex', -1, 0], ['Alex', '1', 0], ['', 1, 1]]) assert.equal((await choose(...bad)).status, 400, bad.join());
+  assert.equal((await choose('Lee', 1, 1)).status, 404);
+
+  await request(`${group}/rename-player`, 'POST', { from: 'Alex', to: 'Alexandria' });
+  assert.deepEqual(await pieces(), [{ name: 'alexandria', color: 3, shape: 4 }, { name: 'sam', color: 2, shape: 5 }]);
+  await request(`${group}/rename-player`, 'POST', { from: 'alexandria', to: 'ALEXANDRIA' });
+  await request(`${group}/rename-player`, 'POST', { from: 'Kim', to: 'Sam', merge: true });
+  assert.deepEqual(await pieces(), [{ name: 'alexandria', color: 3, shape: 4 }, { name: 'sam', color: 2, shape: 5 }]);
+  await choose('Sam', 0, 0);
+  await request(`${group}/plays`, 'POST', { game: 'Azul', date: '2026-02-28', players: ['Lee'], winners: [] });
+  await request(`${group}/rename-player`, 'POST', { from: 'Sam', to: 'Lee', merge: true });
+  assert.deepEqual((await pieces())[1], { name: 'lee', color: 0, shape: 0 }); // Lee had none.
+});
+
 test('every file the page asks for is served', async () => {
   const publicDir = path.join(root, 'public');
   const page = fs.readFileSync(path.join(publicDir, 'index.html'), 'utf8');
