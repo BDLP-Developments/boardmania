@@ -187,9 +187,11 @@ async function handle(request, db) {
     if (body.places === undefined && sameResult(before, details)) details.places = before.places;
     // A corrected name keeps its ratings, unless the old name is still in use for another play.
     const corrected = !sameName(before.game, details.game) && !plays.some(play => play !== before && sameName(play.game, before.game));
+    // Where the new name has a rating too, that one stays if the game is still played, and is a leftover if not.
+    const clash = plays.some(play => sameName(play.game, details.game)) ? 'IGNORE' : 'REPLACE';
     const updates = [
       db.prepare('UPDATE plays SET details = ? WHERE group_id = ? AND id = ?').bind(JSON.stringify(details), id, match[2]),
-      ...(corrected ? [db.prepare('UPDATE OR IGNORE ratings SET game = ? WHERE group_id = ? AND game = ?').bind(details.game.toLowerCase(), id, before.game.toLowerCase())] : []),
+      ...(corrected ? [db.prepare(`UPDATE OR ${clash} ratings SET game = ? WHERE group_id = ? AND game = ?`).bind(details.game.toLowerCase(), id, before.game.toLowerCase())] : []),
     ];
     // Saving without changing anything, or again after a lost reply, isn't worth a mention.
     const same = Object.keys(details).every(key => JSON.stringify(details[key]) === JSON.stringify(before[key]));

@@ -403,6 +403,14 @@ test('ratings follow a corrected game name', async () => {
   // Another play still has the old name, so its ratings stay.
   await correct(again, 'Chess');
   assert.deepEqual((await ratings()).filter(line => line.startsWith('azul ')), ['azul alex 4', 'azul sam 2']);
+
+  // An old rating for a game nobody has played since gives way.
+  await rate('Alex', 1, 'Chess');
+  await request(`${group}/plays/${again}`, 'DELETE');
+  const chess = await log('Ches');
+  await rate('Alex', 5, 'Ches');
+  await correct(chess, 'Chess');
+  assert.ok((await ratings()).includes('chess alex 5'));
   assert.equal((await correct('00000000-0000-4000-8000-000000000000', 'Go')).status, 404);
 });
 
