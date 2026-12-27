@@ -88,6 +88,8 @@ async function readPlays(db, groupId) {
   return results.map(row => upgradePlay({ id: row.id, ...JSON.parse(row.details) }));
 }
 
+const NO_GROUP = { error: 'We can’t find that group. Its link may have been replaced, so ask a friend for the new one.', noGroup: true };
+
 // Finds a group by the key in its link, which either can edit or can only look.
 async function findGroup(db, key) {
   const group = await db.prepare(`SELECT id, name, view_key AS viewKey, COALESCE(edit_key, id) = ?1 AS canEdit
@@ -176,7 +178,7 @@ async function handle(request, db) {
 
   const match = url.pathname.match(/^\/api\/groups\/([a-f0-9]{48})(?:\/rename-player|\/tags|\/piece|\/rating|\/new-link|\/plays(?:\/([a-f0-9]{24}))?)?$/);
   const group = match && await findGroup(db, match[1]);
-  if (!group) return send(404, { error: 'We can’t find that group. Its link may have been replaced, so ask a friend for the new one.', noGroup: true });
+  if (!group) return send(404, NO_GROUP);
   if (method !== 'GET' && !group.canEdit) return send(403, { error: 'This link can only look, not change anything.' });
   const { id } = group;
 
@@ -267,9 +269,11 @@ async function handle(request, db) {
     // The page picks the key, so it can still get in if the reply is lost.
     const key = (await readBody(request))?.key;
     if (typeof key !== 'string' || !/^[a-f0-9]{48}$/.test(key)) return send(400, { error: 'Invalid request.' });
-    const { meta } = await db.prepare('UPDATE groups SET edit_key = ?1 WHERE id = ?2 AND NOT EXISTS (SELECT 1 FROM groups WHERE id = ?1 OR edit_key = ?1 OR view_key = ?1)').bind(key, id).run();
-    if (!meta.changes) return send(409, { error: 'That link is taken. Please try again.' });
-    return send(200, await readGroup(db, await findGroup(db, key)));
+    // Only from the link they came with, so two people replacing it at once can't overwrite each other.
+    const { meta } = await db.prepare(`UPDATE groups SET edit_key = ?1 WHERE id = ?2 AND COALESCE(edit_key, id) = ?3
+      AND NOT EXISTS (SELECT 1 FROM groups WHERE id = ?1 OR edit_key = ?1 OR view_key = ?1)`).bind(key, id, match[1]).run();
+    if (!meta.changes) return await findGroup(db, match[1]) ? send(409, { error: 'That link is taken. Please try again.' }) : send(404, NO_GROUP);
+    return send(200, await readGroup(db, { ...group, canEdit: true }));
   }
   if (method === 'POST' && url.pathname.endsWith('/rename-player')) {
     const body = await readBody(request);

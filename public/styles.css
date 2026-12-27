@@ -78,6 +78,7 @@ label { display: block; font-weight: 800; }
 #my-groups { margin-top: 26px; }
 .group-list { display: grid; gap: 10px; margin-top: 12px; }
 .group-list a { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 60px; padding: 8px 18px; border-radius: 16px; background: var(--paper); box-shadow: 0 5px 0 var(--table-dark); color: inherit; font: 400 21px/1.15 var(--title); text-decoration: none; overflow-wrap: anywhere; }
+.group-list small { display: block; margin-top: 2px; color: var(--soft); font: 600 15px/1.35 Nunito, system-ui, sans-serif; }
 .group-list a::after { content: ''; flex: none; width: 10px; height: 10px; border: solid var(--violet); border-width: 4px 4px 0 0; border-radius: 2px; transform: rotate(45deg); }
 
 .oops { display: grid; align-content: center; justify-items: start; gap: 18px; max-width: 470px; min-height: 100vh; min-height: 100dvh; margin: 0 auto; padding: 24px 20px; }
