@@ -11,7 +11,7 @@ let wholeRace = false;
 let nightsShown = NIGHTS_AT_A_TIME;
 let draft = null;
 let openPlay = null;
-let openPlayer = null; // the player whose name is being changed
+let openPlayer = null; // the player whose page is open
 let openGame = ''; // the game whose page is open
 let openTags = []; // the types picked for it so far
 let addOpenTag = null; // adds a type that's still in the box
@@ -208,6 +208,19 @@ function streakInWords(plays, name) {
   return { on: true, words: best === streaksOf(group.plays.filter(hasTag), name).best ? `${run}, a personal best` : run };
 }
 
+// A strip of the board with a piece on it.
+function track(marker, dots) {
+  const strip = element('span', 'track');
+  strip.setAttribute('aria-hidden', 'true');
+  for (let dot = 0; dot <= dots; dot++) {
+    const mark = element('i');
+    mark.style.setProperty('--at', dot / dots);
+    strip.append(mark);
+  }
+  strip.append(marker);
+  return strip;
+}
+
 function renderRace() {
   const plays = playsInView();
   const ranked = standings(plays);
@@ -221,22 +234,18 @@ function renderRace() {
     const before = positions.get(same(player.name)) ?? at;
     next.set(same(player.name), at);
     const lane = element('li', 'lane');
-    const label = element('div', 'lane-label');
+    const open = element('button');
+    open.type = 'button';
+    open.addEventListener('click', () => showPlayer(player.name));
+    const label = element('span', 'lane-label');
     label.append(element('strong', '', player.name), element('span', '', `${count(player.wins, 'win')} in ${count(player.plays, 'game')}`));
-    const track = element('div', 'track');
-    track.setAttribute('aria-hidden', 'true');
-    for (let dot = 0; dot <= dots; dot++) {
-      const mark = element('i');
-      mark.style.setProperty('--at', dot / dots);
-      track.append(mark);
-    }
     const marker = piece(player.name, player.wins && player.wins === most ? 'on' : '');
     marker.style.setProperty('--at', before);
-    track.append(marker);
-    lane.append(label);
+    open.append(label);
     const streak = streakInWords(plays, player.name);
-    if (streak) lane.append(element('span', streak.on ? 'streak on' : 'streak', streak.words));
-    lane.append(track);
+    if (streak) open.append(element('span', streak.on ? 'streak on' : 'streak', streak.words));
+    open.append(track(marker, dots));
+    lane.append(open);
     return { lane, marker, before, at };
   });
   const short = ranked.length > RACE_SHORT + 1; // Don't hide a single player behind a button.
@@ -802,8 +811,12 @@ function showPlay(play) {
     const won = wonBy(play, name);
     const score = play.scores[index] ?? null;
     const item = element('li');
-    item.append(piece(name, won ? 'on' : ''), element('span', '', won ? `${name} won` : name));
-    if (score !== null) item.append(element('small', '', score.toLocaleString('en')));
+    const button = element('button');
+    button.type = 'button';
+    button.addEventListener('click', () => { $('#play').close(); showPlayer(name); });
+    button.append(piece(name, won ? 'on' : ''), element('span', '', won ? `${name} won` : name));
+    if (score !== null) button.append(element('small', '', score.toLocaleString('en')));
+    item.append(button);
     return item;
   }));
   $('#play-error').textContent = '';
@@ -907,15 +920,109 @@ function showPlayers() {
     const button = element('button');
     button.type = 'button';
     button.append(piece(player.name), element('strong', '', player.name), element('span', '', count(player.plays, 'game')));
-    button.addEventListener('click', () => showPlayer(player));
+    button.addEventListener('click', () => showPlayer(player.name));
     item.append(button);
     return item;
   }));
   showPart('#players-all', '#players-title');
 }
 
-function showPlayer(player) {
+function showPlayer(name) {
+  const player = standings(group.plays).find(entry => same(entry.name) === same(name));
+  if (!player) return showPlayers(); // A friend gave them another name.
   openPlayer = player;
+  $('#player-piece').replaceChildren(piece(player.name));
+  $('#player-name-title').textContent = player.name;
+  // The race may be showing less, such as one month or one type of game.
+  $('#player-wins').textContent = `${count(player.wins, 'win')} in ${count(player.plays, 'game')}, ${$('#tag').value ? 'all time and every type' : 'all time'}`;
+  renderWeb(player.name);
+  showPart('#player-page', '#player-name-title');
+}
+
+const WEB_SPOKES = 8;
+
+// The spider web: one spoke per type of game, and the further out, the more often they win it.
+function renderWeb(name) {
+  const all = winsByTag(group, name);
+  const types = all.slice(0, WEB_SPOKES).sort((a, b) => a.tag.localeCompare(b.tag));
+  $('#web-title').hidden = !types.length;
+  if (!types.length) {
+    $('#web').replaceChildren(element('p', 'web-hint', `Say what type each game is, under Games, to see what ${name} is good at.`));
+  } else if (types.length < 3) { // Too few for a web, so each type gets a strip of the board.
+    $('#web').replaceChildren(...types.map(({ tag, plays, wins }) => {
+      const row = element('div', 'type-row');
+      const label = element('span', 'lane-label');
+      const marker = piece(name);
+      marker.style.setProperty('--at', wins / plays);
+      label.append(element('strong', '', tag), element('span', '', `won ${wins} of ${plays}`));
+      row.append(label, track(marker, 4));
+      return row;
+    }));
+  } else {
+    $('#web').replaceChildren(web(types, name));
+    if (all.length > WEB_SPOKES) $('#web').append(element('p', 'web-hint', `These are the ${WEB_SPOKES} types ${name} plays most.`));
+  }
+}
+
+function web(types, name) {
+  const words = types.map(({ tag, plays, wins }) => `${tag}: won ${wins} of ${plays}`).join(', ');
+  const chart = svg('svg', { class: `web c${pieces.get(same(name)) % 8}`, viewBox: '0 0 340 270', role: 'img', 'aria-label': words });
+  const at = (index, distance) => {
+    const angle = (index / types.length) * 2 * Math.PI - Math.PI / 2;
+    return [170 + Math.cos(angle) * distance, 135 + Math.sin(angle) * distance];
+  };
+  const outline = distance => types.map((type, index) => at(index, distance(type)).map(value => value.toFixed(1)).join()).join(' ');
+  const RADIUS = 82;
+  const reach = ({ plays, wins }) => (wins / plays) * RADIUS;
+  for (const ring of [1, 2, 3, 4]) chart.append(svg('polygon', { class: 'web-ring', points: outline(() => (RADIUS * ring) / 4) }));
+  types.forEach((type, index) => {
+    const [x2, y2] = at(index, RADIUS);
+    chart.append(svg('line', { class: 'web-ring', x1: 170, y1: 135, x2, y2 }));
+  });
+  chart.append(svg('polygon', { class: 'web-shape', points: outline(reach) }));
+  let bottom = 0; // A web with three spokes is shorter than a round one.
+  types.forEach((type, index) => {
+    const [cx, cy] = at(index, reach(type));
+    const [x, y] = at(index, RADIUS + 12);
+    const side = Math.abs(x - 170) < 12 ? 'middle' : x > 170 ? 'start' : 'end';
+    const lines = [...tagLines(type.tag), `${type.wins} of ${type.plays}`];
+    const label = svg('text', { 'text-anchor': side });
+    // Labels above the web end where it starts, those below start where it ends, and the rest sit level.
+    const top = y - ((lines.length - 1) * 15) * (0.5 - (y - 135) / (2 * RADIUS + 24)) + 4;
+    lines.forEach((line, row) => {
+      const part = svg('tspan', { x, y: top + row * 15, class: row === lines.length - 1 ? 'web-count' : '' });
+      part.textContent = line;
+      label.append(part);
+    });
+    chart.append(svg('circle', { class: 'web-dot', cx, cy, r: 5 }), label);
+    bottom = Math.max(bottom, top + (lines.length - 1) * 15 + 6);
+  });
+  chart.setAttribute('viewBox', `0 0 340 ${Math.ceil(bottom)}`);
+  return chart;
+}
+
+const LABEL_WIDTH = 92; // What fits beside the web, on the narrowest phone too.
+const ruler = document.createElement('canvas').getContext('2d');
+
+// Splits a long type over two lines, and shortens it if that's still too long to fit beside the web.
+function tagLines(tag) {
+  const lines = [''];
+  for (const word of tag.split(/\s+/)) {
+    if (lines.at(-1) && `${lines.at(-1)} ${word}`.length > 10 && lines.length < 2) lines.push(word);
+    else lines[lines.length - 1] = `${lines.at(-1)} ${word}`.trim();
+  }
+  ruler.font = '800 14px Nunito, system-ui, sans-serif'; // As in .web text.
+  const fits = line => ruler.measureText(line).width <= LABEL_WIDTH;
+  return lines.map(line => {
+    if (fits(line)) return line;
+    const letters = [...line];
+    while (letters.length > 1 && !fits(`${letters.join('')}…`)) letters.pop();
+    return `${letters.join('').trim()}…`;
+  });
+}
+
+function editPlayer() {
+  const player = openPlayer;
   release($('#player-save'));
   $('#player-title').textContent = player.name;
   $('#player-name').value = player.name;
@@ -947,7 +1054,7 @@ async function savePlayer() {
   const to = $('#player-name').value.trim();
   const { name } = openPlayer;
   if (!to) throw new Error('Enter a name.');
-  if (to === name) return showPlayers();
+  if (to === name) return showPlayer(name);
   const taken = same(to) !== same(name) && standings(group.plays).find(player => same(player.name) === same(to));
   if (taken) return askToMerge(taken.name);
   await renamePlayer(name, to, false);
@@ -978,7 +1085,7 @@ async function renamePlayer(from, to, merge) {
     group = data;
     render();
   } else if (data) await catchUp(); // Something else changed meanwhile, so this answer may be too old.
-  if (stillOpen()) showPlayers();
+  if (stillOpen()) showPlayer(to);
   toast(merge ? `${from} is now part of ${to}.` : `${from} is now ${to}.`);
 }
 
@@ -1157,13 +1264,23 @@ $('#tag-form').addEventListener('submit', event => {
 
 $('#open-players').addEventListener('click', showPlayers);
 $('#players-close').addEventListener('click', () => $('#players').close());
-$('#player-back').addEventListener('click', showPlayers);
+$('#player-close').addEventListener('click', () => $('#players').close());
+$('#players').addEventListener('close', () => {
+  // A new name redraws the race, so the button that opened this may be gone. Then go to the new one.
+  const at = document.activeElement;
+  if (!group || (at !== document.body && !$('#players').contains(at))) return;
+  const lane = [...$('#race').querySelectorAll('.lane button')].find(button => button.querySelector('strong').textContent === openPlayer?.name);
+  (lane || $('#open-players')).focus({ preventScroll: true });
+});
+$('#player-edit').addEventListener('click', editPlayer);
+$('#player-others').addEventListener('click', showPlayers);
+$('#player-back').addEventListener('click', () => showPlayer(openPlayer.name));
 $('#player-form').addEventListener('submit', event => {
   event.preventDefault();
   busy($('#player-save'), savePlayer, error => { $('#player-error').textContent = error.message; });
 });
 $('#merge-yes').addEventListener('click', event => busy(event.currentTarget, () => renamePlayer(openPlayer.name, twin, true), error => { $('#merge-error').textContent = error.message; }));
-$('#merge-no').addEventListener('click', () => showPlayer(openPlayer));
+$('#merge-no').addEventListener('click', editPlayer);
 
 $('#open-picker').addEventListener('click', openPicker);
 $('#picker-close').addEventListener('click', () => $('#picker').close());

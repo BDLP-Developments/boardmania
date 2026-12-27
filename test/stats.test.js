@@ -56,3 +56,12 @@ test('streaks follow the order games were played, and same-day games the order t
   assert.deepEqual(stats.streaksOf(plays, 'Kim'), { current: 3, best: 3 });
   assert.deepEqual(stats.streaksOf(plays, 'Lee'), { current: 0, best: 0 });
 });
+
+test('wins are counted for every type a game has', () => {
+  const group = {
+    plays: [play('Azul', ['Sam', 'Kim']), play('Azul', ['Kim', 'Sam']), play('Codenames', ['Sam', 'Kim'], 2), play('Chess', ['Sam', 'Kim']), play('Codenames', ['Kim', 'Lee'])],
+    games: [{ name: 'azul', tags: ['Tiles', 'Strategy'] }, { name: 'codenames', tags: ['Party'] }],
+  };
+  assert.deepEqual(stats.winsByTag(group, 'sam'), [{ tag: 'Strategy', plays: 2, wins: 1 }, { tag: 'Tiles', plays: 2, wins: 1 }, { tag: 'Party', plays: 1, wins: 1 }]);
+  assert.deepEqual(stats.winsByTag(group, 'Alexandria'), []);
+});

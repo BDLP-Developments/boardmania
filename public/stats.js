@@ -107,3 +107,18 @@ function streaksOf(plays, name) {
   }
   return { current, best };
 }
+
+// How often a player wins each type of game. A game with two types counts for both.
+function winsByTag(group, name) {
+  const tags = new Map();
+  for (const play of group.plays) {
+    if (!play.players.some(player => same(player) === same(name))) continue;
+    for (const tag of tagsOf(group, play.game)) {
+      const entry = tags.get(same(tag)) || { tag, plays: 0, wins: 0 };
+      entry.plays++;
+      if (wonBy(play, name)) entry.wins++;
+      tags.set(same(tag), entry);
+    }
+  }
+  return [...tags.values()].sort((a, b) => b.plays - a.plays || a.tag.localeCompare(b.tag));
+}
