@@ -91,7 +91,8 @@ label { display: block; font-weight: 800; }
 #group-title { margin-top: 20px; }
 .race-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-top: 22px; }
 .race-head h2 { font-size: 22px; }
-.filters { display: flex; flex-wrap: wrap; gap: 8px; }
+.filters { display: flex; gap: 8px; }
+.filters select { text-overflow: ellipsis; }
 .race-head select { width: auto; min-height: 44px; padding: 0 34px 0 14px; appearance: none; border-radius: 13px; background: #ffe58a url("chevron.svg") no-repeat right 12px center / 14px; font-weight: 800; }
 .custom-period { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 12px; }
 .custom-period input { margin-top: 4px; padding: 0 10px; }
@@ -102,6 +103,8 @@ label { display: block; font-weight: 800; }
 .lane-label { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 0 6px; }
 .lane-label strong { font: 400 19px/1.2 var(--title); overflow-wrap: anywhere; }
 .lane-label span { flex: none; font-size: 15px; font-weight: 700; }
+.streak { display: block; padding: 0 6px; font-size: 15px; font-weight: 600; }
+.streak.on { font-weight: 800; }
 .track { display: block; position: relative; height: 50px; margin-top: 9px; border-radius: 25px; background: var(--paper); box-shadow: 0 4px 0 var(--table-dark); }
 .track i { position: absolute; top: 20px; left: calc(25px + var(--at) * (100% - 50px)); width: 10px; height: 10px; margin-left: -5px; border-radius: 50%; background: #d8c9fb; }
 .track .piece { position: absolute; bottom: 4px; left: calc(9px + var(--at) * (100% - 50px)); width: 32px; height: 56px; transition: left .9s cubic-bezier(.3, 1.3, .6, 1); }

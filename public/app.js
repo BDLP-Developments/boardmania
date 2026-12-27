@@ -301,7 +301,13 @@ function renderRace() {
     label.append(element('strong', '', player.name), element('span', '', `${count(player.wins, 'win')} in ${count(player.plays, 'game')}`));
     const marker = piece(player.name, player.wins && player.wins === most ? 'on' : '');
     marker.style.setProperty('--at', before);
-    open.append(label, track(marker, dots));
+    open.append(label);
+    const { current, best } = streaksOf(plays, player.name);
+    if (best > 1) { // One win isn't a streak.
+      const run = current < 2 ? '' : current === best ? `${current} wins in a row, a personal best` : `${current} wins in a row, `;
+      open.append(element('span', current > 1 ? 'streak on' : 'streak', run + (current === best ? '' : `${run ? 'best' : 'Best streak'} ${best}`)));
+    }
+    open.append(track(marker, dots));
     lane.append(open);
     return { lane, marker, before, at };
   });

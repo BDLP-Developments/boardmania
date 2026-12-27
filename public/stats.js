@@ -293,3 +293,15 @@ function recapAwards(group, plays) {
   if (story) add('📖', 'One for the books', [], story.game, `“${story.note.length > 160 ? `${story.note.slice(0, 157).trim()}…` : story.note}”`);
   return awards;
 }
+
+// Wins in a row, over the games someone played. A tie or a team win keeps a streak going, because it counts as a win.
+function streaksOf(plays, name) {
+  let current = 0;
+  let best = 0;
+  for (const play of inOrder(plays)) {
+    if (!play.players.some(player => same(player) === same(name))) continue;
+    current = wonBy(play, name) ? current + 1 : 0;
+    best = Math.max(best, current);
+  }
+  return { current, best };
+}
