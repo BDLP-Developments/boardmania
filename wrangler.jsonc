@@ -1,0 +1,12 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "boardmania",
+  "main": "server.js",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "preview_urls": false,
+  "assets": { "directory": "public" },
+  "d1_databases": [
+    { "binding": "DB", "database_name": "boardmania", "database_id": "b6c5d3a0-a0b0-4daa-8931-6433b25a77f8" }
+  ]
+}

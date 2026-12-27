@@ -8,19 +8,42 @@ A mobile-friendly website for keeping score of game night. Start a group, share 
 
 ## Run locally
 
-Requires Node.js 18 or newer. No packages need to be installed.
+Requires Node.js 22.19 or newer.
 
 ```sh
+npm install
 npm start
 ```
 
-Open http://localhost:3000. Set `PORT` to change the port and `DATA_DIR` to change where data is stored. Run the focused checks with `npm test`.
+Open http://localhost:3000. Records you make here stay in `.wrangler` on your computer, separate from the live app. Run the checks with `npm test`.
 
-## Sharing and storage
+## How it runs
 
-To share with friends on other devices, deploy the server to a host reachable by everyone (with HTTPS) and use the Invite friends button. There are no accounts: **anyone with a group link can view, add, or delete its records**, so share it only with people you trust. Each browser remembers the groups it has opened and lists them on the start page. If nobody has the link any more, the group can’t be opened.
+Boardmania is a [Cloudflare Worker](https://developers.cloudflare.com/workers/) (`server.js`) with a [D1](https://developers.cloudflare.com/d1/) database, and both fit Cloudflare's free plan. Cloudflare serves the page itself from `public`. Tables are created by the files in `migrations`: to change one, add a new file and leave the old ones as they are.
 
-Groups are stored in `data/groups.json` by default, not in browser storage. Use a persistent disk for `DATA_DIR` in production and back it up regularly; ephemeral hosting storage will lose records on restart or redeployment. This simple single-server storage is intended for small friend groups, not multiple server instances.
+There are no accounts: **anyone with a group link can view, add, or delete its records**, so share it only with people you trust. Each browser remembers the groups it has opened and lists them on the start page. If nobody has the link any more, the group can’t be opened.
+
+## Put it online
+
+The live app runs on Lyndon's Cloudflare account. Merging doesn't update it. To do that, sign in to that account once with `npx wrangler login`, then run this from an up-to-date `main`:
+
+```sh
+npm run deploy
+```
+
+It updates the tables, then the app. To run a separate copy on another account, create a database with `npx wrangler d1 create boardmania` and put its `database_id` in `wrangler.jsonc`. The ID isn't a secret.
+
+### Backups
+
+Cloudflare keeps the database's full history for the last 7 days on the free plan, with nothing to turn on. To put every group back to how it was at a given time:
+
+```sh
+npx wrangler d1 time-travel restore boardmania --timestamp="2027-01-31T20:00:00Z"
+```
+
+Anything logged after that time is lost, but the command prints a bookmark you can restore to if you change your mind.
+
+To keep a copy for longer, run `npx wrangler d1 export boardmania --remote --output=backup.sql`. Keep the file private: it contains the links to every group.
 
 ## Fonts
 

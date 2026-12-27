@@ -3,9 +3,15 @@
   "version": "1.0.0",
   "private": true,
   "description": "A shared board game journal for friends.",
-  "main": "server.js",
   "scripts": {
-    "start": "node server.js",
-    "test": "node --test"
+    "start": "wrangler d1 migrations apply DB --local && wrangler dev --port 3000",
+    "test": "node --test",
+    "deploy": "wrangler d1 migrations apply DB --remote && wrangler deploy"
+  },
+  "engines": {
+    "node": ">=22.19.0"
+  },
+  "devDependencies": {
+    "wrangler": "^4.177.0"
   }
 }
