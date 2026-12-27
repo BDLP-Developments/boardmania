@@ -102,9 +102,9 @@ async function request(url, method = 'GET', body) {
   if (data.noGroup) {
     // If this phone replaced the link, move the page to the new one. They send it again themselves.
     const [, old] = url.match(/groups\/([a-f0-9]{48})/) || [];
-    const newest = newestLink(old);
-    if (newest !== old) {
-      if (groupId === old && group) movePage(newest);
+    const next = nextLink(old);
+    if (next) {
+      if (groupId === old && group) movePage(next);
       data.error = 'This group has a new link now. Please try again.';
     }
   }
@@ -487,11 +487,11 @@ async function openGroup(id) {
   } catch (error) {
     if (groupId !== id || opening !== attempt) return;
     const missing = error.status === 404;
-    const newest = newestLink(id);
-    if (missing && newest !== id) { // This phone replaced the link.
-      movePhone(id, newest);
-      history.replaceState({}, '', `/?group=${newest}`);
-      return openGroup(newest);
+    const next = nextLink(id);
+    if (missing && next) { // This phone replaced the link. One step at a time, because the last try may not have reached the server.
+      movePhone(id, next);
+      history.replaceState({}, '', `/?group=${next}`);
+      return openGroup(next);
     }
     if (missing) forget(id);
     $('#oops-title').textContent = missing ? 'We can’t find that group' : 'We lost the connection';
@@ -1890,7 +1890,8 @@ const isOpen = id => newestLink(groupId) === newestLink(id);
 // Everything this phone remembers about a group moves to its new link.
 function movePhone(from, to) {
   try {
-    saveMyGroups(myGroups().filter(entry => entry.id !== to).map(entry => (entry.id === from ? { ...entry, id: to } : entry)));
+    const mine = myGroups();
+    if (mine.some(entry => entry.id === from)) saveMyGroups(mine.filter(entry => entry.id !== to).map(entry => (entry.id === from ? { ...entry, id: to } : entry)));
     for (const kind of ['me', 'guest', 'table']) {
       const value = localStorage.getItem(`boardmania.${kind}.${from}`);
       if (value !== null) localStorage.setItem(`boardmania.${kind}.${to}`, value);
