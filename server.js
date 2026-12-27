@@ -27,7 +27,7 @@ async function readBody(request) {
 }
 
 function text(value, max) {
-  return typeof value === 'string' ? value.trim().slice(0, max) : '';
+  return typeof value === 'string' ? value.trim().slice(0, max).replace(/[\uD800-\uDBFF]$/, '') : ''; // Never half an emoji.
 }
 
 // Checks a game from the page. Throws a 400 with the reason if something is off.
