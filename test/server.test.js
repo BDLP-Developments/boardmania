@@ -170,6 +170,30 @@ test('renaming a player updates every game, and two entries can be merged', asyn
   assert.equal((await request(`${group}/rename-player`)).status, 404);
 });
 
+test('a logged game can be changed, with the same checks as a new one', async t => {
+  const app = await setUp(t);
+  const { request } = app;
+  await app.start();
+  const { data: { id } } = await request('/api/groups', 'POST', { name: 'The Table' });
+  const plays = `/api/groups/${id}/plays`;
+  const chess = { game: 'Chess', date: '2026-02-28', players: ['Alex', 'Sam'], winners: ['Sam'], team: '', scores: [] };
+  const { data: first } = await request(plays, 'POST', chess);
+  const { data: second } = await request(plays, 'POST', chess);
+
+  const fixed = { game: 'Azul', date: '2026-02-27', players: ['Alex', 'Kim'], winners: ['Alex', 'Kim'], team: '', scores: [30, 30] };
+  const changed = await request(`${plays}/${first.id}`, 'PUT', fixed);
+  assert.equal(changed.status, 200);
+  assert.deepEqual(changed.data, { id: first.id, ...fixed });
+  assert.deepEqual((await request(`/api/groups/${id}`)).data.plays, [changed.data, second]); // It keeps its place.
+
+  for (const bad of [{ game: '' }, { date: '2026-02-30' }, { players: [] }, { winners: ['Sam'] }, { scores: [1] }]) {
+    assert.equal((await request(`${plays}/${first.id}`, 'PUT', { ...fixed, ...bad })).status, 400, JSON.stringify(bad));
+  }
+  await request(`${plays}/${second.id}`, 'DELETE');
+  assert.equal((await request(`${plays}/${second.id}`, 'PUT', fixed)).status, 404); // A removed game stays removed.
+  assert.deepEqual((await request(`/api/groups/${id}`)).data.plays, [changed.data]);
+});
+
 test('games logged before ties and scores still show correctly', async t => {
   const app = await setUp(t);
   const id = 'c3'.repeat(24);

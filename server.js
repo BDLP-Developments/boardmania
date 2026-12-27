@@ -165,6 +165,13 @@ const server = http.createServer(async (req, res) => {
       savePlays(id, known ? plays.map(entry => (entry.id === playId ? play : entry)) : [...plays, play]);
       return send(res, 201, play);
     }
+    if (req.method === 'PUT' && match[2]) {
+      const play = { id: match[2], ...readPlay(await readBody(req)) };
+      const { plays } = groups[id];
+      if (!plays.some(entry => entry.id === play.id)) return send(res, 404, { error: 'Play not found.' });
+      savePlays(id, plays.map(entry => (entry.id === play.id ? play : entry)));
+      return send(res, 200, play);
+    }
     if (req.method === 'POST' && url.pathname.endsWith('/rename-player')) {
       const body = await readBody(req);
       const from = text(body?.from, 40);
