@@ -362,6 +362,7 @@ test('a play remembers who logged it and who changed it', async () => {
   const azul = { game: 'Azul', date: '2026-02-28', players: ['Alex', 'Sam'], winners: ['Sam'] };
   const changes = async () => (await request(group)).data.changes.map(({ play, kind, name }) => `${play.slice(0, 2)} ${kind} ${name}`);
   const first = { id: 'a1'.repeat(12), ...azul };
+  await request(`${group}/plays`, 'POST', { ...first, by: 'Lee' }); // The wrong name, corrected before sending it again.
   await request(`${group}/plays`, 'POST', { ...first, by: ' Alex ' });
   await request(`${group}/plays`, 'POST', { ...first, by: 'Alex' }); // Sent again after a lost reply.
   await request(`${group}/plays`, 'POST', { id: 'b2'.repeat(12), ...azul });
