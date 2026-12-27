@@ -158,7 +158,7 @@ function averagePlace(plays, name) {
 function resultsIn(plays, name, game) {
   return inOrder(plays).filter(play => same(play.game) === same(game)).flatMap(play => {
     const index = play.players.findIndex(player => same(player) === same(name));
-    const place = play.places[index] ?? null;
+    const place = play.places?.[index] ?? null;
     const score = play.scores[index] ?? null;
     return place === null && score === null ? [] : [{ date: play.date, place, score, players: play.players.length }];
   });
