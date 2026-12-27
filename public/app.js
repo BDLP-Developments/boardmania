@@ -1266,8 +1266,9 @@ $('#open-players').addEventListener('click', showPlayers);
 $('#players-close').addEventListener('click', () => $('#players').close());
 $('#player-close').addEventListener('click', () => $('#players').close());
 $('#players').addEventListener('close', () => {
-  if (!group || document.activeElement !== document.body) return;
-  // A new name redraws the race, so the button that opened this is gone. Go to the new one.
+  // A new name redraws the race, so the button that opened this may be gone. Then go to the new one.
+  const at = document.activeElement;
+  if (!group || (at !== document.body && !$('#players').contains(at))) return;
   const lane = [...$('#race').querySelectorAll('.lane button')].find(button => button.querySelector('strong').textContent === openPlayer?.name);
   (lane || $('#open-players')).focus({ preventScroll: true });
 });
