@@ -125,7 +125,9 @@ async function readGroup(db, { id, name, canEdit, viewKey }) {
 // Notes who logged or changed a game, and when. There are no accounts, so it's the name they gave.
 function noteChange(db, groupId, playId, kind, body) {
   const name = text(body?.by, 40);
-  return db.prepare('INSERT OR IGNORE INTO changes (group_id, play_id, kind, player, name, at) VALUES (?, ?, ?, ?, ?, ?)')
+  // A game that's sent again after a lost reply is still logged once, by whoever they say they are now.
+  return db.prepare(`INSERT INTO changes (group_id, play_id, kind, player, name, at) VALUES (?, ?, ?, ?, ?, ?)
+    ON CONFLICT (group_id, play_id) WHERE kind = 'logged' DO UPDATE SET player = excluded.player, name = excluded.name`)
     .bind(groupId, playId, kind, name.toLowerCase(), name, new Date().toISOString());
 }
 
