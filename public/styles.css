@@ -134,7 +134,7 @@ label { display: block; font-weight: 800; }
 
 /* No games yet */
 .empty .nights-side, .empty .race-head { display: none; }
-.empty .race, .empty .more { display: none; }
+.empty .race, .empty .more button:not(#open-picker) { display: none; }
 .empty .tally { font-size: 20px; line-height: 1.4; }
 .empty-art { display: none; width: 100%; height: auto; margin-top: 30px; }
 .empty .empty-art { display: block; }
@@ -213,6 +213,14 @@ dialog::backdrop { background: #2b1740b3; }
 .card .chips button { min-height: 44px; border-radius: 13px; background: var(--lilac); box-shadow: none; font-size: 17px; }
 .card .chips button[aria-pressed='true'] { background: var(--table); }
 .card .play-note { margin-top: 18px; padding: 14px 16px; border-radius: 16px; background: #f3eeff; overflow-wrap: anywhere; white-space: pre-line; }
+#picker-chips { margin-top: 18px; }
+.picked { text-align: center; }
+.picked .die { width: 84px; height: 91px; }
+.picked p { margin-top: 12px; }
+.picked h2 { margin-top: 4px; font-size: 38px; animation: land .3s .65s both; }
+.rolling { animation: roll .7s cubic-bezier(.2, .7, .3, 1); }
+@keyframes roll { from { transform: translate(-110px, -30px) rotate(-540deg); } 60% { transform: translate(10px, 0) rotate(20deg); } }
+@keyframes land { from { opacity: 0; transform: scale(.7); } }
 .player-head { display: flex; align-items: center; gap: 16px; }
 .player-head .piece { width: 52px; height: 91px; margin-top: -14px; }
 .card h3 { margin-top: 20px; font-size: 17px; font-weight: 800; }
@@ -261,9 +269,9 @@ dialog::backdrop { background: #2b1740b3; }
 .tags span { padding: 5px 12px; border-radius: 10px; background: var(--lilac); font-weight: 800; }
 .tag-picker { margin: 24px 0 0; padding: 0; border: 0; }
 .tag-picker legend { margin-bottom: 10px; padding: 0; font-weight: 800; }
-.card .tag-picker input { margin-top: 0; }
-.card .tag-picker label { margin-bottom: 6px; }
-.card .tag-picker .button.quiet { min-height: 52px; background: var(--lilac); box-shadow: none; }
+.card .add-row { margin-top: 6px; }
+.card .add-row input { margin-top: 0; }
+.card .add-row .button.quiet { min-height: 52px; background: var(--lilac); box-shadow: none; }
 .log .tag-picker .chips { margin-bottom: 18px; }
 .log .tag-picker .chips button { min-height: 46px; font-size: 17px; }
 .actions { display: grid; gap: 14px; margin-top: 24px; }

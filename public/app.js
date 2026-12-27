@@ -16,6 +16,8 @@ let openGame = ''; // the game whose page is open
 let openTags = []; // the types picked for it so far
 let addOpenTag = null; // adds a type that's still in the box
 let duel = []; // the two players being compared
+let onTable = []; // the games to choose from
+let picked = ''; // the one the die chose
 let twin = ''; // the name they may be the same person as
 let drawnOn = ''; // the day the page was last drawn, because "Today" and "this month" move on
 let toastTimer;
@@ -477,7 +479,8 @@ function tonight() {
   return new Set(last?.date === localDate() ? last.players.map(same) : []);
 }
 
-function startLog() {
+// Starts with the players if they already know the game.
+function startLog(game = '') {
   draft = {
     editing: false,
     // Chosen here, so trying again after a lost reply updates this game instead of adding it twice.
@@ -496,6 +499,13 @@ function startLog() {
     places: new Map(), // lower-case name -> the place they picked
   };
   openLog(localDate());
+  if (group.plays.some(play => same(play.game) === same(game))) {
+    draft.game = game;
+    goToStep(2);
+  } else if (game) {
+    $('#game').value = game;
+    askForTags();
+  }
   // A friend may have renamed someone since this page loaded, so use the latest names if they arrive in time.
   const mine = draft;
   catchUp().then(() => {
@@ -1234,6 +1244,73 @@ function pickRival(side) {
   renderRivals();
 }
 
+// ---------- Picking a game ----------
+
+// What's on the table is remembered on this phone until tomorrow.
+const tableKey = () => `boardmania.table.${groupId}`;
+
+function gamesOnTheTable() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(tableKey()));
+    return saved?.day === localDate() && Array.isArray(saved.games) ? saved.games.filter(game => typeof game === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+function openPicker() {
+  onTable = gamesOnTheTable();
+  picked = '';
+  $('#picker-game').value = '';
+  $('#picker-error').textContent = '';
+  renderPicker();
+  showPart('#picker-form', '#picker-title');
+}
+
+function renderPicker() {
+  const games = new Map();
+  for (const game of [...gamesPlayed(group.plays).map(({ name }) => name), ...onTable]) if (!games.has(same(game))) games.set(same(game), game);
+  $('#picker-chips').replaceChildren(...[...games.values()].map(game => {
+    const chip = element('button', '', game);
+    const ticked = () => onTable.some(other => same(other) === same(game));
+    chip.type = 'button';
+    chip.setAttribute('aria-pressed', ticked());
+    chip.addEventListener('click', () => {
+      onTable = ticked() ? onTable.filter(other => same(other) !== same(game)) : [...onTable, game];
+      chip.setAttribute('aria-pressed', ticked());
+      $('#picker-error').textContent = '';
+    });
+    return chip;
+  }));
+}
+
+function addToTable() {
+  const typed = $('#picker-game').value.trim();
+  $('#picker-game').value = '';
+  if (!typed) return false;
+  const known = gamesPlayed(group.plays).find(({ name }) => same(name) === same(typed))?.name || typed;
+  if (!onTable.some(game => same(game) === same(known))) onTable.push(known);
+  $('#picker-error').textContent = '';
+  renderPicker();
+  return true;
+}
+
+function rollForGame() {
+  addToTable();
+  if (onTable.length < 2) {
+    $('#picker-error').textContent = 'Pick at least two games to choose from.';
+    return;
+  }
+  try { localStorage.setItem(tableKey(), JSON.stringify({ day: localDate(), games: onTable })); } catch { /* Private browsing: they'll tap them again next time. */ }
+  const choices = onTable.filter(game => game !== picked); // Rolling again always gives another game.
+  picked = choices[Math.floor(Math.random() * choices.length)];
+  const cube = die();
+  cube.classList.add('rolling');
+  $('#picked-die').replaceChildren(cube);
+  $('#picked-game').textContent = picked;
+  showPart('#picked', '#picked-game');
+}
+
 // ---------- Invites ----------
 
 const inviteLink = () => `${location.origin}/?group=${encodeURIComponent(groupId)}`;
@@ -1296,7 +1373,7 @@ $('#nights-tag').addEventListener('click', () => { $('#tag').value = ''; renderR
 $('#race-more').addEventListener('click', () => { wholeRace = !wholeRace; renderRace(); });
 $('#nights-more').addEventListener('click', () => { nightsShown += NIGHTS_AT_A_TIME * 2; renderNights(); });
 
-$('#open-log').addEventListener('click', startLog);
+$('#open-log').addEventListener('click', () => startLog());
 $('#log-back').addEventListener('click', () => goToStep(draft.step - 1));
 $('#open-order').addEventListener('click', startOrder);
 $('#open-scores').addEventListener('click', () => { showScores(true); $('#score-rows input').focus(); });
@@ -1355,6 +1432,15 @@ $('#open-rivals').addEventListener('click', showRivals);
 $('#rivals-close').addEventListener('click', () => $('#rivals').close());
 $('#rivals-by').addEventListener('change', renderRivals);
 for (const side of [0, 1]) $(`#duel-${side}`).addEventListener('change', () => pickRival(side));
+
+$('#open-picker').addEventListener('click', openPicker);
+$('#picker-close').addEventListener('click', () => $('#picker').close());
+$('#picker-add').addEventListener('click', () => { addToTable(); $('#picker-game').focus(); });
+$('#picker-game').addEventListener('keydown', event => { if (event.key === 'Enter' && addToTable()) event.preventDefault(); });
+$('#picker-form').addEventListener('submit', event => { event.preventDefault(); rollForGame(); });
+$('#picked-again').addEventListener('click', rollForGame);
+$('#picked-back').addEventListener('click', () => { renderPicker(); showPart('#picker-form', '#picker-title'); });
+$('#picked-play').addEventListener('click', () => { $('#picker').close(); startLog(picked); });
 
 $('#open-invite').addEventListener('click', openInvite);
 $('#invite-share').addEventListener('click', shareInvite);
