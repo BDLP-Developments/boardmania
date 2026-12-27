@@ -26,22 +26,13 @@ There are no accounts: **anyone with a group link can view, add, or delete its r
 
 ## Put it online
 
-Once, with a free Cloudflare account:
-
-```sh
-npx wrangler login
-npx wrangler d1 create boardmania
-```
-
-Copy the `database_id` it prints into `wrangler.jsonc`, next to `database_name`, and commit it. It isn't a secret.
-
-After that, and every time `main` changes:
+The live app runs on Lyndon's Cloudflare account. Merging doesn't update it. To do that, sign in to that account once with `npx wrangler login`, then run this from an up-to-date `main`:
 
 ```sh
 npm run deploy
 ```
 
-This updates the tables, then the app, and prints its address.
+It updates the tables, then the app. To run a separate copy on another account, create a database with `npx wrangler d1 create boardmania` and put its `database_id` in `wrangler.jsonc`. The ID isn't a secret.
 
 ### Backups
 
