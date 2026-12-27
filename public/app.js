@@ -565,7 +565,7 @@ function startEdit(play) {
     winners: new Set(play.team ? [] : play.winners.map(same)),
     ending: play.team || (play.winners.length ? '' : 'nobody'),
     scores: new Map(play.scores.flatMap((score, index) => (score === null ? [] : [[same(play.players[index]), String(score)]]))),
-    note: play.note,
+    note: play.note ?? '',
     ordering: places.length > 0,
     places: new Map(places.map((place, index) => [same(play.players[index]), String(place)])),
     placesBefore: places.map((place, index) => [same(play.players[index]), String(place)]),
