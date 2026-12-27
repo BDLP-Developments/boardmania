@@ -77,7 +77,9 @@ function readTags(value) {
 }
 
 // Tags belong to the game, so they cover every time it was played.
-const saveTags = (db, groupId, game, tags) => db.prepare('INSERT INTO games (group_id, name_key, tags) VALUES (?, ?, ?) ON CONFLICT (group_id, name_key) DO UPDATE SET tags = excluded.tags')
+// Those picked while logging only fill a gap: a friend may have tagged the game since that page loaded.
+const saveTags = (db, groupId, game, tags, { onlyIfNone = false } = {}) => db.prepare(`INSERT INTO games (group_id, name_key, tags) VALUES (?, ?, ?)
+  ON CONFLICT (group_id, name_key) DO UPDATE SET tags = excluded.tags${onlyIfNone ? " WHERE games.tags = '[]'" : ''}`)
   .bind(groupId, game.toLowerCase(), JSON.stringify(tags));
 
 // Every game is one row, so two people logging at once can't overwrite each other.
@@ -166,7 +168,7 @@ async function handle(request, db) {
     const playId = body?.id ?? randomId(12);
     if (typeof playId !== 'string' || !/^[a-f0-9]{24}$/.test(playId)) return send(400, { error: 'Invalid request.' });
     const details = readPlay(body);
-    const tags = body.tags === undefined ? [] : [saveTags(db, id, details.game, readTags(body.tags))];
+    const tags = body.tags === undefined ? [] : [saveTags(db, id, details.game, readTags(body.tags), { onlyIfNone: true })];
     // The page picks the id, so a retry after a lost reply updates the game instead of adding it again.
     await db.batch([db.prepare('INSERT INTO plays (group_id, id, details) VALUES (?, ?, ?) ON CONFLICT (group_id, id) DO UPDATE SET details = excluded.details')
       .bind(id, playId, JSON.stringify(details)), noteChange(db, id, playId, 'logged', body), ...tags]);
@@ -187,7 +189,7 @@ async function handle(request, db) {
     const same = Object.keys(details).every(key => JSON.stringify(details[key]) === JSON.stringify(before[key]));
     const [{ meta }] = await db.batch(same ? [update] : [update, noteChange(db, id, match[2], 'changed', body)]);
     if (!meta.changes) return send(404, { error: 'Play not found.' });
-    if (tags) await saveTags(db, id, details.game, tags).run();
+    if (tags) await saveTags(db, id, details.game, tags, { onlyIfNone: true }).run();
     return send(200, { id: match[2], ...details });
   }
   if (method === 'PUT' && url.pathname.endsWith('/tags')) {
