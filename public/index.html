@@ -172,6 +172,15 @@
       <div class="player-head"><span id="player-piece"></span><div><h2 id="player-name-title" tabindex="-1"></h2><p id="player-wins"></p><p id="player-average"></p></div></div>
       <h3 id="web-title">Wins by type of game</h3>
       <div id="web"></div>
+      <section id="progress" hidden>
+        <h3>Getting better?</h3>
+        <div class="progress-choices">
+          <select id="progress-game" aria-label="Game"></select>
+          <select id="progress-by" aria-label="Show"><option value="place">by place</option><option value="score">by points</option></select>
+        </div>
+        <div id="progress-chart"></div>
+        <p id="progress-note" class="progress-note" aria-live="polite"></p>
+      </section>
       <div class="actions"><button id="player-close" class="button" type="button">Done</button><button id="player-edit" class="link" type="button">Change name or merge</button><button id="player-others" class="link" type="button">All players</button></div>
     </div>
     <form id="player-form" novalidate hidden>

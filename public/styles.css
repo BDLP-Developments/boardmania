@@ -216,9 +216,16 @@ dialog::backdrop { background: #2b1740b3; }
 .web-ring { fill: none; stroke: #d8c9fb; stroke-width: 1.5; }
 .web-shape { fill: var(--p); fill-opacity: .22; stroke: var(--p); stroke-width: 3; stroke-linejoin: round; }
 .web-dot { fill: var(--p); stroke: #fff; stroke-width: 2; }
-.web text { fill: var(--ink); font-size: 14px; font-weight: 800; }
-.web .web-count { fill: var(--soft); font-weight: 700; }
+.web text, .progress text { fill: var(--ink); font-size: 14px; font-weight: 800; }
+.web .web-count, .progress .web-count { fill: var(--soft); font-weight: 700; }
 .web-hint { margin-top: 20px; }
+.progress { display: block; width: 100%; height: auto; margin-top: 14px; }
+.progress-line { fill: none; stroke: var(--p); stroke-width: 3; stroke-linejoin: round; stroke-linecap: round; }
+.progress-hit { fill: transparent; }
+.progress-choices { display: flex; gap: 8px; margin-top: 8px; }
+.progress-choices select { width: auto; min-height: 44px; padding: 0 34px 0 14px; appearance: none; border-radius: 13px; background: var(--lilac) url("chevron.svg") no-repeat right 12px center / 14px; font-weight: 800; text-overflow: ellipsis; }
+.progress-choices #progress-by { flex: none; }
+.progress-note { margin-top: 6px; }
 .type-row { margin-top: 14px; }
 .card .track { background: var(--lilac); box-shadow: none; }
 .card .track i { background: #fff; }

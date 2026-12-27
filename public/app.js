@@ -927,6 +927,10 @@ function showPlayer(name) {
   $('#player-average').hidden = !plays;
   $('#player-average').textContent = `Average place ${average.toFixed(1)}, from ${count(plays, 'game')}`;
   renderWeb(player.name);
+  const games = gamesPlayed(group.plays).filter(({ name: game }) => resultsIn(group.plays, player.name, game).length);
+  $('#progress').hidden = !games.length;
+  $('#progress-game').replaceChildren(...games.map(({ name: game }) => element('option', '', game)));
+  if (games.length) renderProgress();
   showPart('#player-page', '#player-name-title');
 }
 
@@ -996,6 +1000,70 @@ function tagLines(tag) {
     else lines[lines.length - 1] = `${lines.at(-1)} ${word}`.trim();
   }
   return lines.map(line => (line.length > 12 ? `${line.slice(0, 11).trim()}…` : line));
+}
+
+const PROGRESS_PLAYS = 12;
+
+// A line through their latest results in one game. Up is always better on the place graph.
+function renderProgress() {
+  const { name } = openPlayer;
+  const game = $('#progress-game').value;
+  const results = resultsIn(group.plays, name, game);
+  const kinds = ['place', 'score'].filter(kind => results.some(result => result[kind] !== null));
+  const by = $('#progress-by');
+  by.hidden = kinds.length < 2;
+  if (!kinds.includes(by.value)) [by.value] = kinds;
+  const kind = by.value;
+  const shown = results.filter(result => result[kind] !== null).slice(-PROGRESS_PLAYS);
+  const tell = result => {
+    const parts = [result.place && `${ordinal(result.place)} of ${result.players}`, result.score !== null && count(result.score, 'point')];
+    $('#progress-note').textContent = `${dayName(result.date)}: ${parts.filter(Boolean).join(', ')}.${shown.length === 1 ? ' Play it again to start a line.' : ''}`;
+  };
+  $('#progress-chart').replaceChildren(progressChart(shown, kind, `c${pieces.get(same(name)) % 8}`, tell));
+  tell(shown.at(-1));
+}
+
+function progressChart(results, kind, colour, tell) {
+  const [left, right, top, bottom] = [48, 326, 16, 134];
+  const words = value => (kind === 'place' ? ordinal(value) : value.toLocaleString('en'));
+  const values = results.map(result => result[kind]);
+  let [best, worst] = kind === 'place' ? [1, Math.max(...results.map(({ players }) => players))] : [Math.max(...values), Math.min(...values)];
+  if (best === worst) [best, worst] = [best + 1, worst - 1];
+  const x = index => (results.length === 1 ? (left + right) / 2 : left + 12 + (index / (results.length - 1)) * (right - left - 24));
+  const y = value => top + ((best - value) / (best - worst)) * (bottom - top);
+  const chart = svg('svg', { class: `progress ${colour}`, viewBox: '0 0 340 166', role: 'img', 'aria-label': results.map(result => `${dayName(result.date)}: ${words(result[kind])}`).join(', ') });
+  const write = (at, words, anchor, className = '') => {
+    const label = svg('text', { ...at, 'text-anchor': anchor, class: className });
+    label.textContent = words;
+    chart.append(label);
+  };
+  const lines = kind === 'place' && worst <= 6 ? Array.from({ length: worst }, (_, index) => index + 1) : [...new Set([best, Math.round((best + worst) / 2), worst])].filter(value => value >= Math.min(best, worst) && value <= Math.max(best, worst));
+  for (const value of lines) {
+    chart.append(svg('line', { class: 'web-ring', x1: left, x2: right, y1: y(value), y2: y(value) }));
+    write({ x: left - 8, y: y(value) + 5 }, words(value), 'end', 'web-count');
+  }
+  chart.append(svg('polyline', { class: 'progress-line', points: results.map((result, index) => `${x(index)},${y(result[kind])}`).join(' ') }));
+  const dots = results.map((result, index) => svg('circle', { class: 'web-dot', cx: x(index), cy: y(result[kind]), r: 6 }));
+  chart.append(...dots);
+  const pick = chosen => {
+    dots.forEach((dot, index) => dot.setAttribute('r', index === chosen ? 9 : 6));
+    tell(results[chosen]);
+  };
+  // Dots are small, so the whole column above and below one answers for it.
+  const width = results.length === 1 ? right - left : (right - left - 24) / (results.length - 1);
+  results.forEach((result, index) => {
+    const column = svg('rect', { class: 'progress-hit', x: x(index) - width / 2, y: 0, width, height: 166 });
+    for (const event of ['pointerenter', 'click']) column.addEventListener(event, () => pick(index));
+    chart.append(column);
+  });
+  dots.at(-1).setAttribute('r', 9);
+  const day = date => new Date(`${date}T00:00:00`).toLocaleDateString('en', { month: 'short', day: 'numeric' });
+  if (results.length === 1) write({ x: x(0), y: 162 }, day(results[0].date), 'middle', 'web-count');
+  else {
+    write({ x: left, y: 162 }, day(results[0].date), 'start', 'web-count');
+    write({ x: right, y: 162 }, day(results.at(-1).date), 'end', 'web-count');
+  }
+  return chart;
 }
 
 function editPlayer() {
@@ -1170,6 +1238,8 @@ $('#tag-form').addEventListener('submit', event => {
 $('#open-players').addEventListener('click', showPlayers);
 $('#players-close').addEventListener('click', () => $('#players').close());
 $('#player-close').addEventListener('click', () => $('#players').close());
+$('#progress-game').addEventListener('change', renderProgress);
+$('#progress-by').addEventListener('change', renderProgress);
 $('#player-edit').addEventListener('click', editPlayer);
 $('#player-others').addEventListener('click', showPlayers);
 $('#player-back').addEventListener('click', () => showPlayer(openPlayer.name));

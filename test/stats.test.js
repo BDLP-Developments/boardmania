@@ -50,3 +50,19 @@ test('the average place leaves out games without an order', () => {
   assert.deepEqual(stats.averagePlace(plays, 'kim'), { plays: 2, average: 1.5 });
   assert.equal(stats.averagePlace(plays, 'Alexandria').plays, 0);
 });
+
+test('results in a game run from oldest to newest', () => {
+  const plays = [
+    play('Azul', ['Sam', 'Kim'], 1, { date: '2026-03-02', places: [1, 2] }),
+    play('azul', ['Kim', 'Sam', 'Lee'], 1, { date: '2026-03-01', scores: [9, 0, null] }),
+    play('Azul', ['Sam', 'Kim'], 1, { date: '2026-03-02', places: [1, 2], scores: [4, 7] }),
+    play('Azul', ['Sam', 'Kim']), // Nothing to draw.
+    play('Chess', ['Sam', 'Kim'], 1, { places: [1, 2] }),
+    play('Azul', ['Kim', 'Lee'], 1, { places: [1, 2] }),
+  ];
+  assert.deepEqual(stats.resultsIn(plays, 'Sam', 'Azul'), [
+    { date: '2026-03-01', place: null, score: 0, players: 3 },
+    { date: '2026-03-02', place: 1, score: null, players: 2 },
+    { date: '2026-03-02', place: 1, score: 4, players: 2 },
+  ]);
+});
