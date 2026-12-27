@@ -19,4 +19,4 @@ services:
       - key: DATA_DIR
         value: /var/data/boardmania
       - key: NODE_VERSION
-        value: "22"
+        value: 22.24.0
