@@ -5,7 +5,7 @@ const NIGHTS_AT_A_TIME = 6;
 
 let groupId = null;
 let group = null;
-let pieces = new Map(); // lower-case name -> which piece they play as
+let pieces = new Map(); // lower-case name -> the color and shape they play as
 let positions = new Map(); // lower-case name -> last place on the track, so pieces can move from there
 let wholeRace = false;
 let nightsShown = NIGHTS_AT_A_TIME;
@@ -15,6 +15,7 @@ let openPlayer = null; // the player whose page is open
 let openGame = ''; // the game whose page is open
 let openTags = []; // the types picked for it so far
 let addOpenTag = null; // adds a type that's still in the box
+let newLook = null; // the color and shape they're choosing
 let duel = []; // the two players being compared
 let onTable = []; // the games to choose from
 let picked = ''; // the one the die chose
@@ -145,21 +146,24 @@ const forget = id => saveMyGroups(myGroups().filter(entry => entry.id !== id));
 
 // ---------- Playing pieces ----------
 
+const COLOR_NAMES = ['Red', 'Blue', 'Green', 'Orange', 'Purple', 'Pink', 'Teal', 'Charcoal'];
+const SHAPE_NAMES = ['Pawn', 'Tower', 'House', 'Hourglass', 'Meeple', 'Cat'];
+
 function assignPieces() {
-  pieces = new Map();
-  for (const play of group.plays) {
-    for (const name of play.players) if (!pieces.has(same(name))) pieces.set(same(name), pieces.size);
-  }
+  const names = group.plays.flatMap(play => play.players);
   // Names just added to a game that's still being logged keep a piece each, too.
-  if ($('#log').open) for (const name of draft.names) if (!pieces.has(same(name))) pieces.set(same(name), pieces.size);
+  if ($('#log').open) names.push(...draft.names);
+  pieces = dealPieces([...new Set(names.map(same))], group.pieces ?? []); // An older server doesn't send any.
 }
 
-function piece(name, crown = '') {
-  const index = pieces.get(same(name)) ?? pieces.size;
-  const shape = (index + Math.floor(index / 8)) % 4;
-  const node = svg('svg', { class: `piece c${index % 8}`, viewBox: '0 -16 40 70', 'aria-hidden': 'true' });
+const lookOf = name => pieces.get(same(name)) || { color: 0, shape: 0 };
+
+const piece = (name, crown = '') => drawPiece(lookOf(name), ([...name][0] || '').toUpperCase(), crown);
+
+function drawPiece({ color, shape }, initial, crown = '') {
+  const node = svg('svg', { class: `piece c${color}`, viewBox: '0 -16 40 70', 'aria-hidden': 'true' });
   const letter = svg('text', { x: 20, y: 43 });
-  letter.textContent = ([...name][0] || '').toUpperCase();
+  letter.textContent = initial;
   node.append(svg('use', { href: `#shape-${shape}`, y: -16, width: 40, height: 70 }), letter);
   if (crown) node.append(svg('use', { href: '#crown', class: crown, y: -16, width: 40, height: 70 }));
   return node;
@@ -797,16 +801,14 @@ function showNote(shown) {
 }
 
 function addPlayers() {
-  const typed = $('#new-player').value.split(',').map(name => name.trim().slice(0, 40).trim()).filter(Boolean);
+  // Cutting a long name can leave half an emoji at the end, which wouldn't be stored as it is.
+  const typed = $('#new-player').value.split(',').map(name => name.trim().slice(0, 40).replace(/[\uD800-\uDBFF]$/, '').trim()).filter(Boolean);
   for (const name of typed) {
-    if (!draft.names.some(known => same(known) === same(name))) {
-      if (!pieces.has(same(name))) pieces.set(same(name), pieces.size);
-      draft.names.push(name);
-    }
+    if (!draft.names.some(known => same(known) === same(name))) draft.names.push(name);
     draft.playing.add(same(name));
   }
   $('#new-player').value = '';
-  if (typed.length) { draft.fresh = false; logError(''); renderPlayerTiles(); }
+  if (typed.length) { draft.fresh = false; logError(''); assignPieces(); renderPlayerTiles(); }
   return typed.length > 0;
 }
 
@@ -1081,7 +1083,7 @@ function renderWeb(name) {
 
 function web(types, name) {
   const words = types.map(({ tag, plays, wins }) => `${tag}: won ${wins} of ${plays}`).join(', ');
-  const chart = svg('svg', { class: `web c${pieces.get(same(name)) % 8}`, viewBox: '0 0 340 270', role: 'img', 'aria-label': words });
+  const chart = svg('svg', { class: `web c${lookOf(name).color}`, viewBox: '0 0 340 270', role: 'img', 'aria-label': words });
   const at = (index, distance) => {
     const angle = (index / types.length) * 2 * Math.PI - Math.PI / 2;
     return [170 + Math.cos(angle) * distance, 135 + Math.sin(angle) * distance];
@@ -1159,7 +1161,7 @@ function renderProgress() {
     const parts = [result.place && `${ordinal(result.place)} of ${result.players}`, result.score !== null && count(result.score, 'point')];
     $('#progress-note').textContent = `${dayName(result.date)}: ${parts.filter(Boolean).join(', ')}.${shown.length === 1 ? ' Play it again to start a line.' : ''}`;
   };
-  $('#progress-chart').replaceChildren(progressChart(shown, kind, `c${pieces.get(same(name)) % 8}`, tell));
+  $('#progress-chart').replaceChildren(progressChart(shown, kind, `c${lookOf(name).color}`, tell));
 }
 
 function progressChart(results, kind, colour, tell) {
@@ -1217,6 +1219,52 @@ function progressChart(results, kind, colour, tell) {
   }
   return chart;
 }
+
+// ---------- Choosing a piece ----------
+
+function choosePiece() {
+  newLook = { ...lookOf(openPlayer.name) };
+  release($('#piece-save'));
+  $('#piece-title').textContent = `${openPlayer.name}’s piece`;
+  const choices = (box, kind, names, draw) => box.replaceChildren(...names.map((name, value) => {
+    const label = element('label', 'piece-choice');
+    const input = element('input');
+    input.type = 'radio';
+    input.name = kind;
+    input.checked = newLook[kind] === value;
+    input.setAttribute('aria-label', name);
+    input.addEventListener('change', () => { newLook[kind] = value; previewPiece(); });
+    label.append(input, draw(value));
+    return label;
+  }));
+  choices($('#piece-shapes'), 'shape', SHAPE_NAMES, shape => drawPiece({ color: 0, shape }, ''));
+  choices($('#piece-colors'), 'color', COLOR_NAMES, color => element('span', `swatch c${color}`));
+  previewPiece();
+  showPart('#piece-form', '#piece-title');
+}
+
+function previewPiece() {
+  $('#piece-preview').replaceChildren(drawPiece(newLook, [...openPlayer.name][0].toUpperCase()));
+  $('#piece-shapes').className = `piece-choices c${newLook.color}`;
+  // Pieces have to stay easy to tell apart, so nobody can take one that's in use.
+  const owner = standings(group.plays).find(({ name }) => same(name) !== same(openPlayer.name) && lookOf(name).color === newLook.color && lookOf(name).shape === newLook.shape);
+  $('#piece-error').textContent = owner ? `${owner.name} has that one. Try another color or shape.` : '';
+  $('#piece-save').hidden = Boolean(owner);
+}
+
+async function savePiece() {
+  const { name } = openPlayer;
+  try {
+    await saveToGroup('piece', 'PUT', { name, ...newLook });
+  } catch (error) {
+    if (await catchUp() && !$('#piece-form').hidden) previewPiece(); // Show what a friend just changed.
+    if ($('#players').open && !$('#piece-form').hidden) $('#piece-title').focus();
+    throw error;
+  }
+  if (openPlayer.name === name && $('#players').open && !$('#piece-form').hidden) showPlayer(name);
+}
+
+// ---------- Changing a name ----------
 
 function editPlayer() {
   const player = openPlayer;
@@ -1565,6 +1613,13 @@ $('#players').addEventListener('close', () => {
 });
 $('#progress-game').addEventListener('change', renderProgress);
 $('#progress-by').addEventListener('change', renderProgress);
+for (const button of ['#player-piece', '#player-repiece']) $(button).addEventListener('click', choosePiece);
+$('#piece-back').addEventListener('click', () => showPlayer(openPlayer.name));
+$('#piece-form').addEventListener('submit', event => {
+  event.preventDefault();
+  if ($('#piece-save').hidden) return; // Enter still submits when the button is gone.
+  busy($('#piece-save'), savePiece, error => { $('#piece-error').textContent = error.message; });
+});
 $('#player-edit').addEventListener('click', editPlayer);
 $('#player-others').addEventListener('click', showPlayers);
 $('#player-back').addEventListener('click', () => showPlayer(openPlayer.name));
