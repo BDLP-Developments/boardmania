@@ -310,6 +310,31 @@ test('each player has one rating per game, which follows them to a new name', as
   assert.deepEqual(await ratings(), ['azul alex 5', 'azul sam 2']); // Sam had taken theirs back.
 });
 
+test('a play remembers who logged it and who changed it', async () => {
+  const group = await newGroup();
+  const azul = { game: 'Azul', date: '2026-02-28', players: ['Alex', 'Sam'], winners: ['Sam'] };
+  const changes = async () => (await request(group)).data.changes.map(({ play, kind, name }) => `${play.slice(0, 2)} ${kind} ${name}`);
+  const first = { id: 'a1'.repeat(12), ...azul };
+  await request(`${group}/plays`, 'POST', { ...first, by: ' Alex ' });
+  await request(`${group}/plays`, 'POST', { ...first, by: 'Alex' }); // Sent again after a lost reply.
+  await request(`${group}/plays`, 'POST', { id: 'b2'.repeat(12), ...azul });
+  const edit = (more, by) => request(`${group}/plays/${first.id}`, 'PUT', { ...azul, ...more, by });
+  await edit({}, 'Sam'); // Nothing changed.
+  await edit({ winners: ['Alex'] }, 'Sam');
+  await edit({ winners: ['Alex'] }, 'Sam');
+  await edit({ note: 'Close one' }, 'Lee');
+  assert.deepEqual(await changes(), ['a1 logged Alex', 'b2 logged ', 'a1 changed Sam', 'a1 changed Lee']);
+  const { at } = (await request(group)).data.changes[0];
+  assert.ok(Math.abs(Date.now() - Date.parse(at)) < 60000);
+
+  await request(`${group}/rename-player`, 'POST', { from: 'Alex', to: 'ALEX' });
+  await request(`${group}/rename-player`, 'POST', { from: 'Sam', to: 'Samuel' });
+  assert.deepEqual(await changes(), ['a1 logged ALEX', 'b2 logged ', 'a1 changed Samuel', 'a1 changed Lee']);
+  await request(`${group}/plays/${first.id}`, 'DELETE');
+  assert.deepEqual(await changes(), ['b2 logged ']);
+  assert.equal((await edit({}, 'Sam')).status, 404);
+});
+
 test('every file the page asks for is served', async () => {
   const publicDir = path.join(root, 'public');
   const page = fs.readFileSync(path.join(publicDir, 'index.html'), 'utf8');

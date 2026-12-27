@@ -152,6 +152,7 @@
         <div id="note-box" class="note-box" hidden><label for="note">What happened?</label><textarea id="note" maxlength="500" rows="3" placeholder="Everyone ganged up on Sam"></textarea></div>
         <label for="date">Played on</label>
         <input id="date" type="date" aria-describedby="log-error">
+        <p id="log-as" class="log-as"><span></span> <button id="log-as-other" type="button">Not you?</button></p>
       </div>
       <footer>
         <p id="log-error" class="error" role="alert"></p>
@@ -165,6 +166,7 @@
     <p id="play-date"></p>
     <ul id="play-players" class="play-players"></ul>
     <p id="play-note" class="play-note"></p>
+    <ul id="play-history" class="play-history"></ul>
     <p id="play-error" class="error" role="alert"></p>
     <div id="play-actions" class="actions"><button id="play-close" class="button" type="button">Done</button><button id="play-edit" class="link" type="button">Change this game</button><button id="play-remove" class="link" type="button">Remove this game</button></div>
     <div id="play-confirm" class="actions" hidden><p>Remove it for everyone? This can’t be undone.</p><button id="play-remove-yes" class="button danger" type="button">Yes, remove it</button><button id="play-remove-no" class="link" type="button">Keep it</button></div>
@@ -289,6 +291,10 @@
     <h2 id="me-title" tabindex="-1">Who are you?</h2>
     <p>This phone will remember.</p>
     <div id="me-chips" class="chips" role="group" aria-labelledby="me-title"></div>
+    <form id="me-form" novalidate>
+      <label for="me-name">Someone else</label>
+      <div class="add-row"><input id="me-name" maxlength="40" autocomplete="off" enterkeyhint="done" placeholder="Your name"><button class="button quiet" type="submit">That’s me</button></div>
+    </form>
     <div class="actions"><button id="me-close" class="link" type="button">Not now</button></div>
   </dialog>
 
