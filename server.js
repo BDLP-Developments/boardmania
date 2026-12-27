@@ -46,6 +46,7 @@ function readPlay(body) {
   let scores = body?.scores ?? [];
   // Where each player finished, in the same order, or empty if nobody kept track.
   let places = body?.places ?? [];
+  const note = text(body?.note, 500);
 
   const validDate = /^\d{4}-\d{2}-\d{2}$/.test(date) && !Number.isNaN(Date.parse(`${date}T00:00:00Z`)) && new Date(`${date}T00:00:00Z`).toISOString().slice(0, 10) === date;
   check(game && validDate && players.length >= 1 && players.length <= 20 && unique(players), 'Enter a game, a valid date, and 1–20 different players.');
@@ -58,12 +59,12 @@ function readPlay(body) {
   check(Array.isArray(places) && (!places.length || places.length === players.length) && places.every((place, index) => (
     Number.isInteger(place) && place >= 1 && place <= 20 && (place === 1) === winners.includes(players[index]))), 'Give every player a place, with the winners in 1st.');
   places = places.map(place => 1 + places.filter(other => other < place).length); // After two in 1st comes 3rd.
-  return { game, date, players, winners, team, scores, places };
+  return { game, date, players, winners, team, scores, places, note };
 }
 
 // Fills in what older games were saved without. The first ones had one `winner`, or '' for nobody.
 function upgradePlay({ winner, ...play }) {
-  return { winners: winner ? [winner] : [], team: '', scores: [], places: [], ...play };
+  return { winners: winner ? [winner] : [], team: '', scores: [], places: [], note: '', ...play };
 }
 
 // The types a game was tagged with. Keeps the first spelling of each.
@@ -148,10 +149,12 @@ async function handle(request, db) {
     const body = await readBody(request);
     const details = readPlay(body);
     const tags = body.tags === undefined ? null : readTags(body.tags);
-    // A page that was opened before finishing orders existed doesn't send one, so keep it if the same people still won.
-    if (body.places === undefined) {
+    // A page that was opened before notes or finishing orders existed doesn't send them, so keep what's there.
+    // The order only stays if the same people still won.
+    if (body.note === undefined || body.places === undefined) {
       const before = (await readPlays(db, id)).find(play => play.id === match[2]);
-      if (before && sameResult(before, details)) details.places = before.places;
+      if (before && body.note === undefined) details.note = before.note;
+      if (before && body.places === undefined && sameResult(before, details)) details.places = before.places;
     }
     const { meta } = await db.prepare('UPDATE plays SET details = ? WHERE group_id = ? AND id = ?').bind(JSON.stringify(details), id, match[2]).run();
     if (!meta.changes) return send(404, { error: 'Play not found.' });

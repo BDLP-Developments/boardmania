@@ -142,9 +142,10 @@
         <div id="winner-tiles" class="tiles" role="group" aria-labelledby="log-title" aria-describedby="tie-hint"></div>
         <p id="tie-hint" class="tie-hint">A tie? Tap everyone who won.</p>
         <div id="ending-tiles" class="endings" role="group" aria-label="Or it ended another way"></div>
-        <div class="extras"><button id="open-order" class="link" type="button">Add 2nd, 3rd…</button><button id="open-scores" class="link" type="button">Add scores</button></div>
+        <div class="extras"><button id="open-order" class="link" type="button">Add 2nd, 3rd…</button><button id="open-scores" class="link" type="button">Add scores</button><button id="open-note" class="link" type="button">Add a note</button></div>
         <fieldset id="order" class="scores" hidden><legend>Who came next?</legend><div id="order-rows"></div></fieldset>
         <fieldset id="scores" class="scores" hidden><legend>Scores</legend><div id="score-rows"></div></fieldset>
+        <div id="note-box" class="note-box" hidden><label for="note">What happened?</label><textarea id="note" maxlength="500" rows="3" placeholder="Everyone ganged up on Sam"></textarea></div>
         <label for="date">Played on</label>
         <input id="date" type="date" aria-describedby="log-error">
       </div>
@@ -159,6 +160,7 @@
     <h2><button id="play-title" class="title-link" type="button"></button></h2>
     <p id="play-date"></p>
     <ul id="play-players" class="play-players"></ul>
+    <p id="play-note" class="play-note"></p>
     <p id="play-error" class="error" role="alert"></p>
     <div id="play-actions" class="actions"><button id="play-close" class="button" type="button">Done</button><button id="play-edit" class="link" type="button">Change this game</button><button id="play-remove" class="link" type="button">Remove this game</button></div>
     <div id="play-confirm" class="actions" hidden><p>Remove it for everyone? This can’t be undone.</p><button id="play-remove-yes" class="button danger" type="button">Yes, remove it</button><button id="play-remove-no" class="link" type="button">Keep it</button></div>
