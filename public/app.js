@@ -1092,7 +1092,8 @@ function showPlayer(name) {
   openPlayer = player;
   $('#player-piece').replaceChildren(piece(player.name));
   $('#player-name-title').textContent = player.name;
-  $('#player-wins').textContent = `${count(player.wins, 'win')} in ${count(player.plays, 'game')}`;
+  // The race may be showing less, such as one month or one type of game.
+  $('#player-wins').textContent = `${count(player.wins, 'win')} in ${count(player.plays, 'game')}, ${$('#tag').value ? 'all time and every type' : 'all time'}`;
   const { plays, average } = averagePlace(group.plays, player.name);
   $('#player-average').hidden = !plays;
   $('#player-average').textContent = `Average place ${average.toFixed(1)}, from ${count(plays, 'game')}`;
@@ -1108,7 +1109,8 @@ const WEB_SPOKES = 8;
 
 // The spider web: one spoke per type of game, and the further out, the more often they win it.
 function renderWeb(name) {
-  const types = winsByTag(group, name).slice(0, WEB_SPOKES).sort((a, b) => a.tag.localeCompare(b.tag));
+  const all = winsByTag(group, name);
+  const types = all.slice(0, WEB_SPOKES).sort((a, b) => a.tag.localeCompare(b.tag));
   $('#web-title').hidden = !types.length;
   if (!types.length) {
     $('#web').replaceChildren(element('p', 'web-hint', `Say what type each game is, under Games, to see what ${name} is good at.`));
@@ -1122,7 +1124,10 @@ function renderWeb(name) {
       row.append(label, track(marker, 4));
       return row;
     }));
-  } else $('#web').replaceChildren(web(types, name));
+  } else {
+    $('#web').replaceChildren(web(types, name));
+    if (all.length > WEB_SPOKES) $('#web').append(element('p', 'web-hint', `These are the ${WEB_SPOKES} types ${name} plays most.`));
+  }
 }
 
 function web(types, name) {
@@ -1162,6 +1167,9 @@ function web(types, name) {
   return chart;
 }
 
+const LABEL_WIDTH = 92; // What fits beside the web, on the narrowest phone too.
+const ruler = document.createElement('canvas').getContext('2d');
+
 // Splits a long type over two lines, and shortens it if that's still too long to fit beside the web.
 function tagLines(tag) {
   const lines = [''];
@@ -1169,7 +1177,14 @@ function tagLines(tag) {
     if (lines.at(-1) && `${lines.at(-1)} ${word}`.length > 10 && lines.length < 2) lines.push(word);
     else lines[lines.length - 1] = `${lines.at(-1)} ${word}`.trim();
   }
-  return lines.map(line => (line.length > 12 ? `${line.slice(0, 11).trim()}…` : line));
+  ruler.font = '800 14px Nunito, system-ui, sans-serif'; // As in .web text.
+  const fits = line => ruler.measureText(line).width <= LABEL_WIDTH;
+  return lines.map(line => {
+    if (fits(line)) return line;
+    const letters = [...line];
+    while (letters.length > 1 && !fits(`${letters.join('')}…`)) letters.pop();
+    return `${letters.join('').trim()}…`;
+  });
 }
 
 const PROGRESS_PLAYS = 12;
