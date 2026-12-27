@@ -115,7 +115,7 @@ async function request(url, method = 'GET', body) {
 // Dialogs with several screens show one at a time. Opens the dialog if it isn't yet.
 function showPart(part, heading) {
   const dialog = $(part).closest('dialog');
-  for (const node of dialog.children) if (node !== $('#toast')) node.hidden = node !== $(part);
+  for (const node of dialog.children) if (node !== $('#toast') && !node.matches('.close')) node.hidden = node !== $(part);
   dialog.setAttribute('aria-labelledby', heading.slice(1));
   if (!dialog.open) dialog.showModal();
   dialog.scrollTop = 0;
@@ -136,6 +136,12 @@ async function busy(button, action, onError) {
     if (running.get(button) === run) release(button);
   }
 }
+
+// Shows what went wrong next to the button, or over the page if they've closed the pop-up since.
+const problemIn = place => error => {
+  $(place).textContent = error.message;
+  if (!$(place).offsetParent) toast(error.message);
+};
 
 // Frees a button for a new dialog while an earlier action is still finishing.
 function release(button) {
@@ -1073,6 +1079,7 @@ function showPlay(play) {
   release($('#play-remove-yes'));
   release($('#play-edit'));
   $('#play').showModal();
+  $('#play-title').focus();
 }
 
 async function editPlay() {
@@ -1634,7 +1641,9 @@ function showRivals() {
     });
     renderRivals();
   }
-  if (!$('#rivals').open) $('#rivals').showModal();
+  if ($('#rivals').open) return;
+  $('#rivals').showModal();
+  $('#rivals-title').focus();
 }
 
 function renderRivals() {
@@ -1709,6 +1718,7 @@ function openRecap() {
   for (const [here, there] of RECAP_PERIOD) $(here).value = $(there).value;
   renderRecap();
   $('#recap').showModal();
+  $('#recap-title').focus();
 }
 
 const RECAP_PERIOD = [['#recap-period', '#period'], ['#recap-from', '#period-from'], ['#recap-to', '#period-to']];
@@ -1722,7 +1732,7 @@ function renderRecap() {
   const plays = playsInView();
   $('#recap-dates').hidden = $('#period').value !== 'custom';
   $('#recap-count').textContent = `${recapCount(plays)}${$('#tag').value ? ` (${$('#tag').value} only)` : ''}`;
-  $('#recap-share').hidden = !plays.length;
+  $('#recap .actions').hidden = !plays.length;
   $('#recap-awards').replaceChildren(...recapAwards(group, plays).map(({ title, who, headline, words }) => {
     const item = element('li', title === 'Top of the table' ? 'top' : '');
     const pieces = element('span', 'award-pieces');
@@ -1908,7 +1918,8 @@ async function replaceLink() {
     // The reply may be all that got lost, or they replaced it in another tab. Then the page has moved.
     if (!await catchUp() || groupId === id) throw error;
   }
-  if (!isOpen(id) || !$('#invite').open) return;
+  if (!isOpen(id)) return;
+  if (!$('#invite').open) return toast('The link is replaced. Find the new one under Invite friends.');
   showInvite();
   showPart('#invite-link-part', '#invite-title');
   toast('Here’s the new link. The old one is gone.');
@@ -2006,12 +2017,11 @@ $('#me-close').addEventListener('click', () => $('#me').close());
 $('#tag-back').addEventListener('click', () => showGame(openGame));
 $('#tag-form').addEventListener('submit', event => {
   event.preventDefault();
-  busy($('#tag-save'), saveTags, error => { $('#tag-error').textContent = error.message; });
+  busy($('#tag-save'), saveTags, problemIn('#tag-error'));
 });
 
 $('#open-players').addEventListener('click', showPlayers);
 $('#players-close').addEventListener('click', () => $('#players').close());
-$('#player-close').addEventListener('click', () => $('#players').close());
 $('#players').addEventListener('close', () => {
   // A new name redraws the race, so the button that opened this may be gone. Then go to the new one.
   const at = document.activeElement;
@@ -2026,7 +2036,7 @@ $('#piece-back').addEventListener('click', () => showPlayer(openPlayer.name));
 $('#piece-form').addEventListener('submit', event => {
   event.preventDefault();
   if ($('#piece-save').hidden) return; // Enter still submits when the button is gone.
-  busy($('#piece-save'), savePiece, error => { $('#piece-error').textContent = error.message; });
+  busy($('#piece-save'), savePiece, problemIn('#piece-error'));
 });
 $('#player-edit').addEventListener('click', editPlayer);
 $('#player-others').addEventListener('click', showPlayers);
@@ -2067,7 +2077,7 @@ $('#invite-replace').addEventListener('click', () => {
   showPart('#replace-part', '#replace-title');
 });
 $('#replace-no').addEventListener('click', () => showPart('#invite-link-part', '#invite-title'));
-$('#replace-yes').addEventListener('click', event => busy(event.currentTarget, replaceLink, error => { $('#replace-error').textContent = error.message; }));
+$('#replace-yes').addEventListener('click', event => busy(event.currentTarget, replaceLink, problemIn('#replace-error')));
 $('#invite-close').addEventListener('click', () => $('#invite').close());
 
 document.addEventListener('visibilitychange', catchUp);
