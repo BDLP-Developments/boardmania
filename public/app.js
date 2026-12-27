@@ -881,7 +881,8 @@ function showNote(shown) {
 }
 
 function addPlayers() {
-  const typed = $('#new-player').value.split(',').map(name => name.trim().slice(0, 40).trim()).filter(Boolean);
+  // Cutting a long name can leave half an emoji at the end, which wouldn't be stored as it is.
+  const typed = $('#new-player').value.split(',').map(name => name.trim().slice(0, 40).replace(/[\uD800-\uDBFF]$/, '').trim()).filter(Boolean);
   for (const name of typed) {
     if (!draft.names.some(known => same(known) === same(name))) draft.names.push(name);
     draft.playing.add(same(name));
@@ -1416,6 +1417,7 @@ async function savePiece() {
     await saveToGroup('piece', 'PUT', { name, ...newLook });
   } catch (error) {
     if (await catchUp() && !$('#piece-form').hidden) previewPiece(); // Show what a friend just changed.
+    if ($('#players').open && !$('#piece-form').hidden) $('#piece-title').focus();
     throw error;
   }
   if (openPlayer.name === name && $('#players').open && !$('#piece-form').hidden) showPlayer(name);
