@@ -82,6 +82,7 @@
           <select id="period" aria-label="Count wins from">
             <option value="all">all time</option>
             <option value="year">this year</option>
+            <option value="lastyear">last year</option>
             <option value="month">this month</option>
             <option value="custom">pick dates</option>
           </select>
@@ -107,6 +108,7 @@
         <button id="open-games" class="link" type="button">Games</button>
         <button id="open-rivals" class="link" type="button">Rivals</button>
         <button id="open-picker" class="link" type="button">Pick a game</button>
+        <button id="open-recap" class="link" type="button">Recap</button>
       </nav>
       <div class="log-bar"><button id="open-log" class="button big" type="button">Log a game</button></div>
     </section>
@@ -303,6 +305,18 @@
       <div class="add-row"><input id="me-name" maxlength="40" autocomplete="off" enterkeyhint="done" placeholder="Your name"><button class="button quiet" type="submit">That’s me</button></div>
     </form>
     <div class="actions"><button id="me-close" class="link" type="button">Not now</button></div>
+  </dialog>
+
+  <dialog id="recap" class="card recap" aria-labelledby="recap-title">
+    <h2 id="recap-title" tabindex="-1"></h2>
+    <select id="recap-period" aria-label="Recap of"></select>
+    <div id="recap-dates" class="custom-period">
+      <label>From <input id="recap-from" type="date"></label>
+      <label>To <input id="recap-to" type="date"></label>
+    </div>
+    <p id="recap-count" aria-live="polite"></p>
+    <ul id="recap-awards" class="awards"></ul>
+    <div class="actions"><button id="recap-share" class="button" type="button"></button><button id="recap-close" class="link" type="button">Close</button></div>
   </dialog>
 
   <dialog id="invite" class="card" aria-labelledby="invite-title">

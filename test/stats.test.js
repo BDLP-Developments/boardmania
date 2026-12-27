@@ -155,3 +155,25 @@ test('the last to win a game holds its title, and a tie shares it', () => {
   assert.deepEqual(stats.titlesOf(tied, 'Sam'), []);
   assert.deepEqual(stats.championsOf([on('2026-01-01', ['Sam'], 1)], 'Azul'), []);
 });
+
+test('a recap only gives awards somebody earned', () => {
+  const group = { ratings: [{ game: 'azul', player: 'sam', stars: 5 }, { game: 'azul', player: 'kim', stars: 4 }] };
+  const on = (day, players, more = {}) => play('Azul', players, 1, { date: `2026-01-0${day}`, places: [1, 2, 3], note: '', ...more });
+  group.plays = [
+    on(1, ['Sam', 'Lee', 'Kim']), on(2, ['Sam', 'Lee', 'Kim'], { note: 'Lee spilled the tea.' }), on(3, ['Sam', 'Lee', 'Kim']),
+    on(4, ['Kim', 'Lee', 'Sam']), on(5, ['Kim', 'Sam', 'Lee']), on(6, ['Sam', 'Kim']  , { places: [1, 2] }),
+  ];
+  const awards = Object.fromEntries(stats.recapAwards(group, group.plays).map(({ title, headline, words }) => [title, `${headline}: ${words}`]));
+  assert.deepEqual(awards, {
+    'Top of the table': 'Sam: 4 wins',
+    'Most improved': 'Kim: Won 0 of the first 3, then 2 of the last 3',
+    'Biggest rivalry': 'Sam vs. Kim: 4 – 2 in 6 games together',
+    'So close': 'Lee: Came 2nd 4 times',
+    'Most played': 'Azul: 6 times',
+    'Best loved': 'Azul: 4.5 stars from 2 players',
+    'One for the books': 'Azul: “Lee spilled the tea.”',
+  });
+  assert.deepEqual(stats.recapAwards(group, []), []);
+  const one = stats.recapAwards({ plays: [on(1, ['Sam', 'Lee', 'Kim'])], ratings: [] }, [on(1, ['Sam', 'Lee', 'Kim'])]);
+  assert.deepEqual(one.map(({ title }) => title), ['Top of the table']);
+});

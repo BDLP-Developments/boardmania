@@ -263,6 +263,7 @@ function playsInView() {
   return group.plays.filter(hasTag).filter(({ date }) => {
     if (period === 'all') return true;
     if (period === 'custom') return (!from || date >= from) && (!to || date <= to);
+    if (period === 'lastyear') return date.startsWith(String(today.slice(0, 4) - 1));
     return date <= today && date.startsWith(today.slice(0, period === 'year' ? 4 : 7));
   });
 }
@@ -1473,6 +1474,62 @@ function pickRival(side) {
   renderRivals();
 }
 
+// ---------- Recap ----------
+
+// Has the same period as the race, so changing one changes the other.
+function openRecap() {
+  $('#recap-title').textContent = `${group.name} recap`;
+  $('#recap-period').replaceChildren(...[...$('#period').options].map(option => option.cloneNode(true)));
+  $('#recap-share').textContent = navigator.share ? 'Share it' : 'Copy it';
+  for (const [here, there] of RECAP_PERIOD) $(here).value = $(there).value;
+  renderRecap();
+  $('#recap').showModal();
+}
+
+const RECAP_PERIOD = [['#recap-period', '#period'], ['#recap-from', '#period-from'], ['#recap-to', '#period-to']];
+
+function recapCount(plays) {
+  const nights = new Set(plays.map(({ date }) => date)).size;
+  return plays.length ? `${count(plays.length, 'game')} over ${count(nights, 'game night')}` : 'No games in this stretch.';
+}
+
+function renderRecap() {
+  const plays = playsInView();
+  $('#recap-dates').hidden = $('#period').value !== 'custom';
+  $('#recap-count').textContent = `${recapCount(plays)}${$('#tag').value ? ` (${$('#tag').value} only)` : ''}`;
+  $('#recap-share').hidden = !plays.length;
+  $('#recap-awards').replaceChildren(...recapAwards(group, plays).map(({ title, who, headline, words }) => {
+    const item = element('li');
+    const pieces = element('span', 'award-pieces');
+    pieces.append(...(who.length ? who.map(name => piece(name, title === 'Top of the table' ? 'on' : '')) : [die()]));
+    const text = element('div');
+    text.append(element('small', '', title), element('strong', '', headline), element('p', '', words));
+    item.append(pieces, text);
+    return item;
+  }));
+}
+
+// Leaves out the group's link, because that would let whoever reads the recap change the games.
+function recapInWords() {
+  const plays = playsInView();
+  const awards = recapAwards(group, plays).map(({ emoji, title, headline, words }) => `${emoji} ${title}: ${headline}. ${words}`);
+  return [`${group.name}: ${viewInWords()}`, recapCount(plays), '', ...awards].join('\n');
+}
+
+async function shareRecap() {
+  const text = recapInWords();
+  if (navigator.share) {
+    try { await navigator.share({ text }); } catch { /* They closed the share sheet. */ }
+    return;
+  }
+  try {
+    await navigator.clipboard.writeText(text);
+    toast('Recap copied. Paste it to your friends!');
+  } catch {
+    toast('Couldn’t copy it. Try a screenshot instead.');
+  }
+}
+
 // ---------- Picking a game ----------
 
 // What's on the table is remembered on this phone until tomorrow.
@@ -1679,6 +1736,11 @@ $('#picker-form').addEventListener('submit', event => { event.preventDefault(); 
 $('#picked-again').addEventListener('click', rollForGame);
 $('#picked-back').addEventListener('click', () => { renderPicker(); showPart('#picker-form', '#picker-title'); });
 $('#picked-play').addEventListener('click', () => { $('#picker').close(); startLog(picked); });
+
+$('#open-recap').addEventListener('click', openRecap);
+$('#recap-close').addEventListener('click', () => $('#recap').close());
+$('#recap-share').addEventListener('click', shareRecap);
+for (const [here, there] of RECAP_PERIOD) $(here).addEventListener('change', () => { $(there).value = $(here).value; renderRace(); renderRecap(); });
 
 $('#open-invite').addEventListener('click', openInvite);
 $('#invite-share').addEventListener('click', shareInvite);

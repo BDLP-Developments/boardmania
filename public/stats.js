@@ -242,3 +242,54 @@ function championsOf(plays, game) {
 function titlesOf(plays, name) {
   return gamesPlayed(plays).map(({ name: game }) => game).filter(game => championsOf(plays, game).some(champion => same(champion.name) === same(name)));
 }
+
+// The awards for a stretch of games, leaving out any that nobody earned. `who` are the players each one is about.
+function recapAwards(group, plays) {
+  const times = (number, one, many = `${one}s`) => `${number} ${number === 1 ? one : many}`;
+  const awards = [];
+  const ranked = standings(plays);
+  const add = (emoji, title, who, headline, words) => awards.push({ emoji, title, who, headline, words });
+  const together = names => new Intl.ListFormat('en', { type: 'conjunction' }).format(names);
+  // Everyone who shares the highest number, unless it's too low or shared by a crowd.
+  const top = (entries, least, crowd = 3) => {
+    const most = Math.max(...entries.map(({ number }) => number));
+    const best = entries.filter(({ number }) => number === most);
+    return most >= least && best.length <= crowd ? best : [];
+  };
+
+  const winners = top(ranked.map(({ name, wins }) => ({ name, number: wins })), 1);
+  if (winners.length) add('👑', 'Top of the table', winners.map(({ name }) => name), together(winners.map(({ name }) => name)), `${times(winners[0].number, 'win')}${winners.length > 1 ? ' each' : ''}`);
+
+  // The biggest jump from the first half of someone's games to the second.
+  const improved = ranked.flatMap(({ name }) => {
+    const own = inOrder(plays).filter(play => play.players.some(player => same(player) === same(name)));
+    if (own.length < 4) return [];
+    const half = Math.floor(own.length / 2);
+    const won = some => some.filter(play => wonBy(play, name)).length;
+    const [early, late] = [won(own.slice(0, half)), won(own.slice(half))];
+    return [{ name, number: late / (own.length - half) - early / half, words: `Won ${early} of the first ${half}, then ${late} of the last ${own.length - half}` }];
+  });
+  const [riser] = top(improved, 0.2, 1);
+  if (riser) add('📈', 'Most improved', [riser.name], riser.name, riser.words);
+
+  const rivalry = biggestRivalry(plays);
+  if (rivalry?.heat) add('⚔️', 'Biggest rivalry', rivalry.names, rivalry.names.join(' vs. '), `${rivalry.wins.join(' – ')} in ${times(rivalry.together, 'game')} together`);
+
+  const seconds = top(ranked.map(({ name }) => ({ name, number: plays.filter(play => placeOf(play, name) === 2).length })), 2, 1);
+  if (seconds.length) add('🥈', 'So close', [seconds[0].name], seconds[0].name, `Came 2nd ${seconds[0].number} times`);
+
+  const [regular] = top(ranked.map(({ name, plays: number }) => ({ name, number })), 3, 1);
+  if (regular) add('🪑', 'Always at the table', [regular.name], regular.name, `Played ${regular.number} of ${times(plays.length, 'game')}`);
+
+  const [favourite] = gamesPlayed(plays);
+  if (favourite?.plays > 1) add('🎲', 'Most played', [], favourite.name, `${favourite.plays} times`);
+
+  const [loved] = gamesPlayed(plays).map(({ name }) => ({ name, ratings: ratingsOf(group, name) }))
+    .filter(({ ratings }) => ratings.length > 1 && averageStars(ratings) >= 3.5)
+    .sort((a, b) => averageStars(b.ratings) - averageStars(a.ratings) || b.ratings.length - a.ratings.length);
+  if (loved) add('⭐', 'Best loved', [], loved.name, `${averageStars(loved.ratings).toFixed(1)} stars from ${loved.ratings.length} players`);
+
+  const [story] = plays.filter(({ note }) => note).sort((a, b) => b.note.length - a.note.length);
+  if (story) add('📖', 'One for the books', [], story.game, `“${story.note.length > 160 ? `${story.note.slice(0, 157).trim()}…` : story.note}”`);
+  return awards;
+}
