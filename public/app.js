@@ -284,6 +284,7 @@ function renderNights() {
       const words = element('span');
       button.type = 'button';
       words.append(element('strong', '', play.game), element('small', '', summary(play)));
+      if (play.note) words.append(element('small', 'note', `“${play.note}”`));
       button.append(play.winners.length === 1 ? piece(play.winners[0], 'on') : die(play.winners.length > 1), words);
       button.addEventListener('click', () => showPlay(play));
       night.append(button);
@@ -490,6 +491,7 @@ function startLog() {
     winners: new Set(),
     ending: '', // or 'won', 'lost' or 'nobody', when it didn't come down to who won
     scores: new Map(), // lower-case name -> what they typed
+    note: '',
     ordering: false, // whether they're adding 2nd, 3rd and so on
     places: new Map(), // lower-case name -> the place they picked
   };
@@ -516,6 +518,7 @@ function startEdit(play) {
     winners: new Set(play.team ? [] : play.winners.map(same)),
     ending: play.team || (play.winners.length ? '' : 'nobody'),
     scores: new Map(play.scores.flatMap((score, index) => (score === null ? [] : [[same(play.players[index]), String(score)]]))),
+    note: play.note,
     ordering: play.places.length > 0,
     places: new Map(play.places.map((place, index) => [same(play.players[index]), String(place)])),
   };
@@ -528,6 +531,8 @@ function openLog(date) {
   $('#log-form').reset();
   $('#date').value = date;
   showScores(draft.scores.size > 0);
+  $('#note').value = draft.note;
+  showNote(draft.note !== '');
   const games = recentGames();
   $('#game-label').textContent = games.length ? 'Something else' : 'Name of the game';
   $('#game-chips').replaceChildren(...games.map(game => {
@@ -691,6 +696,11 @@ function showScores(shown) {
   $('#scores').hidden = !shown;
 }
 
+function showNote(shown) {
+  $('#open-note').hidden = shown;
+  $('#note-box').hidden = !shown;
+}
+
 function addPlayers() {
   const typed = $('#new-player').value.split(',').map(name => name.trim().slice(0, 40).trim()).filter(Boolean);
   for (const name of typed) {
@@ -745,6 +755,7 @@ async function nextStep() {
       team: draft.ending === 'nobody' ? '' : draft.ending,
       scores: draftScores(players),
       places,
+      note: $('#note').value.trim().slice(0, 500),
     };
     if (details.scores.every(value => value === null)) details.scores = []; // How the server keeps a game without scores.
     const tags = saving.tags.length && !tagsOf(group, saving.game).length ? { tags: saving.tags } : {};
@@ -810,6 +821,8 @@ function showPlay(play) {
     item.append(button);
     return item;
   }));
+  $('#play-note').hidden = !play.note;
+  $('#play-note').textContent = play.note;
   $('#play-error').textContent = '';
   askToRemove(false);
   release($('#play-remove-yes'));
@@ -1287,6 +1300,7 @@ $('#open-log').addEventListener('click', startLog);
 $('#log-back').addEventListener('click', () => goToStep(draft.step - 1));
 $('#open-order').addEventListener('click', startOrder);
 $('#open-scores').addEventListener('click', () => { showScores(true); $('#score-rows input').focus(); });
+$('#open-note').addEventListener('click', () => { showNote(true); $('#note').focus(); });
 $('#log-close').addEventListener('click', () => $('#log').close());
 // After a save that seemed to fail, show whether the game made it before they log it again.
 $('#log').addEventListener('close', () => { if (draft.unsure) catchUp(); });
