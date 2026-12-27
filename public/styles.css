@@ -96,10 +96,12 @@ label { display: block; font-weight: 800; }
 .custom-period input { margin-top: 4px; padding: 0 10px; }
 @media (max-width: 359px) { .custom-period { grid-template-columns: 1fr; } }
 .race { display: grid; gap: 12px; margin-top: 16px; }
+.lane button { display: block; width: 100%; padding: 0; border: 0; border-radius: 12px; background: none; text-align: left; }
+.lane button:hover strong { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 3px; }
 .lane-label { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 0 6px; }
 .lane-label strong { font: 400 19px/1.2 var(--title); overflow-wrap: anywhere; }
 .lane-label span { flex: none; font-size: 15px; font-weight: 700; }
-.track { position: relative; height: 50px; margin-top: 9px; border-radius: 25px; background: var(--paper); box-shadow: 0 4px 0 var(--table-dark); }
+.track { display: block; position: relative; height: 50px; margin-top: 9px; border-radius: 25px; background: var(--paper); box-shadow: 0 4px 0 var(--table-dark); }
 .track i { position: absolute; top: 20px; left: calc(25px + var(--at) * (100% - 50px)); width: 10px; height: 10px; margin-left: -5px; border-radius: 50%; background: #d8c9fb; }
 .track .piece { position: absolute; bottom: 4px; left: calc(9px + var(--at) * (100% - 50px)); width: 32px; height: 56px; transition: left .9s cubic-bezier(.3, 1.3, .6, 1); }
 .lane.moved .piece { animation: hop .45s 2; }
@@ -189,7 +191,7 @@ dialog::backdrop { background: #2b1740b3; }
 .card > p, .card h2 + p { margin-top: 8px; }
 .card input { margin-top: 16px; background: #f3eeff; }
 .play-players { display: flex; flex-wrap: wrap; gap: 6px 18px; margin-top: 12px; }
-.play-players li { display: grid; align-content: start; justify-items: center; max-width: 110px; font-weight: 800; line-height: 1.2; text-align: center; overflow-wrap: anywhere; }
+.play-players button { display: grid; align-content: start; justify-items: center; max-width: 110px; padding: 0; border: 0; border-radius: 12px; background: none; font-weight: 800; line-height: 1.2; text-align: center; overflow-wrap: anywhere; }
 .play-players small { color: var(--soft); font: 400 19px/1.2 var(--title); }
 .card h2:focus { outline: 0; }
 .card label { margin-top: 18px; }
@@ -202,10 +204,23 @@ dialog::backdrop { background: #2b1740b3; }
 .player-list span { color: var(--soft); font-size: 15px; }
 .player-list button:hover strong { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 3px; }
 .twins { margin-top: 20px; }
-.twins h3 { margin-bottom: 10px; font-size: 17px; font-weight: 800; }
+.twins h3 { margin: 0 0 10px; }
 .card .chips:not(:empty) { margin-bottom: 6px; }
 .card .chips button { min-height: 44px; border-radius: 13px; background: var(--lilac); box-shadow: none; font-size: 17px; }
 .card .chips button[aria-pressed='true'] { background: var(--table); }
+.player-head { display: flex; align-items: center; gap: 16px; }
+.player-head .piece { width: 52px; height: 91px; margin-top: -14px; }
+.card h3 { margin-top: 20px; font-size: 17px; font-weight: 800; }
+.web { display: block; width: 100%; height: auto; margin-top: 6px; overflow: visible; }
+.web-ring { fill: none; stroke: #d8c9fb; stroke-width: 1.5; }
+.web-shape { fill: var(--p); fill-opacity: .22; stroke: var(--p); stroke-width: 3; stroke-linejoin: round; }
+.web-dot { fill: var(--p); stroke: #fff; stroke-width: 2; }
+.web text { fill: var(--ink); font-size: 14px; font-weight: 800; }
+.web .web-count { fill: var(--soft); font-weight: 700; }
+.web-hint { margin-top: 20px; }
+.type-row { margin-top: 14px; }
+.card .track { background: var(--lilac); box-shadow: none; }
+.card .track i { background: #fff; }
 .title-link { padding: 0; border: 0; background: none; font: inherit; line-height: inherit; text-align: left; overflow-wrap: anywhere; }
 .title-link:hover { text-decoration: underline; text-decoration-thickness: 3px; text-underline-offset: 4px; }
 .game-list small { display: block; margin-top: 2px; color: var(--soft); font: 600 15px/1.35 Nunito, system-ui, sans-serif; }

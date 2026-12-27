@@ -163,9 +163,15 @@
   <dialog id="players" class="card" aria-labelledby="players-title">
     <div id="players-all">
       <h2 id="players-title" tabindex="-1">Players</h2>
-      <p>Tap someone to change their name, or if they’re on the list twice.</p>
+      <p>Tap someone to see how they do.</p>
       <ul id="player-list" class="player-list"></ul>
       <div class="actions"><button id="players-close" class="button" type="button">Done</button></div>
+    </div>
+    <div id="player-page" hidden>
+      <div class="player-head"><span id="player-piece"></span><div><h2 id="player-name-title" tabindex="-1"></h2><p id="player-wins"></p></div></div>
+      <h3 id="web-title">Wins by type of game</h3>
+      <div id="web"></div>
+      <div class="actions"><button id="player-close" class="button" type="button">Done</button><button id="player-edit" class="link" type="button">Change name or merge</button><button id="player-others" class="link" type="button">All players</button></div>
     </div>
     <form id="player-form" novalidate hidden>
       <h2 id="player-title" tabindex="-1"></h2>
