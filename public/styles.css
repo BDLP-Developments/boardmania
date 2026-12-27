@@ -242,6 +242,7 @@ dialog::backdrop { background: #2b1740b3; }
 .kinds :checked + span { background: var(--violet); color: #fff; }
 .kinds :focus-visible + span { outline: 3px solid var(--ink); outline-offset: 2px; }
 .player-head { display: flex; align-items: center; gap: 16px; }
+#player-piece { flex: none; }
 .player-head .piece { width: 52px; height: 91px; margin-top: -14px; }
 .player-head button { flex: none; padding: 0; border: 0; border-radius: 12px; background: none; }
 .piece-preview .piece { width: 88px; height: 154px; margin: -10px auto 14px; }
@@ -262,6 +263,7 @@ dialog::backdrop { background: #2b1740b3; }
 .web text, .progress text { fill: var(--ink); font-size: 14px; font-weight: 800; }
 .web .web-count, .progress .web-count { fill: var(--soft); font-weight: 700; }
 .web-hint { margin-top: 20px; }
+.web + .web-hint { margin-top: 10px; }
 .progress { display: block; width: 100%; height: auto; margin-top: 14px; }
 .progress-line { fill: none; stroke: var(--p); stroke-width: 3; stroke-linejoin: round; stroke-linecap: round; }
 .progress-hit { fill: transparent; }
