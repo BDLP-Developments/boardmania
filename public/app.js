@@ -1717,6 +1717,13 @@ $('#tag-form').addEventListener('submit', event => {
 $('#open-players').addEventListener('click', showPlayers);
 $('#players-close').addEventListener('click', () => $('#players').close());
 $('#player-close').addEventListener('click', () => $('#players').close());
+$('#players').addEventListener('close', () => {
+  // A new name redraws the race, so the button that opened this may be gone. Then go to the new one.
+  const at = document.activeElement;
+  if (!group || (at !== document.body && !$('#players').contains(at))) return;
+  const lane = [...$('#race').querySelectorAll('.lane button')].find(button => button.querySelector('strong').textContent === openPlayer?.name);
+  (lane || $('#open-players')).focus({ preventScroll: true });
+});
 $('#progress-game').addEventListener('change', renderProgress);
 $('#progress-by').addEventListener('change', renderProgress);
 for (const button of ['#player-piece', '#player-repiece']) $(button).addEventListener('click', choosePiece);
