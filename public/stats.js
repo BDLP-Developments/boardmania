@@ -153,3 +153,13 @@ function averagePlace(plays, name) {
   const places = plays.map(play => placeOf(play, name)).filter(place => place !== null);
   return { plays: places.length, average: places.reduce((sum, place) => sum + place, 0) / (places.length || 1) };
 }
+
+// How someone did each time they played a game, oldest first, leaving out plays with neither a place nor a score.
+function resultsIn(plays, name, game) {
+  return inOrder(plays).filter(play => same(play.game) === same(game)).flatMap(play => {
+    const index = play.players.findIndex(player => same(player) === same(name));
+    const place = play.places?.[index] ?? null;
+    const score = play.scores[index] ?? null;
+    return place === null && score === null ? [] : [{ date: play.date, place, score, players: play.players.length }];
+  });
+}
