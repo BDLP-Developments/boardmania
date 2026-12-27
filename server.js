@@ -44,6 +44,8 @@ function readPlay(body) {
   let winners = names(body?.winners ?? [body?.winner]);
   // One score per player, in the same order. null means that player has none.
   let scores = body?.scores ?? [];
+  // Where each player finished, in the same order, or empty if nobody kept track.
+  let places = body?.places ?? [];
 
   const validDate = /^\d{4}-\d{2}-\d{2}$/.test(date) && !Number.isNaN(Date.parse(`${date}T00:00:00Z`)) && new Date(`${date}T00:00:00Z`).toISOString().slice(0, 10) === date;
   check(game && validDate && players.length >= 1 && players.length <= 20 && unique(players), 'Enter a game, a valid date, and 1–20 different players.');
@@ -52,12 +54,16 @@ function readPlay(body) {
   check(unique(winners) && winners.every(name => players.includes(name)), 'Every winner must be one of the players.');
   check(Array.isArray(scores) && (!scores.length || scores.length === players.length) && scores.every(score => score === null || (Number.isFinite(score) && Math.abs(score) <= 1e9)), 'Scores must be numbers, one for each player.');
   if (scores.every(score => score === null)) scores = [];
-  return { game, date, players, winners, team, scores };
+  if (team || !winners.length) places = []; // Only a game that someone won has a finishing order.
+  check(Array.isArray(places) && (!places.length || places.length === players.length) && places.every((place, index) => (
+    Number.isInteger(place) && place >= 1 && place <= 20 && (place === 1) === winners.includes(players[index]))), 'Give every player a place, with the winners in 1st.');
+  places = places.map(place => 1 + places.filter(other => other < place).length); // After two in 1st comes 3rd.
+  return { game, date, players, winners, team, scores, places };
 }
 
-// Games logged before ties, team games and scores had one `winner`, or '' for nobody.
+// Fills in what older games were saved without. The first ones had one `winner`, or '' for nobody.
 function upgradePlay({ winner, ...play }) {
-  return play.winners ? play : { ...play, winners: winner ? [winner] : [], team: '', scores: [] };
+  return { winners: winner ? [winner] : [], team: '', scores: [], places: [], ...play };
 }
 
 // The types a game was tagged with. Keeps the first spelling of each.

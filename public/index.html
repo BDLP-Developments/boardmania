@@ -139,7 +139,8 @@
         <div id="winner-tiles" class="tiles" role="group" aria-labelledby="log-title" aria-describedby="tie-hint"></div>
         <p id="tie-hint" class="tie-hint">A tie? Tap everyone who won.</p>
         <div id="ending-tiles" class="endings" role="group" aria-label="Or it ended another way"></div>
-        <button id="open-scores" class="link" type="button">Add scores</button>
+        <div class="extras"><button id="open-order" class="link" type="button">Add 2nd, 3rd…</button><button id="open-scores" class="link" type="button">Add scores</button></div>
+        <fieldset id="order" class="scores" hidden><legend>Who came next?</legend><div id="order-rows"></div></fieldset>
         <fieldset id="scores" class="scores" hidden><legend>Scores</legend><div id="score-rows"></div></fieldset>
         <label for="date">Played on</label>
         <input id="date" type="date" aria-describedby="log-error">
@@ -168,7 +169,7 @@
       <div class="actions"><button id="players-close" class="button" type="button">Done</button></div>
     </div>
     <div id="player-page" hidden>
-      <div class="player-head"><span id="player-piece"></span><div><h2 id="player-name-title" tabindex="-1"></h2><p id="player-wins"></p></div></div>
+      <div class="player-head"><span id="player-piece"></span><div><h2 id="player-name-title" tabindex="-1"></h2><p id="player-wins"></p><p id="player-average"></p></div></div>
       <h3 id="web-title">Wins by type of game</h3>
       <div id="web"></div>
       <div class="actions"><button id="player-close" class="button" type="button">Done</button><button id="player-edit" class="link" type="button">Change name or merge</button><button id="player-others" class="link" type="button">All players</button></div>

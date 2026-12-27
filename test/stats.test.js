@@ -10,7 +10,7 @@ const stats = new Function(`${code}\nreturn { ${names.join(', ')} };`)();
 
 // A game with the first `winners` players winning.
 const play = (game, players, winners = 1, more = {}) => (
-  { id: game, game, date: '2026-02-28', players, winners: players.slice(0, winners), team: '', scores: [], ...more }
+  { id: game, game, date: '2026-02-28', players, winners: players.slice(0, winners), team: '', scores: [], places: [], ...more }
 );
 
 test('games are counted once whatever their capitals, and tags belong to the game', () => {
@@ -32,4 +32,21 @@ test('wins are counted for every type a game has', () => {
   };
   assert.deepEqual(stats.winsByTag(group, 'sam'), [{ tag: 'Strategy', plays: 2, wins: 1 }, { tag: 'Tiles', plays: 2, wins: 1 }, { tag: 'Party', plays: 1, wins: 1 }]);
   assert.deepEqual(stats.winsByTag(group, 'Alexandria'), []);
+});
+
+test('a finishing order can come from the scores, whichever way they count', () => {
+  const players = ['Sam', 'Kim', 'Lee'];
+  assert.deepEqual(stats.placesFromScores(players, ['Kim'], [10, 30, 20]), [3, 1, 2]);
+  assert.deepEqual(stats.placesFromScores(players, ['Sam'], [10, 30, 20]), [1, 3, 2]); // Golf: the lowest wins.
+  assert.deepEqual(stats.placesFromScores(players, ['Sam', 'Kim'], [30, 30, 20]), [1, 1, 3]);
+  assert.deepEqual(stats.placesFromScores(players, ['Lee'], [10, 30, 20]), []); // The scores don't explain the win.
+  assert.deepEqual(stats.placesFromScores(players, ['Kim'], [10, 30, null]), []);
+  assert.deepEqual(stats.placesFromScores(players, ['Kim'], [null, 0, 5]), []);
+  assert.deepEqual([1, 2, 3, 4, 11, 20].map(stats.ordinal), ['1st', '2nd', '3rd', '4th', '11th', '20th']);
+});
+
+test('the average place leaves out games without an order', () => {
+  const plays = [play('Azul', ['Sam', 'Kim', 'Lee'], 1, { places: [1, 2, 3] }), play('Azul', ['Kim', 'Sam', 'Lee'], 1, { places: [1, 2, 3] }), play('Azul', ['Sam', 'Kim'])];
+  assert.deepEqual(stats.averagePlace(plays, 'kim'), { plays: 2, average: 1.5 });
+  assert.equal(stats.averagePlace(plays, 'Alexandria').plays, 0);
 });

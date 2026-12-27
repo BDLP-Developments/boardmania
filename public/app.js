@@ -488,6 +488,8 @@ function startLog() {
     winners: new Set(),
     ending: '', // or 'won', 'lost' or 'nobody', when it didn't come down to who won
     scores: new Map(), // lower-case name -> what they typed
+    ordering: false, // whether they're adding 2nd, 3rd and so on
+    places: new Map(), // lower-case name -> the place they picked
   };
   openLog(localDate());
   // A friend may have renamed someone since this page loaded, so use the latest names if they arrive in time.
@@ -512,6 +514,8 @@ function startEdit(play) {
     winners: new Set(play.team ? [] : play.winners.map(same)),
     ending: play.team || (play.winners.length ? '' : 'nobody'),
     scores: new Map(play.scores.flatMap((score, index) => (score === null ? [] : [[same(play.players[index]), String(score)]]))),
+    ordering: play.places.length > 0,
+    places: new Map(play.places.map((place, index) => [same(play.players[index]), String(place)])),
   };
   openLog(play.date);
 }
@@ -599,6 +603,7 @@ function renderWinnerTiles() {
     else draft.winners.delete(same(name));
     draft.ending = '';
     uncheck(endingTiles);
+    renderOrder();
   }));
   const endings = alone ? { lost: 'The game won', nobody: 'Just for fun' } : { won: 'We all won', lost: 'We all lost', nobody: 'Nobody won' };
   const endingTiles = Object.entries(endings).map(([ending, words]) => {
@@ -606,12 +611,14 @@ function renderWinnerTiles() {
       draft.winners.clear();
       draft.ending = checked ? ending : '';
       uncheck([...winnerTiles, ...endingTiles.filter(other => other !== node)]);
+      renderOrder();
     });
     return node;
   });
   $('#winner-tiles').replaceChildren(...winnerTiles);
   $('#ending-tiles').replaceChildren(...endingTiles);
   $('#tie-hint').hidden = alone;
+  renderOrder();
   $('#score-rows').replaceChildren(...players.map(name => {
     const label = element('label', '', name);
     const input = element('input');
@@ -625,6 +632,52 @@ function renderWinnerTiles() {
     label.append(input);
     return label;
   }));
+}
+
+// Everyone who didn't win, when somebody did.
+const runnersUp = () => (draft.winners.size ? chosenPlayers().filter(name => !draft.winners.has(same(name))) : []);
+
+// Asks where the others finished. With only one other player there's nothing to ask.
+function renderOrder() {
+  const others = runnersUp();
+  $('#open-order').hidden = draft.ordering || others.length < 2;
+  $('#order').hidden = !draft.ordering || others.length < 2;
+  $('#order-rows').replaceChildren(...others.map(name => {
+    const label = element('label', '', name);
+    const select = element('select');
+    for (let place = 1; place <= chosenPlayers().length; place++) { // The first option is for no place.
+      const option = element('option', '', place === 1 ? '–' : ordinal(place));
+      option.value = place === 1 ? '' : place;
+      select.append(option);
+    }
+    select.value = draft.places.get(same(name)) ?? '';
+    if (select.selectedIndex < 0) select.value = '';
+    select.addEventListener('change', () => { logError(''); draft.places.set(same(name), select.value); });
+    label.append(select);
+    return label;
+  }));
+}
+
+function startOrder() {
+  const players = chosenPlayers();
+  const places = placesFromScores(players, [...draft.winners], draftScores(players));
+  places.forEach((place, index) => draft.places.set(same(players[index]), String(place)));
+  draft.ordering = true;
+  renderOrder();
+  $('#order-rows select').focus();
+}
+
+// One score per player, or null for those without one.
+const draftScores = players => players.map(name => (draft.scores.get(same(name)) ? Number(draft.scores.get(same(name))) : null));
+
+// Everyone's place, [] for no order, or null if only some have a place.
+function draftPlaces(players) {
+  const others = runnersUp();
+  if (!others.length) return [];
+  const picked = others.map(name => (others.length === 1 ? 2 : Number((draft.ordering && draft.places.get(same(name))) || 0)));
+  if (picked.every(place => !place)) return [];
+  if (picked.some(place => !place)) return null;
+  return rankPlaces(players.map(name => (draft.winners.has(same(name)) ? 1 : picked[others.indexOf(name)])));
 }
 
 function uncheck(tiles) {
@@ -680,14 +733,16 @@ async function nextStep() {
     const id = groupId;
     const saving = draft;
     const players = chosenPlayers();
-    const score = name => draft.scores.get(same(name)) || null;
+    const places = draftPlaces(players);
+    if (!places) return logError('Give everyone a place, or set them all to –.');
     const details = {
       game: draft.game,
       date: $('#date').value,
       players,
       winners: players.filter(name => draft.winners.has(same(name))),
       team: draft.ending === 'nobody' ? '' : draft.ending,
-      scores: players.map(name => score(name) && Number(score(name))),
+      scores: draftScores(players),
+      places,
     };
     if (details.scores.every(value => value === null)) details.scores = []; // How the server keeps a game without scores.
     const tags = saving.tags.length && !tagsOf(group, saving.game).length ? { tags: saving.tags } : {};
@@ -739,7 +794,8 @@ function showPlay(play) {
   openPlay = play;
   $('#play-title').textContent = play.game;
   $('#play-date').textContent = dayName(play.date);
-  $('#play-players').replaceChildren(...play.players.map((name, index) => {
+  const finish = play.players.map((name, index) => ({ name, index, place: placeOf(play, name) })).sort((a, b) => a.place - b.place); // Without an order they stay as logged.
+  $('#play-players').replaceChildren(...finish.map(({ name, index, place }) => {
     const won = wonBy(play, name);
     const score = play.scores[index] ?? null;
     const item = element('li');
@@ -747,6 +803,7 @@ function showPlay(play) {
     button.type = 'button';
     button.addEventListener('click', () => { $('#play').close(); showPlayer(name); });
     button.append(piece(name, won ? 'on' : ''), element('span', '', won ? `${name} won` : name));
+    if (place > 1) button.append(element('em', '', ordinal(place)));
     if (score !== null) button.append(element('small', '', score.toLocaleString('en')));
     item.append(button);
     return item;
@@ -866,6 +923,9 @@ function showPlayer(name) {
   $('#player-piece').replaceChildren(piece(player.name));
   $('#player-name-title').textContent = player.name;
   $('#player-wins').textContent = `${count(player.wins, 'win')} in ${count(player.plays, 'game')}`;
+  const { plays, average } = averagePlace(group.plays, player.name);
+  $('#player-average').hidden = !plays;
+  $('#player-average').textContent = `Average place ${average.toFixed(1)}, from ${count(plays, 'game')}`;
   renderWeb(player.name);
   showPart('#player-page', '#player-name-title');
 }
@@ -1070,6 +1130,7 @@ $('#nights-more').addEventListener('click', () => { nightsShown += NIGHTS_AT_A_T
 
 $('#open-log').addEventListener('click', startLog);
 $('#log-back').addEventListener('click', () => goToStep(draft.step - 1));
+$('#open-order').addEventListener('click', startOrder);
 $('#open-scores').addEventListener('click', () => { showScores(true); $('#score-rows input').focus(); });
 $('#log-close').addEventListener('click', () => $('#log').close());
 // After a save that seemed to fail, show whether the game made it before they log it again.
