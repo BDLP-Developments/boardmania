@@ -11,6 +11,8 @@ let wholeRace = false;
 let nightsShown = NIGHTS_AT_A_TIME;
 let draft = null;
 let openPlay = null;
+let openPlayer = null; // the player whose name is being changed
+let twin = ''; // the name they may be the same person as
 let drawnOn = ''; // the day the page was last drawn, because "Today" and "this month" move on
 let toastTimer;
 let opening = null; // the latest attempt to open a group
@@ -392,18 +394,24 @@ function recentGames() {
   return [...games.values()].slice(0, 6);
 }
 
-function startLog() {
-  const today = localDate();
+// Everyone we know, most games first.
+const regulars = () => standings(group.plays).sort((a, b) => b.plays - a.plays).map(player => player.name);
+
+// Still the same evening? Then it's probably the same people.
+function tonight() {
   const last = group.plays.at(-1);
+  return new Set(last?.date === localDate() ? last.players.map(same) : []);
+}
+
+function startLog() {
   draft = {
     // Chosen here, so trying again after a lost reply updates this game instead of adding it twice.
     id: Array.from(crypto.getRandomValues(new Uint8Array(12)), byte => byte.toString(16).padStart(2, '0')).join(''),
     step: 1,
     game: '',
-    // Everyone we know, regulars first.
-    names: standings(group.plays).sort((a, b) => b.plays - a.plays).map(player => player.name),
-    // Still the same evening? Then it's probably the same people.
-    playing: new Set(last?.date === today ? last.players.map(same) : []),
+    fresh: true, // until they get to the players
+    names: regulars(),
+    playing: tonight(),
     winners: new Set(),
     ending: '', // or 'won', 'lost' or 'nobody', when it didn't come down to who won
     scores: new Map(), // lower-case name -> what they typed
@@ -411,7 +419,7 @@ function startLog() {
   assignPieces();
   release($('#log-next'));
   $('#log-form').reset();
-  $('#date').value = today;
+  $('#date').value = localDate();
   showScores(false);
   const games = recentGames();
   $('#game-label').textContent = games.length ? 'Something else' : 'Name of the game';
@@ -427,6 +435,11 @@ function startLog() {
   }));
   $('#log').showModal();
   goToStep(1);
+  // A friend may have renamed someone since this page loaded, so use the latest names if they arrive in time.
+  const mine = draft;
+  catchUp().then(() => {
+    if (draft === mine && mine.fresh && group) Object.assign(mine, { names: regulars(), playing: tonight() });
+  });
 }
 
 function goToStep(step) {
@@ -438,7 +451,10 @@ function goToStep(step) {
   $('#log-die').setAttribute('aria-label', `Step ${step} of 3`);
   logError('');
   if (step === 1) for (const chip of $('#game-chips').children) chip.setAttribute('aria-pressed', chip.textContent === draft.game);
-  if (step === 2) renderPlayerTiles();
+  if (step === 2) {
+    draft.fresh = false;
+    renderPlayerTiles();
+  }
   if (step === 3) renderWinnerTiles();
   $('#log-form').scrollTop = 0;
   if (step === 1 && !$('#game-chips').children.length) $('#game').focus();
@@ -639,6 +655,97 @@ async function removePlay() {
   toast(`${play.game} is off the board.`);
 }
 
+// ---------- Players ----------
+
+function showPlayers() {
+  $('#player-list').replaceChildren(...standings(group.plays).sort((a, b) => a.name.localeCompare(b.name)).map(player => {
+    const item = element('li');
+    const button = element('button');
+    button.type = 'button';
+    button.append(piece(player.name), element('strong', '', player.name), element('span', '', count(player.plays, 'game')));
+    button.addEventListener('click', () => showPlayer(player));
+    item.append(button);
+    return item;
+  }));
+  showPart('#players-all', '#players-title');
+  if (!$('#players').open) $('#players').showModal();
+}
+
+function showPart(part, heading) {
+  for (const id of ['#players-all', '#player-form', '#merge']) $(id).hidden = id !== part;
+  $('#players').setAttribute('aria-labelledby', heading.slice(1));
+  $('#players').scrollTop = 0;
+  if ($('#players').open) $(heading).focus();
+}
+
+function showPlayer(player) {
+  openPlayer = player;
+  release($('#player-save'));
+  $('#player-title').textContent = player.name;
+  $('#player-name').value = player.name;
+  $('#player-error').textContent = '';
+  // Two people in the same game can't be one person, so only offer the others.
+  const met = new Set(group.plays.filter(play => play.players.some(name => same(name) === same(player.name))).flatMap(play => play.players.map(same)));
+  const others = standings(group.plays).filter(other => !met.has(same(other.name))).sort((a, b) => a.name.localeCompare(b.name));
+  $('#twins').hidden = !others.length;
+  $('#twins-title').textContent = `Is ${player.name} the same person as…`;
+  $('#twin-chips').replaceChildren(...others.map(({ name }) => {
+    const chip = element('button', '', name);
+    chip.type = 'button';
+    chip.addEventListener('click', () => askToMerge(name));
+    return chip;
+  }));
+  showPart('#player-form', '#player-title');
+}
+
+function askToMerge(name) {
+  twin = name;
+  release($('#merge-yes'));
+  $('#merge-title').textContent = `Is ${openPlayer.name} really ${name}?`;
+  $('#merge-text').textContent = `${openPlayer.name}’s ${count(openPlayer.plays, 'game')} will move to ${name}. This can’t be undone.`;
+  $('#merge-error').textContent = '';
+  showPart('#merge', '#merge-title');
+}
+
+async function savePlayer() {
+  const to = $('#player-name').value.trim();
+  const { name } = openPlayer;
+  if (!to) throw new Error('Enter a name.');
+  if (to === name) return showPlayers();
+  const taken = same(to) !== same(name) && standings(group.plays).find(player => same(player.name) === same(to));
+  if (taken) return askToMerge(taken.name);
+  await renamePlayer(name, to, false);
+}
+
+async function renamePlayer(from, to, merge) {
+  const id = groupId;
+  const before = group;
+  const player = openPlayer;
+  const stillOpen = () => openPlayer === player && $('#players').open;
+  const known = name => group.plays.some(play => play.players.includes(name));
+  let data;
+  try {
+    data = await request(`/api/groups/${encodeURIComponent(id)}/rename-player`, 'POST', { from, to, merge });
+  } catch (error) {
+    // The reply may be all that got lost, or a friend was quicker, so look before saying anything.
+    const current = await catchUp();
+    if (groupId !== id || !group) return;
+    if (!current || known(from) || !known(to)) {
+      if (stillOpen()) throw error;
+      toast(`${from} may not have been changed to ${to}.`);
+      return;
+    }
+  }
+  if (groupId !== id) return;
+  if (!group) return openGroup(id);
+  if (data && group === before) {
+    group = data;
+    render();
+  } else if (data) await catchUp(); // Something else changed meanwhile, so this answer may be too old.
+  if (stillOpen()) showPlayers();
+  toast(merge ? `${from} is now part of ${to}.` : `${from} is now ${to}.`);
+}
+
 // ---------- Invites ----------
 
 const inviteLink = () => `${location.origin}/?group=${encodeURIComponent(groupId)}`;
@@ -722,6 +829,16 @@ $('#play-close').addEventListener('click', () => $('#play').close());
 $('#play-remove').addEventListener('click', () => { askToRemove(true); $('#play-remove-no').focus(); });
 $('#play-remove-no').addEventListener('click', () => { askToRemove(false); $('#play-remove').focus(); });
 $('#play-remove-yes').addEventListener('click', event => busy(event.currentTarget, removePlay, error => { $('#play-error').textContent = error.message; }));
+
+$('#open-players').addEventListener('click', showPlayers);
+$('#players-close').addEventListener('click', () => $('#players').close());
+$('#player-back').addEventListener('click', showPlayers);
+$('#player-form').addEventListener('submit', event => {
+  event.preventDefault();
+  busy($('#player-save'), savePlayer, error => { $('#player-error').textContent = error.message; });
+});
+$('#merge-yes').addEventListener('click', event => busy(event.currentTarget, () => renamePlayer(openPlayer.name, twin, true), error => { $('#merge-error').textContent = error.message; }));
+$('#merge-no').addEventListener('click', () => showPlayer(openPlayer));
 
 $('#open-invite').addEventListener('click', openInvite);
 $('#invite-share').addEventListener('click', shareInvite);

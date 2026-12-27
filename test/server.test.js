@@ -135,6 +135,48 @@ test('a game can end in a tie, a team win or loss, or no winner, with optional s
   ]) assert.equal((await log(bad)).status, 400, JSON.stringify(bad));
 });
 
+test('renaming a player updates every game, and two entries can be merged', async () => {
+  const [group, other] = [await newGroup(), await newGroup()];
+  const rename = (from, to, merge) => request(`${group}/rename-player`, 'POST', { from, to, merge });
+  const log = (players, details) => request(`${group}/plays`, 'POST', { game: 'Azul', date: '2026-02-28', players, ...details });
+  await log(['Sam', 'Kim'], { winners: ['Sam'], scores: [9, 4] });
+  await log(['kim', 'Samuel'], { winners: ['Samuel'] });
+  await log(['Lee'], { winners: [] });
+  await request(`${other}/plays`, 'POST', { game: 'Azul', date: '2026-02-28', players: ['Samuel'] });
+  const people = data => data.plays.map(play => [play.players, play.winners]);
+
+  const renamed = await rename('Kim', 'Kimberly');
+  assert.equal(renamed.status, 200);
+  assert.deepEqual(people(renamed.data), [[['Sam', 'Kimberly'], ['Sam']], [['Kimberly', 'Samuel'], ['Samuel']], [['Lee'], []]]);
+  assert.deepEqual(renamed.data.plays[0].scores, [9, 4]);
+  assert.equal((await rename('Lee', 'lee')).status, 200); // Only the capitals changed.
+
+  assert.equal((await rename('Samuel', 'Sam')).status, 409);
+  assert.equal((await rename('Kimberly', 'Sam', true)).status, 409); // They played each other.
+  const merged = await rename('Samuel', 'Sam', true);
+  assert.equal(merged.status, 200);
+  assert.deepEqual(people(merged.data), [[['Sam', 'Kimberly'], ['Sam']], [['Kimberly', 'Sam'], ['Sam']], [['lee'], []]]);
+  assert.deepEqual((await request(group)).data, merged.data);
+
+  assert.deepEqual((await request(other)).data.plays[0].players, ['Samuel']); // Other groups keep their names.
+
+  assert.equal((await rename('Samuel', 'Sam', true)).status, 404);
+  assert.equal((await rename('Sam', ' ')).status, 400);
+  assert.equal((await request(`${group}/rename-player`)).status, 404);
+});
+
+test('renaming works for a player with hundreds of games', async () => {
+  const group = await newGroup();
+  const games = Array.from({ length: 300 }, (_, index) => `Game ${index}`);
+  for (let at = 0; at < games.length; at += 50) {
+    await Promise.all(games.slice(at, at + 50).map(game => request(`${group}/plays`, 'POST', { game, date: '2026-02-28', players: ['Sam', 'Kim'], winners: ['Sam'] })));
+  }
+  const { status, data } = await request(`${group}/rename-player`, 'POST', { from: 'Sam', to: 'Samuel' });
+  assert.equal(status, 200);
+  assert.equal(data.plays.length, 300);
+  assert.ok(data.plays.every(play => play.players[0] === 'Samuel' && play.winners[0] === 'Samuel'));
+});
+
 test('games logged before ties and scores still show correctly', async () => {
   const group = await newGroup();
   const old = { game: 'Chess', date: '2026-02-28', players: ['Alex', 'Sam'] };

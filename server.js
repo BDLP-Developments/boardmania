@@ -66,6 +66,21 @@ async function readPlays(db, groupId) {
   return results.map(row => upgradePlay({ id: row.id, ...JSON.parse(row.details) }));
 }
 
+const sameName = (a, b) => a.toLowerCase() === b.toLowerCase();
+const playedIn = (play, name) => play.players.some(player => sameName(player, name));
+
+// Gives a player a new name in every game. If that name is someone else's, the two become one person.
+async function renamePlayer(db, groupId, plays, from, to) {
+  const swap = names => names.map(name => (sameName(name, from) ? to : name));
+  const changes = plays.filter(play => playedIn(play, from)).map(({ id, ...details }) => (
+    { id, details: { ...details, players: swap(details.players), winners: swap(details.winners) } }
+  ));
+  // One statement, so every game changes or none does, however many there are.
+  await db.prepare(`UPDATE plays SET details = json_extract(change.value, '$.details')
+    FROM json_each(?) AS change WHERE plays.group_id = ? AND plays.id = json_extract(change.value, '$.id')`)
+    .bind(JSON.stringify(changes), groupId).run();
+}
+
 async function handle(request, db) {
   const { method } = request;
   const url = new URL(request.url);
@@ -81,12 +96,12 @@ async function handle(request, db) {
     return send(201, { id, name, plays: [] });
   }
 
-  const match = url.pathname.match(/^\/api\/groups\/([a-f0-9]{48})(?:\/plays(?:\/([a-f0-9]{24}))?)?$/);
+  const match = url.pathname.match(/^\/api\/groups\/([a-f0-9]{48})(?:\/rename-player|\/plays(?:\/([a-f0-9]{24}))?)?$/);
   const group = match && await db.prepare('SELECT name FROM groups WHERE id = ?').bind(match[1]).first();
   if (!group) return send(404, { error: 'Group not found.' });
   const id = match[1];
 
-  if (method === 'GET' && !url.pathname.includes('/plays')) {
+  if (method === 'GET' && url.pathname.endsWith(id)) {
     return send(200, { name: group.name, plays: await readPlays(db, id) });
   }
   if (method === 'POST' && url.pathname.endsWith('/plays')) {
@@ -98,6 +113,21 @@ async function handle(request, db) {
     await db.prepare('INSERT INTO plays (group_id, id, details) VALUES (?, ?, ?) ON CONFLICT (group_id, id) DO UPDATE SET details = excluded.details')
       .bind(id, playId, JSON.stringify(details)).run();
     return send(201, { id: playId, ...details });
+  }
+  if (method === 'POST' && url.pathname.endsWith('/rename-player')) {
+    const body = await readBody(request);
+    const from = text(body?.from, 40);
+    const to = text(body?.to, 40);
+    if (!from || !to) return send(400, { error: 'Enter a name.' });
+    const plays = await readPlays(db, id);
+    if (!plays.some(play => playedIn(play, from))) return send(404, { error: 'That player isn’t in this group any more.' });
+    if (!sameName(from, to) && plays.some(play => playedIn(play, to))) {
+      if (body.merge !== true) return send(409, { error: `${to} is already in this group.` });
+      const both = plays.find(play => playedIn(play, from) && playedIn(play, to));
+      if (both) return send(409, { error: `${from} and ${to} played ${both.game} together, so they can’t be the same person.` });
+    }
+    await renamePlayer(db, id, plays, from, to);
+    return send(200, { name: group.name, plays: await readPlays(db, id) });
   }
   if (method === 'DELETE' && match[2]) {
     const { meta } = await db.prepare('DELETE FROM plays WHERE group_id = ? AND id = ?').bind(id, match[2]).run();
