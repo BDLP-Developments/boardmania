@@ -139,6 +139,37 @@ test('a game can end in a tie, a team win or loss, or no winner, with optional s
   ]) assert.equal((await log(bad)).status, 400, JSON.stringify(bad));
 });
 
+test('renaming a player updates every game, and two entries can be merged', async t => {
+  const app = await setUp(t);
+  const { request } = app;
+  await app.start();
+  const { data: { id } } = await request('/api/groups', 'POST', { name: 'The Table' });
+  const group = `/api/groups/${id}`;
+  const rename = (from, to, merge) => request(`${group}/rename-player`, 'POST', { from, to, merge });
+  const log = (players, details) => request(`${group}/plays`, 'POST', { game: 'Azul', date: '2026-02-28', players, ...details });
+  await log(['Sam', 'Kim'], { winners: ['Sam'], scores: [9, 4] });
+  await log(['kim', 'Samuel'], { winners: ['Samuel'] });
+  await log(['Lee'], { winners: [] });
+  const people = data => data.plays.map(play => [play.players, play.winners]);
+
+  const renamed = await rename('Kim', 'Kimberly');
+  assert.equal(renamed.status, 200);
+  assert.deepEqual(people(renamed.data), [[['Sam', 'Kimberly'], ['Sam']], [['Kimberly', 'Samuel'], ['Samuel']], [['Lee'], []]]);
+  assert.deepEqual(renamed.data.plays[0].scores, [9, 4]);
+  assert.equal((await rename('Lee', 'lee')).status, 200); // Only the capitals changed.
+
+  assert.equal((await rename('Samuel', 'Sam')).status, 409);
+  assert.equal((await rename('Kimberly', 'Sam', true)).status, 409); // They played each other.
+  const merged = await rename('Samuel', 'Sam', true);
+  assert.equal(merged.status, 200);
+  assert.deepEqual(people(merged.data), [[['Sam', 'Kimberly'], ['Sam']], [['Kimberly', 'Sam'], ['Sam']], [['lee'], []]]);
+  assert.deepEqual((await request(group)).data, merged.data);
+
+  assert.equal((await rename('Samuel', 'Sam', true)).status, 404);
+  assert.equal((await rename('Sam', ' ')).status, 400);
+  assert.equal((await request(`${group}/rename-player`)).status, 404);
+});
+
 test('games logged before ties and scores still show correctly', async t => {
   const app = await setUp(t);
   const id = 'c3'.repeat(24);

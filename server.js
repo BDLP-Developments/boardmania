@@ -97,6 +97,15 @@ function readPlay(body) {
   return { game, date, players, winners, team, scores };
 }
 
+const sameName = (a, b) => a.toLowerCase() === b.toLowerCase();
+const playedIn = (play, name) => play.players.some(player => sameName(player, name));
+
+// Gives a player a new name in every game. If that name is someone else's, the two become one person.
+function renamePlayer(plays, from, to) {
+  const swap = names => names.map(name => (sameName(name, from) ? to : name));
+  return plays.map(play => (playedIn(play, from) ? { ...play, players: swap(play.players), winners: swap(play.winners) } : play));
+}
+
 const server = http.createServer(async (req, res) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Referrer-Policy', 'no-referrer');
@@ -138,11 +147,11 @@ const server = http.createServer(async (req, res) => {
       return send(res, 201, { id, ...groups[id] });
     }
 
-    const match = url.pathname.match(/^\/api\/groups\/([a-f0-9]{48})(?:\/plays(?:\/([a-f0-9]{24}))?)?$/);
+    const match = url.pathname.match(/^\/api\/groups\/([a-f0-9]{48})(?:\/rename-player|\/plays(?:\/([a-f0-9]{24}))?)?$/);
     if (!match || !Object.hasOwn(groups, match[1])) return send(res, 404, { error: 'Group not found.' });
     const id = match[1];
 
-    if (req.method === 'GET' && !url.pathname.includes('/plays')) {
+    if (req.method === 'GET' && url.pathname.endsWith(id)) {
       return send(res, 200, groups[id]);
     }
     if (req.method === 'POST' && url.pathname.endsWith('/plays')) {
@@ -155,6 +164,21 @@ const server = http.createServer(async (req, res) => {
       const known = plays.some(entry => entry.id === playId);
       savePlays(id, known ? plays.map(entry => (entry.id === playId ? play : entry)) : [...plays, play]);
       return send(res, 201, play);
+    }
+    if (req.method === 'POST' && url.pathname.endsWith('/rename-player')) {
+      const body = await readBody(req);
+      const from = text(body?.from, 40);
+      const to = text(body?.to, 40);
+      if (!from || !to) return send(res, 400, { error: 'Enter a name.' });
+      const { plays } = groups[id];
+      if (!plays.some(play => playedIn(play, from))) return send(res, 404, { error: 'That player isn’t in this group any more.' });
+      if (!sameName(from, to) && plays.some(play => playedIn(play, to))) {
+        if (body.merge !== true) return send(res, 409, { error: `${to} is already in this group.` });
+        const both = plays.find(play => playedIn(play, from) && playedIn(play, to));
+        if (both) return send(res, 409, { error: `${from} and ${to} played ${both.game} together, so they can’t be the same person.` });
+      }
+      savePlays(id, renamePlayer(plays, from, to));
+      return send(res, 200, groups[id]);
     }
     if (req.method === 'DELETE' && match[2]) {
       const { plays } = groups[id];

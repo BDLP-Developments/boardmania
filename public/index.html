@@ -93,6 +93,7 @@
         <g transform="rotate(9 322 100)"><rect class="die-side" x="288" y="70" width="64" height="64" rx="15"/><rect class="die-face" x="288" y="63" width="64" height="64" rx="15"/><g class="die-pips"><circle cx="320" cy="95" r="7.5"/></g></g>
       </svg>
       <p id="tally" class="tally"></p>
+      <button id="open-players" class="link" type="button">Players</button>
       <div class="log-bar"><button id="open-log" class="button big" type="button">Log a game</button></div>
     </section>
     <section id="nights-side" class="nights-side" aria-labelledby="nights-title">
@@ -143,6 +144,29 @@
     <p id="play-error" class="error" role="alert"></p>
     <div id="play-actions" class="actions"><button id="play-close" class="button" type="button">Done</button><button id="play-remove" class="link" type="button">Remove this game</button></div>
     <div id="play-confirm" class="actions" hidden><p>Remove it for everyone? This can’t be undone.</p><button id="play-remove-yes" class="button danger" type="button">Yes, remove it</button><button id="play-remove-no" class="link" type="button">Keep it</button></div>
+  </dialog>
+
+  <dialog id="players" class="card" aria-labelledby="players-title">
+    <div id="players-all">
+      <h2 id="players-title" tabindex="-1">Players</h2>
+      <p>Tap someone to change their name, or if they’re on the list twice.</p>
+      <ul id="player-list" class="player-list"></ul>
+      <div class="actions"><button id="players-close" class="button" type="button">Done</button></div>
+    </div>
+    <form id="player-form" novalidate hidden>
+      <h2 id="player-title" tabindex="-1"></h2>
+      <label for="player-name">Name</label>
+      <input id="player-name" maxlength="40" autocomplete="off" enterkeyhint="done" aria-describedby="player-error">
+      <p id="player-error" class="error" role="alert"></p>
+      <div class="actions"><button id="player-save" class="button" type="submit">Save name</button><button id="player-back" class="link" type="button">Back</button></div>
+      <div id="twins" class="twins"><h3 id="twins-title"></h3><div id="twin-chips" class="chips" role="group" aria-labelledby="twins-title"></div></div>
+    </form>
+    <div id="merge" hidden>
+      <h2 id="merge-title" tabindex="-1"></h2>
+      <p id="merge-text"></p>
+      <p id="merge-error" class="error" role="alert"></p>
+      <div class="actions"><button id="merge-yes" class="button" type="button">Yes, same person</button><button id="merge-no" class="link" type="button">No, go back</button></div>
+    </div>
   </dialog>
 
   <dialog id="invite" class="card" aria-labelledby="invite-title">
