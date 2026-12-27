@@ -411,6 +411,7 @@ function render() {
   renderNights();
   refreshGames();
   refreshPlayer();
+  if ($('#recap').open) renderRecap();
   if ($('#rivals').open) { // Someone may have a new name, or be gone.
     const inGrid = $('#rival-grid').contains(document.activeElement);
     showRivals();
@@ -1689,7 +1690,7 @@ function renderRecap() {
   $('#recap-count').textContent = `${recapCount(plays)}${$('#tag').value ? ` (${$('#tag').value} only)` : ''}`;
   $('#recap-share').hidden = !plays.length;
   $('#recap-awards').replaceChildren(...recapAwards(group, plays).map(({ title, who, headline, words }) => {
-    const item = element('li');
+    const item = element('li', title === 'Top of the table' ? 'top' : '');
     const pieces = element('span', 'award-pieces');
     pieces.append(...(who.length ? who.map(name => piece(name, title === 'Top of the table' ? 'on' : '')) : [die()]));
     const text = element('div');
@@ -1709,8 +1710,12 @@ function recapInWords() {
 async function shareRecap() {
   const text = recapInWords();
   if (navigator.share) {
-    try { await navigator.share({ text }); } catch { /* They closed the share sheet. */ }
-    return;
+    try {
+      await navigator.share({ text });
+      return;
+    } catch (error) {
+      if (error.name === 'AbortError') return; // They closed the share sheet.
+    }
   }
   try {
     await navigator.clipboard.writeText(text);
