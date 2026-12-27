@@ -1499,7 +1499,7 @@ function showRivals() {
   const pair = biggestRivalry(plays)?.names || names;
   const enough = names.length > 1;
   $('#rivals-period').textContent = enough ? viewInWords() : `${viewInWords()}: not enough games to compare anyone.`;
-  for (const part of ['.duel', '#duel-words', '#taste', '.grid-head', '.grid-scroll', '#grid-hint']) $(`#rivals ${part}`).hidden = !enough;
+  for (const part of ['.duel', '#duel-words', '.grid-head', '.grid-scroll', '#grid-hint']) $(`#rivals ${part}`).hidden = !enough;
   if (enough) {
     [0, 1].forEach(side => {
       $(`#duel-${side}`).replaceChildren(...names.map(name => element('option', '', name)));
@@ -1522,7 +1522,6 @@ function renderRivals() {
   $('#duel-words').textContent = last
     ? `${count(together, 'game')} together. Last time was ${last.game}, ${onDay(last.date)}: ${summary(last)}.`
     : `${a} and ${b} haven’t played together.`;
-  renderTaste(a, b);
 
   const names = standings(plays).map(({ name }) => name);
   const head = element('tr');
@@ -1559,20 +1558,6 @@ function renderRivals() {
     return line;
   }));
   $('#grid-hint').textContent = by === 'place' ? 'Read across. It counts who finished higher, in games with a finishing order or where one of them won.' : 'Read across. It counts games one of them won and the other didn’t.';
-}
-
-// Goes by everything they've rated, whatever period is showing.
-function renderTaste(a, b) {
-  const { score, missing, loved, split } = tasteMatch(group, a, b);
-  const verdict = score >= 85 ? 'Game night soulmates.' : score >= 65 ? 'Easy to find a game for.' : score >= 45 ? 'Choose with care.' : 'Best take turns choosing.';
-  $('#taste-score').hidden = score === null;
-  $('#taste-score').replaceChildren(element('strong', '', `${score}%`), element('span', '', verdict));
-  $('#taste-loved').textContent = score === null
-    ? `Needs ${count(missing, 'more game')} that both ${a} and ${b} have rated. You can rate games under Games.`
-    : loved.length ? `Both love ${list(loved.slice(0, 4))}.` : 'No game they both love yet.';
-  $('#taste-split').textContent = score === null ? '' : split.length
-    ? `They disagree on ${list(split.slice(0, 3).map(({ game, stars }) => `${game} (${a} ${stars[0]}, ${b} ${stars[1]})`))}.`
-    : 'No big disagreements.';
 }
 
 // Picking the same person on both sides swaps them.
