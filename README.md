@@ -5,7 +5,7 @@ A mobile-friendly website for keeping score of game night. Start a group, share 
 - **Who's winning:** every player has a playing piece, and each win moves it one space along the track. Count wins from all time, this year, this month, or dates you pick (inclusive). Names match in any case; players with the same wins are ordered by games played and then name.
 - **Log a game:** three questions, mostly taps. What did you play, who played, and who won. A game can end in a tie, a win or loss for the whole table, or with nobody winning, and scores are optional. A tie or a team win counts as a win for everyone who won.
 - **Players:** everyone who has played. Rename someone in every game at once, or merge two entries that are the same person.
-- **Game nights:** every game by date. Tap one to see who played, or to remove it.
+- **Game nights:** every game by date. Tap one to see who played, to change it, or to remove it.
 
 ## Run locally
 
@@ -22,7 +22,7 @@ Open http://localhost:3000. Records you make here stay in `.wrangler` on your co
 
 Boardmania is a [Cloudflare Worker](https://developers.cloudflare.com/workers/) (`server.js`) with a [D1](https://developers.cloudflare.com/d1/) database, and both fit Cloudflare's free plan. Cloudflare serves the page itself from `public`. Tables are created by the files in `migrations`: to change one, add a new file and leave the old ones as they are.
 
-There are no accounts: **anyone with a group link can view, add, or delete its records**, so share it only with people you trust. Each browser remembers the groups it has opened and lists them on the start page. If nobody has the link any more, the group can’t be opened.
+There are no accounts: **anyone with a group link can view, add, change, or delete its records**, so share it only with people you trust. Each browser remembers the groups it has opened and lists them on the start page. If nobody has the link any more, the group can’t be opened.
 
 ## Put it online
 

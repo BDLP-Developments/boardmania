@@ -177,6 +177,28 @@ test('renaming works for a player with hundreds of games', async () => {
   assert.ok(data.plays.every(play => play.players[0] === 'Samuel' && play.winners[0] === 'Samuel'));
 });
 
+test('a logged game can be changed, with the same checks as a new one', async () => {
+  const group = await newGroup();
+  const plays = `${group}/plays`;
+  const chess = { game: 'Chess', date: '2026-02-28', players: ['Alex', 'Sam'], winners: ['Sam'], team: '', scores: [] };
+  const { data: first } = await request(plays, 'POST', chess);
+  const { data: second } = await request(plays, 'POST', chess);
+
+  const fixed = { game: 'Azul', date: '2026-02-27', players: ['Alex', 'Kim'], winners: ['Alex', 'Kim'], team: '', scores: [30, 30] };
+  const changed = await request(`${plays}/${first.id}`, 'PUT', fixed);
+  assert.equal(changed.status, 200);
+  assert.deepEqual(changed.data, { id: first.id, ...fixed });
+  assert.deepEqual((await request(group)).data.plays, [changed.data, second]); // It keeps its place.
+
+  for (const bad of [{ game: '' }, { date: '2026-02-30' }, { players: [] }, { winners: ['Sam'] }, { scores: [1] }]) {
+    assert.equal((await request(`${plays}/${first.id}`, 'PUT', { ...fixed, ...bad })).status, 400, JSON.stringify(bad));
+  }
+  assert.equal((await request(`${await newGroup()}/plays/${first.id}`, 'PUT', fixed)).status, 404); // Not from another group.
+  await request(`${plays}/${second.id}`, 'DELETE');
+  assert.equal((await request(`${plays}/${second.id}`, 'PUT', fixed)).status, 404); // A removed game stays removed.
+  assert.deepEqual((await request(group)).data.plays, [changed.data]);
+});
+
 test('games logged before ties and scores still show correctly', async () => {
   const group = await newGroup();
   const old = { game: 'Chess', date: '2026-02-28', players: ['Alex', 'Sam'] };

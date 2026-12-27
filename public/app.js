@@ -405,6 +405,7 @@ function tonight() {
 
 function startLog() {
   draft = {
+    editing: false,
     // Chosen here, so trying again after a lost reply updates this game instead of adding it twice.
     id: Array.from(crypto.getRandomValues(new Uint8Array(12)), byte => byte.toString(16).padStart(2, '0')).join(''),
     step: 1,
@@ -416,11 +417,38 @@ function startLog() {
     ending: '', // or 'won', 'lost' or 'nobody', when it didn't come down to who won
     scores: new Map(), // lower-case name -> what they typed
   };
+  openLog(localDate());
+  // A friend may have renamed someone since this page loaded, so use the latest names if they arrive in time.
+  const mine = draft;
+  catchUp().then(() => {
+    if (draft === mine && mine.fresh && group) Object.assign(mine, { names: regulars(), playing: tonight() });
+  });
+}
+
+// Opens the same three questions, already answered.
+function startEdit(play) {
+  const played = new Set(play.players.map(same));
+  draft = {
+    editing: true,
+    id: play.id,
+    step: 1,
+    game: play.game,
+    fresh: false,
+    names: [...play.players, ...regulars().filter(name => !played.has(same(name)))],
+    playing: played,
+    winners: new Set(play.team ? [] : play.winners.map(same)),
+    ending: play.team || (play.winners.length ? '' : 'nobody'),
+    scores: new Map(play.scores.flatMap((score, index) => (score === null ? [] : [[same(play.players[index]), String(score)]]))),
+  };
+  openLog(play.date);
+}
+
+function openLog(date) {
   assignPieces();
   release($('#log-next'));
   $('#log-form').reset();
-  $('#date').value = localDate();
-  showScores(false);
+  $('#date').value = date;
+  showScores(draft.scores.size > 0);
   const games = recentGames();
   $('#game-label').textContent = games.length ? 'Something else' : 'Name of the game';
   $('#game-chips').replaceChildren(...games.map(game => {
@@ -433,20 +461,16 @@ function startLog() {
     });
     return chip;
   }));
+  if (draft.game && !games.includes(draft.game)) $('#game').value = draft.game;
   $('#log').showModal();
   goToStep(1);
-  // A friend may have renamed someone since this page loaded, so use the latest names if they arrive in time.
-  const mine = draft;
-  catchUp().then(() => {
-    if (draft === mine && mine.fresh && group) Object.assign(mine, { names: regulars(), playing: tonight() });
-  });
 }
 
 function goToStep(step) {
   draft.step = step;
   $('#log').dataset.at = step;
   $('#log-title').textContent = steps[step].title(draft.game.length <= 24 ? ` ${draft.game}` : '');
-  $('#log-next').textContent = steps[step].next;
+  $('#log-next').textContent = step === 3 && draft.editing ? 'Save changes' : steps[step].next;
   $('#log-back').style.visibility = step === 1 ? 'hidden' : 'visible';
   $('#log-die').setAttribute('aria-label', `Step ${step} of 3`);
   logError('');
@@ -581,19 +605,30 @@ async function nextStep() {
       team: draft.ending === 'nobody' ? '' : draft.ending,
       scores: players.map(name => score(name) && Number(score(name))),
     };
+    if (details.scores.every(value => value === null)) details.scores = []; // How the server keeps a game without scores.
     const stillOpen = () => draft === saving && $('#log').open; // They may have closed it, or started another game.
     let play;
     try {
-      play = await request(`/api/groups/${encodeURIComponent(id)}/plays`, 'POST', { id: draft.id, ...details });
+      const plays = `/api/groups/${encodeURIComponent(id)}/plays`;
+      play = saving.editing ? await request(`${plays}/${saving.id}`, 'PUT', details) : await request(plays, 'POST', { id: saving.id, ...details });
     } catch (error) {
+      if (saving.editing && error.status === 404) {
+        if (stillOpen()) $('#log').close();
+        await catchUp();
+        toast(`${saving.game} was removed by a friend, so it can’t be changed.`);
+        return;
+      }
       if (stillOpen()) {
         saving.unsure = true;
         throw error;
       }
       // The reply may be all that got lost, so look before saying anything.
       const current = await catchUp();
-      const saved = groupId === id && group?.plays.some(entry => entry.id === saving.id);
-      if (saved) toast(`${saving.game} is in the books.`);
+      const entry = groupId === id && group?.plays.find(({ id: playId }) => playId === saving.id);
+      if (saving.editing) {
+        const changed = entry && Object.keys(details).every(key => JSON.stringify(entry[key]) === JSON.stringify(details[key]));
+        toast(changed ? `${saving.game} is updated.` : `${saving.game} may not have been updated. Open it again to check.`);
+      } else if (entry) toast(`${saving.game} is in the books.`);
       else if (current && groupId === id) toast(`${saving.game} wasn’t saved. Please log it again.`);
       else toast(`${saving.game} may not have been saved. Reload the page before logging it again.`);
       return;
@@ -601,6 +636,11 @@ async function nextStep() {
     if (stillOpen()) $('#log').close();
     if (groupId !== id) return;
     if (!group) return openGroup(id); // They left and came back; what's loading may not have this game yet.
+    if (saving.editing) {
+      setPlays(group.plays.map(entry => (entry.id === play.id ? play : entry)));
+      toast(`${play.game} is updated.`);
+      return;
+    }
     setPlays([...group.plays.filter(entry => entry.id !== play.id), play]);
     scrollTo(0, 0);
     toast(cheer(play));
@@ -624,7 +664,19 @@ function showPlay(play) {
   $('#play-error').textContent = '';
   askToRemove(false);
   release($('#play-remove-yes'));
+  release($('#play-edit'));
   $('#play').showModal();
+}
+
+async function editPlay() {
+  const shown = openPlay;
+  // Start from the latest version, because a friend may have changed it. Don't wait long for a bad connection.
+  await Promise.race([catchUp(), new Promise(done => { setTimeout(done, 3000); })]);
+  if (openPlay !== shown || !$('#play').open) return;
+  $('#play').close();
+  const play = group.plays.find(entry => entry.id === shown.id);
+  if (play) startEdit(play);
+  else toast(`${shown.game} was removed by a friend.`);
 }
 
 function askToRemove(asking) {
@@ -826,6 +878,7 @@ $('#new-player').addEventListener('keydown', event => {
 });
 
 $('#play-close').addEventListener('click', () => $('#play').close());
+$('#play-edit').addEventListener('click', event => busy(event.currentTarget, editPlay, error => { $('#play-error').textContent = error.message; }));
 $('#play-remove').addEventListener('click', () => { askToRemove(true); $('#play-remove-no').focus(); });
 $('#play-remove-no').addEventListener('click', () => { askToRemove(false); $('#play-remove').focus(); });
 $('#play-remove-yes').addEventListener('click', event => busy(event.currentTarget, removePlay, error => { $('#play-error').textContent = error.message; }));

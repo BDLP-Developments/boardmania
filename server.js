@@ -114,6 +114,11 @@ async function handle(request, db) {
       .bind(id, playId, JSON.stringify(details)).run();
     return send(201, { id: playId, ...details });
   }
+  if (method === 'PUT' && match[2]) {
+    const details = readPlay(await readBody(request));
+    const { meta } = await db.prepare('UPDATE plays SET details = ? WHERE group_id = ? AND id = ?').bind(JSON.stringify(details), id, match[2]).run();
+    return meta.changes ? send(200, { id: match[2], ...details }) : send(404, { error: 'Play not found.' });
+  }
   if (method === 'POST' && url.pathname.endsWith('/rename-player')) {
     const body = await readBody(request);
     const from = text(body?.from, 40);
