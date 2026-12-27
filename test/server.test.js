@@ -300,6 +300,12 @@ test('a player can choose a piece nobody else has, and keeps it through a new na
   assert.equal((await choose('Lee', 5, 5)).status, 409);
   await request(`${group}/plays/${last.id}`, 'DELETE');
   assert.equal((await choose('Lee', 5, 5)).status, 200); // Nobody by that name is left.
+
+  const { data: again } = await request(`${group}/plays`, 'POST', { game: 'Azul', date: '2026-02-28', players: ['Gone'], winners: [] });
+  await choose('Gone', 6, 5);
+  await request(`${group}/plays/${again.id}`, 'DELETE');
+  await request(`${group}/rename-player`, 'POST', { from: 'Lee', to: 'Gone' });
+  assert.deepEqual((await pieces()).find(({ name }) => name === 'gone'), { name: 'gone', color: 5, shape: 5 }); // Lee's, not the old one.
 });
 
 test('each player has one rating per game, which follows them to a new name', async () => {
