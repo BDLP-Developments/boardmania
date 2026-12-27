@@ -268,10 +268,6 @@ dialog::backdrop { background: #2b1740b3; }
 #rivals-by { flex: none; }
 .duel > strong { align-self: center; font: 400 38px/1 var(--title); white-space: nowrap; }
 .duel-words { margin-top: 14px; }
-.taste { margin-top: 20px; padding: 14px 16px 16px; border-radius: 16px; background: #f3eeff; }
-.taste h3 { margin: 0; }
-.taste-score { display: flex; align-items: center; gap: 12px; margin: 4px 0 6px; font-weight: 800; }
-.taste-score strong { font: 400 38px/1.1 var(--title); }
 .grid-head { display: flex; align-items: end; justify-content: space-between; gap: 12px; margin-top: 24px; }
 .grid-head h3 { margin: 0 0 10px; }
 .grid-scroll { margin: 10px -22px 0; padding: 0 22px 4px 0; overflow-x: auto; }
