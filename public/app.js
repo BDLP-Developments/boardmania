@@ -1,0 +1,665 @@
+const $ = selector => document.querySelector(selector);
+const views = ['loading', 'home', 'oops', 'group'];
+const RACE_SHORT = 5;
+const NIGHTS_AT_A_TIME = 6;
+
+let groupId = null;
+let group = null;
+let pieces = new Map(); // lower-case name -> which piece they play as
+let positions = new Map(); // lower-case name -> last place on the track, so pieces can move from there
+let wholeRace = false;
+let nightsShown = NIGHTS_AT_A_TIME;
+let draft = null;
+let openPlay = null;
+let drawnOn = ''; // the day the page was last drawn, because "Today" and "this month" move on
+let toastTimer;
+let opening = null; // the latest attempt to open a group
+const running = new Map(); // button -> the action it's waiting for
+
+// ---------- Small helpers ----------
+
+function element(tag, className, content) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (content !== undefined) node.textContent = content;
+  return node;
+}
+
+function svg(tag, attributes) {
+  const node = document.createElementNS('http://www.w3.org/2000/svg', tag);
+  for (const [name, value] of Object.entries(attributes)) node.setAttribute(name, value);
+  return node;
+}
+
+const same = name => name.toLowerCase();
+const count = (number, one, many = `${one}s`) => `${number} ${number === 1 ? one : many}`;
+const list = names => new Intl.ListFormat('en', { type: 'conjunction' }).format(names);
+
+function localDate(date = new Date()) {
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+}
+
+function dayName(day) {
+  const yesterday = new Date();
+  yesterday.setDate(yesterday.getDate() - 1);
+  if (day === localDate()) return 'Today';
+  if (day === localDate(yesterday)) return 'Yesterday';
+  const year = day.slice(0, 4) === localDate().slice(0, 4) ? {} : { year: 'numeric' };
+  return new Date(`${day}T00:00:00`).toLocaleDateString('en', { weekday: 'short', month: 'short', day: 'numeric', ...year });
+}
+
+function show(view) {
+  for (const name of views) $(`#${name}`).hidden = name !== view;
+}
+
+function toast(message) {
+  const box = $('#toast');
+  // An open dialog covers everything outside it, so the message has to go inside.
+  const place = $('dialog[open]') || document.body;
+  if (box.parentNode !== place) {
+    box.classList.remove('on');
+    place.append(box);
+    box.getBoundingClientRect(); // Draw it hidden first, so it still slides in.
+  }
+  box.textContent = message;
+  box.classList.add('on');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => box.classList.remove('on'), 3500);
+}
+
+async function request(url, method = 'GET', body) {
+  let response;
+  let data;
+  try {
+    response = await fetch(url, { method, headers: { 'Content-Type': 'application/json' }, body: body && JSON.stringify(body) });
+    data = await response.json();
+  } catch {
+    throw new Error('Can’t reach Boardmania. Check your connection and try again.');
+  }
+  if (!response.ok) throw Object.assign(new Error(data.error || 'Something went wrong. Please try again.'), { status: response.status });
+  return data;
+}
+
+// Runs an action once at a time, so a double tap can't log a game twice.
+async function busy(button, action, onError) {
+  if (button.disabled) return;
+  const run = {};
+  running.set(button, run);
+  button.disabled = true;
+  try {
+    await action();
+  } catch (error) {
+    onError(error);
+  } finally {
+    if (running.get(button) === run) release(button);
+  }
+}
+
+// Frees a button for a new dialog while an earlier action is still finishing.
+function release(button) {
+  running.delete(button);
+  button.disabled = false;
+}
+
+// ---------- Groups this browser has opened ----------
+
+function myGroups() {
+  try {
+    const saved = JSON.parse(localStorage.getItem('boardmania.groups'));
+    return Array.isArray(saved) ? saved.filter(entry => entry && typeof entry.id === 'string' && typeof entry.name === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveMyGroups(entries) {
+  try { localStorage.setItem('boardmania.groups', JSON.stringify(entries.slice(0, 12))); } catch { /* Private browsing: the link still works. */ }
+}
+
+const remember = () => saveMyGroups([{ id: groupId, name: group.name }, ...myGroups().filter(entry => entry.id !== groupId)]);
+const forget = id => saveMyGroups(myGroups().filter(entry => entry.id !== id));
+
+// ---------- Playing pieces ----------
+
+function assignPieces() {
+  pieces = new Map();
+  for (const play of group.plays) {
+    for (const name of play.players) if (!pieces.has(same(name))) pieces.set(same(name), pieces.size);
+  }
+  // Names just added to a game that's still being logged keep a piece each, too.
+  if ($('#log').open) for (const name of draft.names) if (!pieces.has(same(name))) pieces.set(same(name), pieces.size);
+}
+
+function piece(name, crown = '') {
+  const index = pieces.get(same(name)) ?? pieces.size;
+  const shape = (index + Math.floor(index / 8)) % 4;
+  const node = svg('svg', { class: `piece c${index % 8}`, viewBox: '0 -16 40 70', 'aria-hidden': 'true' });
+  const letter = svg('text', { x: 20, y: 43 });
+  letter.textContent = ([...name][0] || '').toUpperCase();
+  node.append(svg('use', { href: `#shape-${shape}`, y: -16, width: 40, height: 70 }), letter);
+  if (crown) node.append(svg('use', { href: '#crown', class: crown, y: -16, width: 40, height: 70 }));
+  return node;
+}
+
+function die() {
+  const node = svg('svg', { class: 'die', viewBox: '0 0 48 52', 'aria-hidden': 'true' });
+  const pips = svg('g', { class: 'die-pips' });
+  for (const [cx, cy] of [[14, 14], [34, 14], [24, 24], [14, 34], [34, 34]]) pips.append(svg('circle', { cx, cy, r: 4.5 }));
+  node.append(svg('rect', { class: 'die-side', y: 4, width: 48, height: 48, rx: 12 }), svg('rect', { class: 'die-face tinted', width: 48, height: 48, rx: 12 }), pips);
+  return node;
+}
+
+// ---------- Group page ----------
+
+function playsInPeriod() {
+  const period = $('#period').value;
+  const from = $('#period-from').value;
+  const to = $('#period-to').value;
+  const today = localDate();
+  return group.plays.filter(({ date }) => {
+    if (period === 'all') return true;
+    if (period === 'custom') return (!from || date >= from) && (!to || date <= to);
+    return date <= today && date.startsWith(today.slice(0, period === 'year' ? 4 : 7));
+  });
+}
+
+function standings(plays) {
+  const players = new Map();
+  for (const play of plays) {
+    for (const name of play.players) {
+      const player = players.get(same(name)) || { name, plays: 0, wins: 0 };
+      player.plays++;
+      if (play.winner && same(play.winner) === same(name)) player.wins++;
+      players.set(same(name), player);
+    }
+  }
+  return [...players.values()].sort((a, b) => b.wins - a.wins || b.plays - a.plays || a.name.localeCompare(b.name));
+}
+
+function favourite(plays) {
+  const games = new Map();
+  for (const { game } of plays) {
+    const entry = games.get(same(game)) || { name: game, plays: 0 };
+    entry.plays++;
+    games.set(same(game), entry);
+  }
+  return [...games.values()].sort((a, b) => b.plays - a.plays || a.name.localeCompare(b.name))[0];
+}
+
+function renderRace() {
+  const plays = playsInPeriod();
+  const ranked = standings(plays);
+  const most = ranked[0]?.wins || 0;
+  const spaces = Math.max(5, most);
+  const dots = Math.min(spaces, 12);
+  const next = new Map();
+  $('#custom-period').hidden = $('#period').value !== 'custom';
+  const lanes = ranked.map(player => {
+    const at = player.wins / spaces;
+    const before = positions.get(same(player.name)) ?? at;
+    next.set(same(player.name), at);
+    const lane = element('li', 'lane');
+    const label = element('div', 'lane-label');
+    label.append(element('strong', '', player.name), element('span', '', `${count(player.wins, 'win')} in ${count(player.plays, 'game')}`));
+    const track = element('div', 'track');
+    track.setAttribute('aria-hidden', 'true');
+    for (let dot = 0; dot <= dots; dot++) {
+      const mark = element('i');
+      mark.style.setProperty('--at', dot / dots);
+      track.append(mark);
+    }
+    const marker = piece(player.name, player.wins && player.wins === most ? 'on' : '');
+    marker.style.setProperty('--at', before);
+    track.append(marker);
+    lane.append(label, track);
+    return { lane, marker, before, at };
+  });
+  const short = ranked.length > RACE_SHORT + 1; // Don't hide a single player behind a button.
+  const visible = wholeRace || !short ? lanes : lanes.slice(0, RACE_SHORT);
+  $('#race').replaceChildren(...visible.map(({ lane }) => lane));
+  $('#race').getBoundingClientRect(); // Draw the old places first, then move.
+  for (const { lane, marker, before, at } of visible) {
+    marker.style.setProperty('--at', at);
+    if (at > before) lane.classList.add('moved');
+  }
+  positions = next;
+
+  const more = $('#race-more');
+  more.hidden = !short;
+  more.textContent = wholeRace ? 'Show the top five' : `Show all ${ranked.length} players`;
+  more.setAttribute('aria-expanded', wholeRace);
+
+  const top = favourite(plays);
+  if (!group.plays.length) $('#tally').textContent = 'Nobody’s on the board yet. Log your first game and the race is on.';
+  else if (!plays.length) $('#tally').textContent = 'No games in this stretch.';
+  else if (top.plays === 1) $('#tally').textContent = `${count(plays.length, 'game')} played so far.`;
+  else $('#tally').textContent = `${count(plays.length, 'game')} played. ${top.name} hits the table most, ${count(top.plays, 'time')} so far.`;
+}
+
+function summary(play) {
+  const others = play.players.filter(name => !play.winner || same(name) !== same(play.winner));
+  if (!play.winner) return `${list(play.players)}, no winner`;
+  return others.length ? `${play.winner} beat ${list(others)}` : `${play.winner} won solo`;
+}
+
+function renderNights() {
+  const nights = new Map();
+  group.plays
+    .map((play, index) => ({ play, index }))
+    .sort((a, b) => b.play.date.localeCompare(a.play.date) || b.index - a.index)
+    .forEach(({ play }) => nights.set(play.date, [...(nights.get(play.date) || []), play]));
+  $('#nights').replaceChildren(...[...nights].slice(0, nightsShown).map(([day, plays]) => {
+    const night = element('section', 'night');
+    night.append(element('h3', '', dayName(day)));
+    for (const play of plays) {
+      const button = element('button', 'play');
+      const words = element('span');
+      button.type = 'button';
+      words.append(element('strong', '', play.game), element('small', '', summary(play)));
+      button.append(play.winner ? piece(play.winner, 'on') : die(), words);
+      button.addEventListener('click', () => showPlay(play));
+      night.append(button);
+    }
+    return night;
+  }));
+  $('#nights-more').hidden = nights.size <= nightsShown;
+}
+
+function render() {
+  drawnOn = localDate();
+  assignPieces();
+  $('#group-title').textContent = group.name;
+  $('#group').classList.toggle('empty', !group.plays.length);
+  document.title = `${group.name} · Boardmania`;
+  renderRace();
+  renderNights();
+}
+
+// ---------- Getting around ----------
+
+function goHome() {
+  groupId = null;
+  group = null;
+  document.title = 'Boardmania';
+  const mine = myGroups();
+  $('#my-groups').hidden = !mine.length;
+  $('#group-name-label').textContent = mine.length ? 'Or start another' : 'Name your group';
+  $('#my-group-list').replaceChildren(...mine.map(({ id, name }) => {
+    const item = element('li');
+    const link = element('a', '', name);
+    link.href = `/?group=${encodeURIComponent(id)}`;
+    link.dataset.group = id;
+    item.append(link);
+    return item;
+  }));
+  $('#create-error').textContent = '';
+  show('home');
+}
+
+function enterGroup(id, data) {
+  groupId = id;
+  group = data;
+  positions = new Map();
+  wholeRace = false;
+  nightsShown = NIGHTS_AT_A_TIME;
+  $('#period').value = 'all';
+  remember();
+  render();
+  show('group');
+  scrollTo(0, 0);
+}
+
+async function openGroup(id) {
+  const attempt = opening = {};
+  groupId = id;
+  group = null;
+  show('loading');
+  try {
+    const data = await request(`/api/groups/${encodeURIComponent(id)}`);
+    if (groupId === id && opening === attempt) enterGroup(id, data);
+  } catch (error) {
+    if (groupId !== id || opening !== attempt) return;
+    const missing = error.status === 404;
+    if (missing) forget(id);
+    $('#oops-title').textContent = missing ? 'We can’t find that group' : 'We lost the connection';
+    $('#oops-text').textContent = missing ? 'Check that you have the whole link, or ask a friend to send it again.' : 'Your games are safe. Give it a moment and try again.';
+    $('#oops-retry').hidden = missing;
+    $('#oops-home').hidden = !missing;
+    show('oops');
+  }
+}
+
+function route() {
+  for (const dialog of document.querySelectorAll('dialog[open]')) dialog.close();
+  const id = new URLSearchParams(location.search).get('group');
+  if (id) openGroup(id);
+  else goHome();
+}
+
+function visit(id) {
+  history.pushState({}, '', id ? `/?group=${encodeURIComponent(id)}` : '/');
+  if (id) openGroup(id);
+  else goHome();
+}
+
+// Friends log games too, so catch up quietly when someone comes back to the page.
+// Says whether the page is now up to date.
+async function catchUp() {
+  if (document.hidden || !group) return false;
+  const id = groupId;
+  const before = group;
+  try {
+    const data = await request(`/api/groups/${encodeURIComponent(id)}`);
+    if (groupId !== id || !group) return false;
+    if (group !== before) return catchUp(); // A game was logged or removed here meanwhile, so this answer may be too old.
+    if (drawnOn === localDate() && JSON.stringify(data) === JSON.stringify(group)) return true;
+    group = data;
+    render();
+    return true;
+  } catch {
+    return false; // The page still shows what it had.
+  }
+}
+
+// ---------- Logging a game ----------
+
+const steps = {
+  1: { title: () => 'What did you play?', next: 'Next' },
+  2: { title: game => `Who played${game}?`, next: 'Next' },
+  3: { title: game => `Who won${game}?`, next: 'Save game' },
+};
+
+// Every change makes a new group object, so catchUp can tell that something changed.
+function setPlays(plays) {
+  group = { ...group, plays };
+  render();
+}
+
+const logError = message => { $('#log-error').textContent = message; };
+
+function recentGames() {
+  const games = new Map();
+  for (const { game } of [...group.plays].reverse()) if (!games.has(same(game))) games.set(same(game), game);
+  return [...games.values()].slice(0, 6);
+}
+
+function startLog() {
+  const today = localDate();
+  const last = group.plays.at(-1);
+  draft = {
+    // Chosen here, so trying again after a lost reply updates this game instead of adding it twice.
+    id: Array.from(crypto.getRandomValues(new Uint8Array(12)), byte => byte.toString(16).padStart(2, '0')).join(''),
+    step: 1,
+    game: '',
+    // Everyone we know, regulars first.
+    names: standings(group.plays).sort((a, b) => b.plays - a.plays).map(player => player.name),
+    // Still the same evening? Then it's probably the same people.
+    playing: new Set(last?.date === today ? last.players.map(same) : []),
+    winner: null, // null is "not picked yet", '' is "nobody won"
+  };
+  assignPieces();
+  release($('#log-next'));
+  $('#log-form').reset();
+  $('#date').value = today;
+  const games = recentGames();
+  $('#game-label').textContent = games.length ? 'Something else' : 'Name of the game';
+  $('#game-chips').replaceChildren(...games.map(game => {
+    const chip = element('button', '', game);
+    chip.type = 'button';
+    chip.addEventListener('click', () => {
+      $('#game').value = '';
+      draft.game = game;
+      goToStep(2);
+    });
+    return chip;
+  }));
+  $('#log').showModal();
+  goToStep(1);
+}
+
+function goToStep(step) {
+  draft.step = step;
+  $('#log').dataset.at = step;
+  $('#log-title').textContent = steps[step].title(draft.game.length <= 24 ? ` ${draft.game}` : '');
+  $('#log-next').textContent = steps[step].next;
+  $('#log-back').style.visibility = step === 1 ? 'hidden' : 'visible';
+  $('#log-die').setAttribute('aria-label', `Step ${step} of 3`);
+  logError('');
+  if (step === 1) for (const chip of $('#game-chips').children) chip.setAttribute('aria-pressed', chip.textContent === draft.game);
+  if (step === 2) renderPlayerTiles();
+  if (step === 3) renderWinnerTiles();
+  $('#log-form').scrollTop = 0;
+  if (step === 1 && !$('#game-chips').children.length) $('#game').focus();
+  else if (step === 2 && !draft.names.length) $('#new-player').focus();
+  else $('#log-title').focus();
+}
+
+function tile(type, name, value, checked, onChange) {
+  const label = element('label', 'tile');
+  const input = element('input');
+  input.type = type;
+  input.name = type === 'radio' ? 'winner' : 'player';
+  input.value = value;
+  input.checked = checked;
+  input.addEventListener('change', () => { logError(''); onChange(input.checked); });
+  label.append(input);
+  if (value) label.append(piece(value, type === 'radio' ? 'crown-spot' : ''));
+  else label.classList.add('nobody');
+  label.append(name);
+  return label;
+}
+
+function renderPlayerTiles() {
+  $('#player-tiles').replaceChildren(...draft.names.map(name => tile('checkbox', name, name, draft.playing.has(same(name)), checked => {
+    if (checked) draft.playing.add(same(name));
+    else draft.playing.delete(same(name));
+  })));
+}
+
+const chosenPlayers = () => draft.names.filter(name => draft.playing.has(same(name)));
+
+function renderWinnerTiles() {
+  const players = chosenPlayers();
+  if (draft.winner && !players.includes(draft.winner)) draft.winner = null;
+  $('#winner-tiles').replaceChildren(
+    ...players.map(name => tile('radio', name, name, draft.winner === name, () => { draft.winner = name; })),
+    tile('radio', 'Nobody, it was just for fun', '', draft.winner === '', () => { draft.winner = ''; }),
+  );
+}
+
+function addPlayers() {
+  const typed = $('#new-player').value.split(',').map(name => name.trim().slice(0, 40).trim()).filter(Boolean);
+  for (const name of typed) {
+    if (!draft.names.some(known => same(known) === same(name))) {
+      if (!pieces.has(same(name))) pieces.set(same(name), pieces.size);
+      draft.names.push(name);
+    }
+    draft.playing.add(same(name));
+  }
+  $('#new-player').value = '';
+  if (typed.length) { logError(''); renderPlayerTiles(); }
+  return typed.length > 0;
+}
+
+async function nextStep() {
+  if (draft.step === 1) {
+    const typed = $('#game').value.trim();
+    if (typed) draft.game = typed;
+    if (!draft.game) { logError('Pick a game or type its name.'); $('#game').focus(); return; }
+    goToStep(2);
+  } else if (draft.step === 2) {
+    addPlayers();
+    const players = chosenPlayers();
+    if (!players.length) return logError('Tap everyone who played, or add a name.');
+    if (players.length > 20) return logError('That’s a big table! A game can have up to 20 players.');
+    goToStep(3);
+  } else {
+    if (draft.winner === null) return logError('Tap the winner, or “Nobody”.');
+    if (!$('#date').value) return logError('Pick the day you played.');
+    const id = groupId;
+    const saving = draft;
+    const stillOpen = () => draft === saving && $('#log').open; // They may have closed it, or started another game.
+    let play;
+    try {
+      play = await request(`/api/groups/${encodeURIComponent(id)}/plays`, 'POST', { id: draft.id, game: draft.game, date: $('#date').value, players: chosenPlayers(), winner: draft.winner });
+    } catch (error) {
+      if (stillOpen()) {
+        saving.unsure = true;
+        throw error;
+      }
+      // The reply may be all that got lost, so look before saying anything.
+      const current = await catchUp();
+      const saved = groupId === id && group?.plays.some(entry => entry.id === saving.id);
+      if (saved) toast(`${saving.game} is in the books.`);
+      else if (current && groupId === id) toast(`${saving.game} wasn’t saved. Please log it again.`);
+      else toast(`${saving.game} may not have been saved. Reload the page before logging it again.`);
+      return;
+    }
+    if (stillOpen()) $('#log').close();
+    if (groupId !== id) return;
+    if (!group) return openGroup(id); // They left and came back; what's loading may not have this game yet.
+    setPlays([...group.plays.filter(entry => entry.id !== play.id), play]);
+    scrollTo(0, 0);
+    toast(play.winner ? `${play.winner} wins ${play.game}!` : `${play.game} is in the books.`);
+  }
+}
+
+// ---------- One game ----------
+
+function showPlay(play) {
+  openPlay = play;
+  $('#play-title').textContent = play.game;
+  $('#play-date').textContent = dayName(play.date);
+  $('#play-players').replaceChildren(...play.players.map(name => {
+    const won = play.winner && same(name) === same(play.winner);
+    const item = element('li');
+    item.append(piece(name, won ? 'on' : ''), element('span', '', won ? `${name} won` : name));
+    return item;
+  }));
+  $('#play-error').textContent = '';
+  askToRemove(false);
+  release($('#play-remove-yes'));
+  $('#play').showModal();
+}
+
+function askToRemove(asking) {
+  $('#play-actions').hidden = asking;
+  $('#play-confirm').hidden = !asking;
+}
+
+async function removePlay() {
+  const id = groupId;
+  const play = openPlay;
+  try {
+    await request(`/api/groups/${encodeURIComponent(id)}/plays/${play.id}`, 'DELETE');
+  } catch (error) {
+    if (error.status !== 404) { // A 404 means a friend already removed it.
+      if (openPlay.id === play.id && $('#play').open) throw error;
+      const current = await catchUp();
+      const gone = groupId === id && group && !group.plays.some(entry => entry.id === play.id);
+      if (gone) toast(`${play.game} is off the board.`);
+      else if (current && groupId === id) toast(`${play.game} wasn’t removed. Please try again.`);
+      else toast(`${play.game} may not have been removed. Reload the page to check.`);
+      return;
+    }
+  }
+  if (openPlay.id === play.id) $('#play').close();
+  if (groupId !== id) return;
+  if (!group) return openGroup(id);
+  setPlays(group.plays.filter(entry => entry.id !== play.id));
+  toast(`${play.game} is off the board.`);
+}
+
+// ---------- Invites ----------
+
+const inviteLink = () => `${location.origin}/?group=${encodeURIComponent(groupId)}`;
+
+function openInvite() {
+  $('#invite-link').value = inviteLink();
+  $('#invite-share').hidden = !navigator.share;
+  $('#invite').showModal();
+}
+
+async function shareInvite() {
+  try {
+    await navigator.share({ title: `${group.name} on Boardmania`, url: inviteLink() });
+    $('#invite').close();
+  } catch { /* They closed the share sheet. The link is still on screen. */ }
+}
+
+async function copyInvite() {
+  try {
+    await navigator.clipboard.writeText(inviteLink());
+    $('#invite').close();
+    toast('Link copied. Send it to your friends!');
+  } catch {
+    $('#invite-link').focus();
+    $('#invite-link').select();
+  }
+}
+
+// ---------- Wiring ----------
+
+$('#create-form').addEventListener('submit', event => {
+  event.preventDefault();
+  const name = $('#group-name').value.trim();
+  if (!name) {
+    $('#create-error').textContent = 'Give your group a name first.';
+    $('#group-name').focus();
+    return;
+  }
+  busy(event.target.querySelector('button'), async () => {
+    const { id, ...data } = await request('/api/groups', 'POST', { name });
+    $('#group-name').value = '';
+    history.pushState({}, '', `/?group=${id}`);
+    enterGroup(id, data);
+  }, error => { $('#create-error').textContent = error.message; });
+});
+
+document.addEventListener('click', event => {
+  const link = event.target.closest('a[href^="/"]');
+  if (!link || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+  event.preventDefault();
+  visit(link.dataset.group);
+});
+
+$('#oops-retry').addEventListener('click', () => openGroup(groupId));
+$('#period').addEventListener('change', renderRace);
+$('#period-from').addEventListener('change', renderRace);
+$('#period-to').addEventListener('change', renderRace);
+$('#race-more').addEventListener('click', () => { wholeRace = !wholeRace; renderRace(); });
+$('#nights-more').addEventListener('click', () => { nightsShown += NIGHTS_AT_A_TIME * 2; renderNights(); });
+
+$('#open-log').addEventListener('click', startLog);
+$('#log-back').addEventListener('click', () => goToStep(draft.step - 1));
+$('#log-close').addEventListener('click', () => $('#log').close());
+// After a save that seemed to fail, show whether the game made it before they log it again.
+$('#log').addEventListener('close', () => { if (draft.unsure) catchUp(); });
+$('#log-form').addEventListener('submit', event => {
+  event.preventDefault();
+  busy($('#log-next'), nextStep, error => logError(error.message));
+});
+$('#game').addEventListener('input', () => {
+  draft.game = ''; // Typing replaces an earlier choice.
+  for (const chip of $('#game-chips').children) chip.setAttribute('aria-pressed', 'false');
+});
+$('#add-player').addEventListener('click', () => { addPlayers(); $('#new-player').focus(); });
+$('#new-player').addEventListener('keydown', event => {
+  if (event.key === 'Enter' && addPlayers()) event.preventDefault(); // Enter adds the name; on an empty box it goes on.
+});
+
+$('#play-close').addEventListener('click', () => $('#play').close());
+$('#play-remove').addEventListener('click', () => { askToRemove(true); $('#play-remove-no').focus(); });
+$('#play-remove-no').addEventListener('click', () => { askToRemove(false); $('#play-remove').focus(); });
+$('#play-remove-yes').addEventListener('click', event => busy(event.currentTarget, removePlay, error => { $('#play-error').textContent = error.message; }));
+
+$('#open-invite').addEventListener('click', openInvite);
+$('#invite-share').addEventListener('click', shareInvite);
+$('#invite-copy').addEventListener('click', copyInvite);
+$('#invite-close').addEventListener('click', () => $('#invite').close());
+
+document.addEventListener('visibilitychange', catchUp);
+window.addEventListener('online', catchUp);
+setInterval(() => { if (group && drawnOn !== localDate()) render(); }, 60000); // Midnight passed with the page open.
+window.addEventListener('popstate', route);
+route();

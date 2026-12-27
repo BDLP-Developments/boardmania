@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#ffd02e">
+  <title>Boardmania</title>
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="styles.css">
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <!-- Playing pieces. Colour comes from the .c0 to .c7 classes in styles.css. -->
+  <svg class="defs" aria-hidden="true" width="0" height="0">
+    <defs>
+      <path id="pawn" d="M20 2a10 10 0 0 1 6.5 17.6C28 29 30 33 34 40q3 8-4 8H10q-7 0-4-8c4-7 6-11 7.5-20.4A10 10 0 0 1 20 2z"/>
+      <path id="tower" d="M7 4h7v5h3V4h6v5h3V4h7v13l-4 5v13l5 5v8H6v-8l5-5V22l-4-5z"/>
+      <path id="house" d="M20 3l16 16v29H4V19z"/>
+      <path id="timer" d="M7 3h26v7c0 8-7 10-7 15s7 7 7 15v8H7v-8c0-8 7-10 7-15S7 18 7 10z"/>
+      <symbol id="shape-0" viewBox="0 -16 40 70"><use href="#pawn" class="side" y="3"/><use href="#pawn" class="face"/></symbol>
+      <symbol id="shape-1" viewBox="0 -16 40 70"><use href="#tower" class="side" y="3"/><use href="#tower" class="face"/></symbol>
+      <symbol id="shape-2" viewBox="0 -16 40 70"><use href="#house" class="side" y="3"/><use href="#house" class="face"/></symbol>
+      <symbol id="shape-3" viewBox="0 -16 40 70"><use href="#timer" class="side" y="3"/><use href="#timer" class="face"/></symbol>
+      <symbol id="crown" viewBox="0 -16 40 70"><path class="crown" d="M9 2L6-10l8 5 6-9 6 9 8-5-3 12z"/></symbol>
+    </defs>
+  </svg>
+
+  <p id="loading" class="loading">Setting up the table…</p>
+
+  <main id="home" class="home" hidden>
+    <div class="home-art" aria-hidden="true">
+      <svg viewBox="0 0 400 270">
+        <rect class="table" x="-2000" y="222" width="4400" height="48"/>
+        <g class="shadows"><ellipse cx="78" cy="238" rx="50" ry="8"/><ellipse cx="164" cy="247" rx="62" ry="9"/><ellipse cx="256" cy="236" rx="48" ry="8"/><ellipse cx="342" cy="247" rx="44" ry="8"/></g>
+        <use href="#shape-2" class="c1" x="28" y="82" width="90" height="158"/>
+        <use href="#shape-1" class="c3" x="208" y="78" width="92" height="161"/>
+        <use href="#shape-0" class="c0" x="102" y="28" width="126" height="220"/>
+        <use href="#crown" x="102" y="28" width="126" height="220"/>
+        <g transform="rotate(-8 340 212)"><rect class="die-side" x="304" y="180" width="72" height="72" rx="17"/><rect class="die-face" x="304" y="172" width="72" height="72" rx="17"/><g class="die-pips"><circle cx="322" cy="190" r="7"/><circle cx="358" cy="190" r="7"/><circle cx="340" cy="208" r="7"/><circle cx="322" cy="226" r="7"/><circle cx="358" cy="226" r="7"/></g></g>
+      </svg>
+    </div>
+    <div class="home-copy">
+      <h1>Boardmania</h1>
+      <p class="lead">Keep score of game night, and of who owes who a rematch.</p>
+      <section id="my-groups" hidden>
+        <h2>Your groups</h2>
+        <ul id="my-group-list" class="group-list"></ul>
+      </section>
+      <form id="create-form" novalidate>
+        <label for="group-name" id="group-name-label">Name your group</label>
+        <input id="group-name" maxlength="60" autocomplete="off" placeholder="Thursday night crew" aria-describedby="create-error">
+        <p id="create-error" class="error" role="alert"></p>
+        <button class="button" type="submit">Start a group</button>
+        <p class="hint">No sign-up. Friends join with a link.</p>
+      </form>
+    </div>
+  </main>
+
+  <main id="oops" class="oops" hidden>
+    <h1 id="oops-title"></h1>
+    <p id="oops-text"></p>
+    <button id="oops-retry" class="button" type="button">Try again</button>
+    <a id="oops-home" class="button" href="/">Go to the start</a>
+  </main>
+
+  <main id="group" class="group" hidden>
+    <section class="race-side" aria-labelledby="group-title">
+      <header>
+        <a class="logo" href="/" aria-label="Boardmania, your groups"><img src="icon.svg" alt="" width="36" height="36"></a>
+        <button id="open-invite" class="button quiet" type="button">Invite friends</button>
+      </header>
+      <h1 id="group-title"></h1>
+      <div id="race-head" class="race-head">
+        <h2>Who’s winning</h2>
+        <select id="period" aria-label="Count wins from">
+          <option value="all">all time</option>
+          <option value="year">this year</option>
+          <option value="month">this month</option>
+          <option value="custom">pick dates</option>
+        </select>
+      </div>
+      <div id="custom-period" class="custom-period" hidden>
+        <label>From <input id="period-from" type="date"></label>
+        <label>To <input id="period-to" type="date"></label>
+      </div>
+      <ol id="race" class="race"></ol>
+      <button id="race-more" class="link" type="button" hidden></button>
+      <svg class="empty-art" viewBox="0 0 400 150" aria-hidden="true">
+        <g class="shadows"><ellipse cx="54" cy="133" rx="42" ry="7"/><ellipse cx="142" cy="133" rx="42" ry="7"/><ellipse cx="230" cy="133" rx="42" ry="7"/><ellipse cx="322" cy="133" rx="46" ry="7"/></g>
+        <use href="#shape-0" class="c0" x="14" y="2" width="76" height="133"/>
+        <use href="#shape-1" class="c1" x="102" y="2" width="76" height="133"/>
+        <use href="#shape-2" class="c2" x="190" y="2" width="76" height="133"/>
+        <g transform="rotate(9 322 100)"><rect class="die-side" x="288" y="70" width="64" height="64" rx="15"/><rect class="die-face" x="288" y="63" width="64" height="64" rx="15"/><g class="die-pips"><circle cx="320" cy="95" r="7.5"/></g></g>
+      </svg>
+      <p id="tally" class="tally"></p>
+      <div class="log-bar"><button id="open-log" class="button big" type="button">Log a game</button></div>
+    </section>
+    <section id="nights-side" class="nights-side" aria-labelledby="nights-title">
+      <h2 id="nights-title">Game nights</h2>
+      <div id="nights"></div>
+      <button id="nights-more" class="link" type="button" hidden>Show older games</button>
+    </section>
+  </main>
+
+  <dialog id="log" class="log" aria-labelledby="log-title">
+    <form id="log-form" novalidate>
+      <header>
+        <button id="log-back" class="icon-button" type="button" aria-label="Back"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4l-8 8 8 8"/></svg></button>
+        <svg id="log-die" class="step-die" viewBox="0 0 48 52" role="img"><rect class="die-side" y="4" width="48" height="48" rx="12"/><rect class="die-face" width="48" height="48" rx="12"/><g class="die-pips"><circle class="odd" cx="24" cy="24" r="5"/><circle class="pair" cx="13" cy="13" r="5"/><circle class="pair" cx="35" cy="35" r="5"/></g></svg>
+        <button id="log-close" class="icon-button" type="button" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19"/></svg></button>
+      </header>
+      <h2 id="log-title" tabindex="-1"></h2>
+      <div class="step" data-step="1">
+        <div id="game-chips" class="chips"></div>
+        <label for="game" id="game-label"></label>
+        <input id="game" maxlength="80" autocomplete="off" enterkeyhint="next" aria-describedby="log-error">
+      </div>
+      <div class="step" data-step="2">
+        <div id="player-tiles" class="tiles" role="group" aria-labelledby="log-title"></div>
+        <label for="new-player">Add someone</label>
+        <div class="add-row"><input id="new-player" maxlength="200" autocomplete="off" enterkeyhint="done" placeholder="Their name" aria-describedby="log-error"><button id="add-player" class="button quiet" type="button">Add</button></div>
+      </div>
+      <div class="step" data-step="3">
+        <div id="winner-tiles" class="tiles" role="radiogroup" aria-labelledby="log-title"></div>
+        <label for="date">Played on</label>
+        <input id="date" type="date" aria-describedby="log-error">
+      </div>
+      <footer>
+        <p id="log-error" class="error" role="alert"></p>
+        <button id="log-next" class="button big" type="submit"></button>
+      </footer>
+    </form>
+  </dialog>
+
+  <dialog id="play" class="card" aria-labelledby="play-title">
+    <h2 id="play-title"></h2>
+    <p id="play-date"></p>
+    <ul id="play-players" class="play-players"></ul>
+    <p id="play-error" class="error" role="alert"></p>
+    <div id="play-actions" class="actions"><button id="play-close" class="button" type="button">Done</button><button id="play-remove" class="link" type="button">Remove this game</button></div>
+    <div id="play-confirm" class="actions" hidden><p>Remove it for everyone? This can’t be undone.</p><button id="play-remove-yes" class="button danger" type="button">Yes, remove it</button><button id="play-remove-no" class="link" type="button">Keep it</button></div>
+  </dialog>
+
+  <dialog id="invite" class="card" aria-labelledby="invite-title">
+    <h2 id="invite-title">Invite friends</h2>
+    <p>Send them this link. Anyone who has it can see, add and remove games.</p>
+    <input id="invite-link" readonly aria-label="Group link">
+    <div class="actions"><button id="invite-share" class="button" type="button">Share link</button><button id="invite-copy" class="button" type="button">Copy link</button><button id="invite-close" class="link" type="button">Close</button></div>
+  </dialog>
+
+  <div id="toast" class="toast" role="status"></div>
+</body>
+</html>
