@@ -594,6 +594,7 @@ function startLog(game = '') {
     note: '',
     ordering: false, // whether they're adding 2nd, 3rd and so on
     places: new Map(), // lower-case name -> the place they picked
+    placesBefore: [], // the order it was saved with
     byScores: false, // whether the order follows the scores, until they pick a place themselves
     unplaced: false, // whether someone lost 1st place and has no other yet
   };
@@ -638,6 +639,7 @@ function startEdit(play) {
     note: play.note,
     ordering: places.length > 0,
     places: new Map(places.map((place, index) => [same(play.players[index]), String(place)])),
+    placesBefore: places.map((place, index) => [same(play.players[index]), String(place)]),
     byScores: places.length > 0 && places.join() === placesFromScores(play.players, play.winners, play.scores).join(),
     unplaced: false,
   };
@@ -812,7 +814,10 @@ const runnersUp = () => (draft.winners.size ? chosenPlayers().filter(name => !dr
 function renderOrder() {
   const others = runnersUp();
   const players = chosenPlayers();
-  if (draft.byScores) placesFromScores(players, [...draft.winners], draftScores(players)).forEach((place, index) => draft.places.set(same(players[index]), String(place)));
+  if (draft.byScores) { // Scores that don't explain who won, as while one is half typed, leave the order as it was.
+    const found = placesFromScores(players, [...draft.winners], draftScores(players));
+    draft.places = found.length ? new Map(found.map((place, index) => [same(players[index]), String(place)])) : new Map(draft.placesBefore);
+  }
   // Someone who came 5th keeps that when two others are taken out. Saving closes the gaps.
   const last = Math.max(players.length, ...others.map(name => Number(draft.places.get(same(name))) || 0));
   $('#open-order').hidden = draft.ordering || others.length < 2;
