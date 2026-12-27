@@ -113,12 +113,11 @@ async function renamePlayer(db, groupId, plays, from, to) {
   if (sameName(from, to)) return games.run();
   // Their piece moves along, unless the person they become already has one.
   const names = [from.toLowerCase(), to.toLowerCase()];
-  // Someone with that name whose games were all removed isn't the same person, so their piece doesn't count.
-  const leftOver = !plays.some(play => playedIn(play, to));
+  // If nobody has that name now, what an earlier player left under it gives way.
+  const clash = plays.some(play => playedIn(play, to)) ? 'IGNORE' : 'REPLACE';
   await db.batch([
     games,
-    ...(leftOver ? [db.prepare('DELETE FROM pieces WHERE group_id = ? AND player = ?').bind(groupId, names[1])] : []),
-    db.prepare('UPDATE OR IGNORE pieces SET player = ? WHERE group_id = ? AND player = ?').bind(names[1], groupId, names[0]),
+    db.prepare(`UPDATE OR ${clash} pieces SET player = ? WHERE group_id = ? AND player = ?`).bind(names[1], groupId, names[0]),
     db.prepare('DELETE FROM pieces WHERE group_id = ? AND player = ?').bind(groupId, names[0]),
   ]);
 }
