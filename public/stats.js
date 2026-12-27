@@ -236,3 +236,18 @@ function ratingsOf(group, game) {
 function averageStars(ratings) {
   return ratings.length ? ratings.reduce((sum, { stars }) => sum + stars, 0) / ratings.length : null;
 }
+
+// Who holds the title in a game: whoever won it last, and everyone who tied for that win. Solo games, team games and
+// games nobody won don't count. `since` is when they took it, and `defended` how often they've won it in a row since.
+function championsOf(plays, game) {
+  const matches = inOrder(plays).filter(play => same(play.game) === same(game) && !play.team && play.winners.length && play.players.length > 1).reverse();
+  return (matches[0]?.winners || []).map(name => {
+    const lost = matches.findIndex(play => !wonBy(play, name));
+    const reign = matches.slice(0, lost < 0 ? matches.length : lost);
+    return { name, since: reign.at(-1).date, defended: reign.length - 1 };
+  });
+}
+
+function titlesOf(plays, name) {
+  return gamesPlayed(plays).map(({ name: game }) => game).filter(game => championsOf(plays, game).some(champion => same(champion.name) === same(name)));
+}

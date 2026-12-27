@@ -142,3 +142,22 @@ test('ratings show the best first, under the names people use now', () => {
   assert.equal(stats.averageStars(stats.ratingsOf(group, 'Azul')), 3.5);
   assert.equal(stats.averageStars([]), null);
 });
+
+test('the last to win a game holds its title, and a tie shares it', () => {
+  const on = (date, players, winners, more) => play('Azul', players, winners, { date, ...more });
+  const plays = [
+    on('2026-01-01', ['Sam', 'Kim'], 1),
+    on('2026-01-03', ['Kim', 'Sam'], 1),
+    on('2026-01-02', ['Sam', 'Kim'], 1), // Logged late.
+    on('2026-01-04', ['Kim', 'Lee'], 1),
+    on('2026-01-05', ['Lee', 'Sam'], 2, { team: 'won' }),
+    on('2026-01-06', ['Lee'], 1),
+    on('2026-01-07', ['Lee', 'Sam'], 0),
+  ];
+  assert.deepEqual(stats.championsOf(plays, 'azul'), [{ name: 'Kim', since: '2026-01-03', defended: 1 }]);
+  const tied = [...plays, on('2026-01-08', ['Lee', 'Kim', 'Sam'], 2)];
+  assert.deepEqual(stats.championsOf(tied, 'Azul'), [{ name: 'Lee', since: '2026-01-08', defended: 0 }, { name: 'Kim', since: '2026-01-03', defended: 2 }]);
+  assert.deepEqual(stats.titlesOf(tied, 'kim'), ['Azul']);
+  assert.deepEqual(stats.titlesOf(tied, 'Sam'), []);
+  assert.deepEqual(stats.championsOf([on('2026-01-01', ['Sam'], 1)], 'Azul'), []);
+});

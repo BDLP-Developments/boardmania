@@ -409,6 +409,7 @@ function render() {
   renderRace();
   renderNights();
   refreshGames();
+  refreshPlayer();
   if ($('#rivals').open) { // Someone may have a new name, or be gone.
     const inGrid = $('#rival-grid').contains(document.activeElement);
     showRivals();
@@ -1084,6 +1085,7 @@ async function removePlay() {
 
 function renderGames() {
   const focused = [...$('#game-list').children].findIndex(item => item.contains(document.activeElement));
+  const spelled = new Map(standings(group.plays).map(({ name }) => [same(name), name]));
   $('#game-list').replaceChildren(...gamesPlayed(group.plays).map(({ name, plays }) => {
     const item = element('li');
     const button = element('button');
@@ -1093,7 +1095,14 @@ function renderGames() {
     const stars = averageStars(ratingsOf(group, name));
     const more = [stars && `★ ${stars.toFixed(1)}`, ...tags].filter(Boolean);
     if (more.length) words.append(element('small', '', more.join(', ')));
-    button.append(words, element('span', '', count(plays, 'play')));
+    const champions = championsOf(group.plays, name).map(champion => spelled.get(same(champion.name)));
+    const mark = champions.length === 1 ? piece(champions[0], 'on') : die(champions.length > 1);
+    if (champions.length) {
+      mark.removeAttribute('aria-hidden');
+      mark.setAttribute('role', 'img');
+      mark.setAttribute('aria-label', `Champion: ${list(champions)}.`);
+    }
+    button.append(mark, words, element('span', '', count(plays, 'play')));
     button.addEventListener('click', () => showGame(name));
     item.append(button);
     return item;
@@ -1112,12 +1121,31 @@ function showGame(name) {
   openGame = game.name;
   const tags = tagsOf(group, openGame);
   $('#game-title').textContent = openGame;
-  $('#game-plays').textContent = `${count(game.plays, 'play')}. Last played: ${dayName(game.last)}.`;
+  renderGamePlays(game);
   $('#game-tags').replaceChildren(...tags.map(tag => element('span', '', tag)));
   $('#game-retag').textContent = tags.length ? 'Change its types' : 'Say what type of game it is';
   $('#game-error').textContent = '';
+  renderChampion();
   renderStars();
   showPart('#game-page', '#game-title');
+}
+
+function renderGamePlays({ plays, last }) {
+  $('#game-plays').textContent = `${count(plays, 'play')}. Last played: ${dayName(last)}.`;
+}
+
+function renderChampion() {
+  const champions = championsOf(group.plays, openGame).map(champion => ({ ...champion, name: playerCalled(champion.name) }));
+  $('#game-champion').hidden = $('#champion-rule').hidden = !champions.length;
+  if (!champions.length) return;
+  const names = champions.map(({ name }) => name);
+  $('#champion-pieces').replaceChildren(...names.slice(0, 3).map(name => piece(name, 'on')));
+  $('#champion-title').textContent = names.length > 1 ? `${list(names)} share the title` : `${names[0]} is the champion`;
+  const [{ since, defended }] = champions;
+  const often = ['', ', defended once', ', defended twice'][defended] ?? `, defended ${defended} times`;
+  if (names.length === 1) $('#champion-words').textContent = `Since ${onDay(since)}${often}.`;
+  else if (champions.every(champion => champion.since === since)) $('#champion-words').textContent = `Since ${onDay(since)}.`;
+  else $('#champion-words').textContent = `${champions.map(champion => `${champion.name} since ${onDay(champion.since)}`).join('; ')}.`;
 }
 
 function star(filled) {
@@ -1190,7 +1218,11 @@ async function saveStars(game, name, stars) {
 function refreshGames() {
   if (!$('#games').open) return;
   if (!$('#games-all').hidden) renderGames();
-  if (!$('#game-page').hidden) renderStars();
+  if ($('#game-page').hidden) return;
+  const game = gamesPlayed(group.plays).find(({ name }) => same(name) === same(openGame));
+  if (game) renderGamePlays(game);
+  renderChampion();
+  renderStars();
 }
 
 function editTags() {
@@ -1231,11 +1263,7 @@ function showPlayer(name) {
   openPlayer = player;
   $('#player-piece').replaceChildren(piece(player.name));
   $('#player-name-title').textContent = player.name;
-  // The race may be showing less, such as one month or one type of game.
-  $('#player-wins').textContent = `${count(player.wins, 'win')} in ${count(player.plays, 'game')}, ${$('#tag').value ? 'all time and every type' : 'all time'}`;
-  const { plays, average } = averagePlace(group.plays, player.name);
-  $('#player-average').hidden = !plays;
-  $('#player-average').textContent = `Average place ${average.toFixed(1)}, from ${count(plays, 'game')}`;
+  renderPlayerWords(player);
   renderWeb(player.name);
   const theirs = group.plays.filter(play => play.players.some(other => same(other) === same(player.name)));
   const games = gamesPlayed(theirs).filter(({ name: game }) => resultsIn(group.plays, player.name, game).length);
@@ -1243,6 +1271,27 @@ function showPlayer(name) {
   $('#progress-game').replaceChildren(...games.map(({ name: game }) => choice(game)));
   if (games.length) renderProgress();
   showPart('#player-page', '#player-name-title');
+}
+
+function renderPlayerWords(player) {
+  // The race may be showing less, such as one month or one type of game.
+  $('#player-wins').textContent = `${count(player.wins, 'win')} in ${count(player.plays, 'game')}, ${$('#tag').value ? 'all time and every type' : 'all time'}`;
+  const titles = titlesOf(group.plays, player.name);
+  $('#player-titles').hidden = !titles.length;
+  $('#player-titles').textContent = `Champion of ${list(titles.length > 4 ? [...titles.slice(0, 3), `${titles.length - 3} more`] : titles)}`;
+  const { plays, average } = averagePlace(group.plays, player.name);
+  $('#player-average').hidden = !plays;
+  $('#player-average').textContent = `Average place ${average.toFixed(1)}, from ${count(plays, 'game')}`;
+}
+
+// Keeps the player who's open up to date, unless a friend gave them another name.
+function refreshPlayer() {
+  if (!$('#players').open || $('#player-page').hidden) return;
+  const player = standings(group.plays).find(({ name }) => same(name) === same(openPlayer.name));
+  if (!player) return;
+  renderPlayerWords(player);
+  renderWeb(player.name);
+  if (!$('#progress').hidden) renderProgress();
 }
 
 const WEB_SPOKES = 8;
