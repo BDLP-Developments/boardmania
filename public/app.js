@@ -32,6 +32,13 @@ function element(tag, className, content) {
   return node;
 }
 
+// A menu option for a name. Without its own value, the browser would drop double spaces from it.
+function choice(name) {
+  const option = element('option', '', name);
+  option.value = name;
+  return option;
+}
+
 function svg(tag, attributes) {
   const node = document.createElementNS('http://www.w3.org/2000/svg', tag);
   for (const [name, value] of Object.entries(attributes)) node.setAttribute(name, value);
@@ -1019,9 +1026,10 @@ function showPlayer(name) {
   $('#player-average').hidden = !plays;
   $('#player-average').textContent = `Average place ${average.toFixed(1)}, from ${count(plays, 'game')}`;
   renderWeb(player.name);
-  const games = gamesPlayed(group.plays).filter(({ name: game }) => resultsIn(group.plays, player.name, game).length);
+  const theirs = group.plays.filter(play => play.players.some(other => same(other) === same(player.name)));
+  const games = gamesPlayed(theirs).filter(({ name: game }) => resultsIn(group.plays, player.name, game).length);
   $('#progress').hidden = !games.length;
-  $('#progress-game').replaceChildren(...games.map(({ name: game }) => element('option', '', game)));
+  $('#progress-game').replaceChildren(...games.map(({ name: game }) => choice(game)));
   if (games.length) renderProgress();
   showPart('#player-page', '#player-name-title');
 }
@@ -1091,6 +1099,12 @@ function web(types, name) {
 const LABEL_WIDTH = 92; // What fits beside the web, on the narrowest phone too.
 const ruler = document.createElement('canvas').getContext('2d');
 
+// How wide a chart label is.
+function widthOf(words) {
+  ruler.font = '800 14px Nunito, system-ui, sans-serif'; // As in .web text.
+  return ruler.measureText(words).width;
+}
+
 // Splits a long type over two lines, and shortens it if that's still too long to fit beside the web.
 function tagLines(tag) {
   const lines = [''];
@@ -1098,8 +1112,7 @@ function tagLines(tag) {
     if (lines.at(-1) && `${lines.at(-1)} ${word}`.length > 10 && lines.length < 2) lines.push(word);
     else lines[lines.length - 1] = `${lines.at(-1)} ${word}`.trim();
   }
-  ruler.font = '800 14px Nunito, system-ui, sans-serif'; // As in .web text.
-  const fits = line => ruler.measureText(line).width <= LABEL_WIDTH;
+  const fits = line => widthOf(line) <= LABEL_WIDTH;
   return lines.map(line => {
     if (fits(line)) return line;
     const letters = [...line];
@@ -1115,6 +1128,7 @@ function renderProgress() {
   const { name } = openPlayer;
   const game = $('#progress-game').value;
   const results = resultsIn(group.plays, name, game);
+  if (!results.length) return showPlayer(name); // A friend removed the game or renamed them since the menu was made.
   const kinds = ['place', 'score'].filter(kind => results.some(result => result[kind] !== null));
   const by = $('#progress-by');
   by.hidden = kinds.length < 2;
@@ -1126,15 +1140,16 @@ function renderProgress() {
     $('#progress-note').textContent = `${dayName(result.date)}: ${parts.filter(Boolean).join(', ')}.${shown.length === 1 ? ' Play it again to start a line.' : ''}`;
   };
   $('#progress-chart').replaceChildren(progressChart(shown, kind, `c${pieces.get(same(name)) % 8}`, tell));
-  tell(shown.at(-1));
 }
 
 function progressChart(results, kind, colour, tell) {
-  const [left, right, top, bottom] = [48, 326, 16, 134];
+  const [right, top, bottom] = [326, 16, 134];
   const words = value => (kind === 'place' ? ordinal(value) : value.toLocaleString('en'));
   const values = results.map(result => result[kind]);
   let [best, worst] = kind === 'place' ? [1, Math.max(...results.map(({ players }) => players))] : [Math.max(...values), Math.min(...values)];
   if (best === worst) [best, worst] = [best + 1, worst - 1];
+  const lines = kind === 'place' && worst <= 6 ? Array.from({ length: worst }, (_, index) => index + 1) : [...new Set([best, Math.round((best + worst) / 2), worst])].filter(value => value >= Math.min(best, worst) && value <= Math.max(best, worst));
+  const left = Math.max(48, ...lines.map(value => Math.ceil(widthOf(words(value))) + 12)); // Room for the longest label.
   const x = index => (results.length === 1 ? (left + right) / 2 : left + 12 + (index / (results.length - 1)) * (right - left - 24));
   const y = value => top + ((best - value) / (best - worst)) * (bottom - top);
   const chart = svg('svg', { class: `progress ${colour}`, viewBox: '0 0 340 166', role: 'img', 'aria-label': results.map(result => `${dayName(result.date)}: ${words(result[kind])}`).join(', ') });
@@ -1143,7 +1158,6 @@ function progressChart(results, kind, colour, tell) {
     label.textContent = words;
     chart.append(label);
   };
-  const lines = kind === 'place' && worst <= 6 ? Array.from({ length: worst }, (_, index) => index + 1) : [...new Set([best, Math.round((best + worst) / 2), worst])].filter(value => value >= Math.min(best, worst) && value <= Math.max(best, worst));
   for (const value of lines) {
     chart.append(svg('line', { class: 'web-ring', x1: left, x2: right, y1: y(value), y2: y(value) }));
     write({ x: left - 8, y: y(value) + 5 }, words(value), 'end', 'web-count');
@@ -1151,9 +1165,12 @@ function progressChart(results, kind, colour, tell) {
   chart.append(svg('polyline', { class: 'progress-line', points: results.map((result, index) => `${x(index)},${y(result[kind])}`).join(' ') }));
   const dots = results.map((result, index) => svg('circle', { class: 'web-dot', cx: x(index), cy: y(result[kind]), r: 6 }));
   chart.append(...dots);
+  let at = results.length - 1; // The one that's picked.
   const pick = chosen => {
+    at = chosen;
     dots.forEach((dot, index) => dot.setAttribute('r', index === chosen ? 9 : 6));
     tell(results[chosen]);
+    if (results.length > 1) for (const [name, value] of [['now', chosen + 1], ['text', $('#progress-note').textContent]]) chart.setAttribute(`aria-value${name}`, value);
   };
   // Dots are small, so the whole column above and below one answers for it.
   const width = results.length === 1 ? right - left : (right - left - 24) / (results.length - 1);
@@ -1162,7 +1179,16 @@ function progressChart(results, kind, colour, tell) {
     for (const event of ['pointerenter', 'click']) column.addEventListener(event, () => pick(index));
     chart.append(column);
   });
-  dots.at(-1).setAttribute('r', 9);
+  if (results.length > 1) { // The arrow keys step through the results.
+    for (const [name, value] of Object.entries({ role: 'slider', tabindex: 0, 'aria-label': 'Results, oldest first', 'aria-valuemin': 1, 'aria-valuemax': results.length })) chart.setAttribute(name, value);
+    chart.addEventListener('keydown', event => {
+      const to = { ArrowLeft: at - 1, ArrowDown: at - 1, ArrowRight: at + 1, ArrowUp: at + 1, Home: 0, End: results.length - 1 }[event.key];
+      if (to === undefined) return;
+      event.preventDefault();
+      if (results[to]) pick(to);
+    });
+  }
+  pick(at);
   const day = date => new Date(`${date}T00:00:00`).toLocaleDateString('en', { month: 'short', day: 'numeric' });
   if (results.length === 1) write({ x: x(0), y: 162 }, day(results[0].date), 'middle', 'web-count');
   else {
