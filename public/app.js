@@ -594,6 +594,8 @@ function startLog(game = '') {
     note: '',
     ordering: false, // whether they're adding 2nd, 3rd and so on
     places: new Map(), // lower-case name -> the place they picked
+    byScores: false, // whether the order follows the scores, until they pick a place themselves
+    unplaced: false, // whether someone lost 1st place and has no other yet
   };
   openLog(localDate());
   if (group.plays.some(play => same(play.game) === same(game))) {
@@ -618,6 +620,7 @@ function startLog(game = '') {
 function startEdit(play) {
   const played = new Set(play.players.map(same));
   const onlyTime = group.plays.filter(({ game }) => same(game) === same(play.game)).length === 1;
+  const places = play.places ?? []; // An older server doesn't send any.
   const carried = onlyTime ? tagsOf(group, play.game) : []; // A corrected name keeps its types.
   draft = {
     editing: true,
@@ -633,8 +636,10 @@ function startEdit(play) {
     ending: play.team || (play.winners.length ? '' : 'nobody'),
     scores: new Map(play.scores.flatMap((score, index) => (score === null ? [] : [[same(play.players[index]), String(score)]]))),
     note: play.note,
-    ordering: play.places.length > 0,
-    places: new Map(play.places.map((place, index) => [same(play.players[index]), String(place)])),
+    ordering: places.length > 0,
+    places: new Map(places.map((place, index) => [same(play.players[index]), String(place)])),
+    byScores: places.length > 0 && places.join() === placesFromScores(play.players, play.winners, play.scores).join(),
+    unplaced: false,
   };
   openLog(play.date);
 }
@@ -794,7 +799,7 @@ function renderWinnerTiles() {
     input.max = 1e9;
     input.autocomplete = 'off';
     input.value = draft.scores.get(same(name)) ?? '';
-    input.addEventListener('input', () => { logError(''); draft.scores.set(same(name), input.value); });
+    input.addEventListener('input', () => { logError(''); draft.scores.set(same(name), input.value); if (draft.byScores) renderOrder(); });
     label.append(input);
     return label;
   }));
@@ -806,12 +811,16 @@ const runnersUp = () => (draft.winners.size ? chosenPlayers().filter(name => !dr
 // Asks where the others finished. With only one other player there's nothing to ask.
 function renderOrder() {
   const others = runnersUp();
+  const players = chosenPlayers();
+  if (draft.byScores) placesFromScores(players, [...draft.winners], draftScores(players)).forEach((place, index) => draft.places.set(same(players[index]), String(place)));
+  // Someone who came 5th keeps that when two others are taken out. Saving closes the gaps.
+  const last = Math.max(players.length, ...others.map(name => Number(draft.places.get(same(name))) || 0));
   $('#open-order').hidden = draft.ordering || others.length < 2;
   $('#order').hidden = !draft.ordering || others.length < 2;
   $('#order-rows').replaceChildren(...others.map(name => {
     const label = element('label', '', name);
     const select = element('select');
-    for (let place = 1; place <= chosenPlayers().length; place++) { // The first option is for no place.
+    for (let place = 1; place <= last; place++) { // The first option is for no place.
       const option = element('option', '', place === 1 ? '–' : ordinal(place));
       option.value = place === 1 ? '' : place;
       select.append(option);
@@ -820,18 +829,20 @@ function renderOrder() {
     if (select.selectedIndex < 0) { // They were 1st until someone else was picked as the winner.
       select.value = '';
       draft.places.delete(same(name));
+      draft.unplaced = true;
     }
-    select.addEventListener('change', () => { logError(''); draft.places.set(same(name), select.value); });
+    select.addEventListener('change', () => {
+      logError('');
+      draft.places.set(same(name), select.value);
+      Object.assign(draft, { byScores: false, unplaced: false });
+    });
     label.append(select);
     return label;
   }));
 }
 
 function startOrder() {
-  const players = chosenPlayers();
-  const places = placesFromScores(players, [...draft.winners], draftScores(players));
-  places.forEach((place, index) => draft.places.set(same(players[index]), String(place)));
-  draft.ordering = true;
+  Object.assign(draft, { ordering: true, byScores: true });
   renderOrder();
   $('#order-rows select').focus();
 }
@@ -842,7 +853,7 @@ const draftScores = players => players.map(name => (draft.scores.get(same(name))
 // Everyone's place, [] for no order, or null if only some have a place.
 function draftPlaces(players) {
   const others = runnersUp();
-  if (!others.length) return [];
+  if (!others.length) return players.length > 1 && draft.winners.size ? players.map(() => 1) : []; // Everyone tied, or nobody won.
   const picked = others.map(name => (others.length === 1 ? 2 : Number((draft.ordering && draft.places.get(same(name))) || 0)));
   if (picked.every(place => !place)) return [];
   if (picked.some(place => !place)) return null;
@@ -910,6 +921,10 @@ async function nextStep() {
     if (draft !== saving || !$('#log').open) return; // They left while it was asking.
     const places = draftPlaces(players);
     if (!places) return logError('Give everyone a place, or set them all to –.');
+    if (draft.unplaced && draft.ordering && !places.length && runnersUp().length) {
+      draft.unplaced = false; // Only ask once.
+      return logError('Who came next? Pick their places, or save again to leave the order out.');
+    }
     const details = {
       game: draft.game,
       date: $('#date').value,
