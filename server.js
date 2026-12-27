@@ -86,8 +86,21 @@ async function readPlays(db, groupId) {
   return results.map(row => upgradePlay({ id: row.id, ...JSON.parse(row.details) }));
 }
 
-// Everything the page needs to draw a group.
-async function readGroup(db, id, name) {
+// Finds a group by the key in its link, which either can edit or can only look.
+async function findGroup(db, key) {
+  const group = await db.prepare(`SELECT id, name, view_key AS viewKey, COALESCE(edit_key, id) = ?1 AS canEdit
+    FROM groups WHERE edit_key = ?1 OR view_key = ?1 OR (id = ?1 AND edit_key IS NULL)`).bind(key).first();
+  if (!group) return null;
+  if (!group.viewKey) {
+    await db.prepare('UPDATE groups SET view_key = ? WHERE id = ? AND view_key IS NULL').bind(randomId(24), group.id).run();
+    return findGroup(db, key);
+  }
+  return { ...group, canEdit: Boolean(group.canEdit) };
+}
+
+// Everything the page needs to draw a group. Someone who can only look never gets the key that can edit, or the id,
+// because that may be the same thing.
+async function readGroup(db, { id, name, canEdit, viewKey }) {
   const plays = await readPlays(db, id);
   const [games, pieces, ratings, changes] = await db.batch([
     db.prepare('SELECT name_key, tags FROM games WHERE group_id = ? ORDER BY name_key').bind(id),
@@ -97,6 +110,8 @@ async function readGroup(db, id, name) {
   ]);
   return {
     name,
+    canEdit,
+    ...(canEdit ? { viewKey } : {}),
     plays,
     games: games.results.map(row => ({ name: row.name_key, tags: JSON.parse(row.tags) })),
     pieces: pieces.results,
@@ -147,16 +162,17 @@ async function handle(request, db) {
     if (!name) return send(400, { error: 'Enter a group name.' });
     const id = randomId(24);
     await db.prepare('INSERT INTO groups (id, name) VALUES (?, ?)').bind(id, name).run();
-    return send(201, { id, ...await readGroup(db, id, name) });
+    return send(201, { id, ...await readGroup(db, await findGroup(db, id)) });
   }
 
-  const match = url.pathname.match(/^\/api\/groups\/([a-f0-9]{48})(?:\/rename-player|\/tags|\/piece|\/rating|\/plays(?:\/([a-f0-9]{24}))?)?$/);
-  const group = match && await db.prepare('SELECT name FROM groups WHERE id = ?').bind(match[1]).first();
-  if (!group) return send(404, { error: 'Group not found.' });
-  const id = match[1];
+  const match = url.pathname.match(/^\/api\/groups\/([a-f0-9]{48})(?:\/rename-player|\/tags|\/piece|\/rating|\/new-link|\/plays(?:\/([a-f0-9]{24}))?)?$/);
+  const group = match && await findGroup(db, match[1]);
+  if (!group) return send(404, { error: 'We can’t find that group. Its link may have been replaced, so ask a friend for the new one.' });
+  if (method !== 'GET' && !group.canEdit) return send(403, { error: 'This link can only look, not change anything.' });
+  const { id } = group;
 
-  if (method === 'GET' && url.pathname.endsWith(id)) {
-    return send(200, await readGroup(db, id, group.name));
+  if (method === 'GET' && url.pathname.endsWith(match[1])) {
+    return send(200, await readGroup(db, group));
   }
   if (method === 'POST' && url.pathname.endsWith('/plays')) {
     const body = await readBody(request);
@@ -190,7 +206,7 @@ async function handle(request, db) {
     const game = text(body?.game, 80);
     if (!game) return send(400, { error: 'Enter a game.' });
     await saveTags(db, id, game, readTags(body.tags)).run();
-    return send(200, await readGroup(db, id, group.name));
+    return send(200, await readGroup(db, group));
   }
   if (method === 'PUT' && url.pathname.endsWith('/piece')) {
     const body = await readBody(request);
@@ -206,7 +222,7 @@ async function handle(request, db) {
       if (/UNIQUE/.test(error.message)) return send(409, { error: 'Someone just chose that piece. Pick another one.' });
       throw error;
     }
-    return send(200, await readGroup(db, id, group.name));
+    return send(200, await readGroup(db, group));
   }
   if (method === 'PUT' && url.pathname.endsWith('/rating')) {
     const body = await readBody(request);
@@ -222,7 +238,15 @@ async function handle(request, db) {
     await (stars
       ? db.prepare('INSERT INTO ratings (group_id, game, player, stars) VALUES (?, ?, ?, ?) ON CONFLICT (group_id, game, player) DO UPDATE SET stars = excluded.stars').bind(...key, stars)
       : db.prepare('DELETE FROM ratings WHERE group_id = ? AND game = ? AND player = ?').bind(...key)).run();
-    return send(200, await readGroup(db, id, group.name));
+    return send(200, await readGroup(db, group));
+  }
+  if (method === 'POST' && url.pathname.endsWith('/new-link')) {
+    // The page picks the key, so it can still get in if the reply is lost.
+    const key = (await readBody(request))?.key;
+    if (typeof key !== 'string' || !/^[a-f0-9]{48}$/.test(key)) return send(400, { error: 'Invalid request.' });
+    const { meta } = await db.prepare('UPDATE groups SET edit_key = ?1 WHERE id = ?2 AND NOT EXISTS (SELECT 1 FROM groups WHERE id = ?1 OR edit_key = ?1 OR view_key = ?1)').bind(key, id).run();
+    if (!meta.changes) return send(409, { error: 'That link is taken. Please try again.' });
+    return send(200, await readGroup(db, await findGroup(db, key)));
   }
   if (method === 'POST' && url.pathname.endsWith('/rename-player')) {
     const body = await readBody(request);
@@ -237,7 +261,7 @@ async function handle(request, db) {
       if (both) return send(409, { error: `${from} and ${to} played ${both.game} together, so they can’t be the same person.` });
     }
     await renamePlayer(db, id, plays, from, to);
-    return send(200, await readGroup(db, id, group.name));
+    return send(200, await readGroup(db, group));
   }
   if (method === 'DELETE' && match[2]) {
     const [{ meta }] = await db.batch([

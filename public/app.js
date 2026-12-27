@@ -45,6 +45,8 @@ function svg(tag, attributes) {
 const count = (number, one, many = `${one}s`) => `${number} ${number === 1 ? one : many}`;
 const list = names => new Intl.ListFormat('en', { type: 'conjunction' }).format(names);
 
+const randomId = bytes => Array.from(crypto.getRandomValues(new Uint8Array(bytes)), byte => byte.toString(16).padStart(2, '0')).join('');
+
 function localDate(date = new Date()) {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
 }
@@ -327,7 +329,7 @@ function renderRace() {
   more.setAttribute('aria-expanded', wholeRace);
 
   const top = gamesPlayed(plays)[0];
-  if (!group.plays.length) $('#tally').textContent = 'Nobody’s on the board yet. Log your first game and the race is on.';
+  if (!group.plays.length) $('#tally').textContent = group.canEdit ? 'Nobody’s on the board yet. Log your first game and the race is on.' : 'Nobody’s on the board yet.';
   else if (!plays.length) $('#tally').textContent = 'No games in this stretch.';
   else if (top.plays === 1) $('#tally').textContent = `${count(plays.length, 'game')} played so far.`;
   else $('#tally').textContent = `${count(plays.length, 'game')} played. ${top.name} hits the table most, ${count(top.plays, 'time')} so far.`;
@@ -377,6 +379,8 @@ function render() {
   assignPieces();
   $('#group-title').textContent = group.name;
   $('#group').classList.toggle('empty', !group.plays.length);
+  document.body.classList.toggle('watching-only', !group.canEdit);
+  $('#player-piece').disabled = !group.canEdit;
   $('#open-rivals').hidden = standings(group.plays).length < 2;
   document.title = `${group.name} · Boardmania`;
   renderTagFilter();
@@ -432,6 +436,13 @@ async function openGroup(id) {
   } catch (error) {
     if (groupId !== id || opening !== attempt) return;
     const missing = error.status === 404;
+    // This phone replaced the link but never heard back.
+    const replaced = missing && pendingLink(id);
+    if (replaced) {
+      movePhone(id, replaced);
+      history.replaceState({}, '', `/?group=${replaced}`);
+      return openGroup(replaced);
+    }
     if (missing) forget(id);
     $('#oops-title').textContent = missing ? 'We can’t find that group' : 'We lost the connection';
     $('#oops-text').textContent = missing ? 'Check that you have the whole link, or ask a friend to send it again.' : 'Your games are safe. Give it a moment and try again.';
@@ -562,7 +573,7 @@ function startLog(game = '') {
   draft = {
     editing: false,
     // Chosen here, so trying again after a lost reply updates this game instead of adding it twice.
-    id: Array.from(crypto.getRandomValues(new Uint8Array(12)), byte => byte.toString(16).padStart(2, '0')).join(''),
+    id: randomId(12),
     step: 1,
     game: '',
     tags: [], // the types picked for a game that has none yet
@@ -1050,7 +1061,7 @@ function renderStars() {
   const ratings = ratingsOf(group, game);
   const mine = ratings.find(({ name }) => name === me)?.stars || 0;
   const average = averageStars(ratings);
-  $('#stars-title').textContent = average ? `${average.toFixed(1)} stars from ${count(ratings.length, 'player')}` : 'Did you like it?';
+  $('#stars-title').textContent = average ? `${average.toFixed(1)} stars from ${count(ratings.length, 'player')}` : group.canEdit ? 'Did you like it?' : 'Nobody has rated it yet';
   $('#my-stars').replaceChildren(...[1, 2, 3, 4, 5].map(stars => {
     const button = element('button');
     button.type = 'button';
@@ -1605,24 +1616,75 @@ function rollForGame() {
 
 // ---------- Invites ----------
 
-const inviteLink = () => `${location.origin}/?group=${encodeURIComponent(groupId)}`;
-
 function openInvite() {
-  $('#invite-link').value = inviteLink();
+  $('#invite-kinds input').checked = true;
   $('#invite-share').hidden = !navigator.share;
-  $('#invite').showModal();
+  showInvite();
+  showPart('#invite-link-part', '#invite-title');
+}
+
+function showInvite() {
+  const watch = !group.canEdit || $('#invite-kinds input:checked').value === 'view';
+  const key = group.canEdit && watch ? group.viewKey : groupId;
+  $('#invite-link').value = `${location.origin}/?group=${encodeURIComponent(key)}`;
+  $('#invite-words').textContent = watch ? 'Anyone with this link can look around, but not change anything.' : 'Anyone with this link can see, add, change and remove games.';
+  $('#invite-replace').hidden = watch;
+}
+
+const pendingKey = id => `boardmania.replaced.${id}`;
+
+function pendingLink(id) {
+  try { return localStorage.getItem(pendingKey(id)); } catch { return null; }
+}
+
+// Everything this phone remembers about a group moves to its new link.
+function movePhone(from, to) {
+  try {
+    saveMyGroups(myGroups().map(entry => (entry.id === from ? { ...entry, id: to } : entry)));
+    for (const kind of ['me', 'guest', 'table']) {
+      const value = localStorage.getItem(`boardmania.${kind}.${from}`);
+      if (value !== null) localStorage.setItem(`boardmania.${kind}.${to}`, value);
+      localStorage.removeItem(`boardmania.${kind}.${from}`);
+    }
+    localStorage.removeItem(pendingKey(from));
+  } catch { /* Private browsing: there's nothing to move. */ }
+}
+
+async function replaceLink() {
+  const id = groupId;
+  // Kept until it's certain, because losing the new link would lock everyone out.
+  const key = pendingLink(id) || randomId(24);
+  try { localStorage.setItem(pendingKey(id), key); } catch { /* The page still has it. */ }
+  let data;
+  try {
+    data = await request(`/api/groups/${id}/new-link`, 'POST', { key });
+  } catch (error) {
+    // The reply may be all that got lost.
+    data = await request(`/api/groups/${key}`).catch(() => { throw error; });
+  }
+  movePhone(id, key);
+  if (groupId !== id) return;
+  groupId = key;
+  group = data;
+  history.replaceState({}, '', `/?group=${key}`);
+  remember();
+  render();
+  if (!$('#invite').open) return;
+  showInvite();
+  showPart('#invite-link-part', '#invite-title');
+  toast('Here’s the new link. The old one is gone.');
 }
 
 async function shareInvite() {
   try {
-    await navigator.share({ title: `${group.name} on Boardmania`, url: inviteLink() });
+    await navigator.share({ title: `${group.name} on Boardmania`, url: $('#invite-link').value });
     $('#invite').close();
   } catch { /* They closed the share sheet. The link is still on screen. */ }
 }
 
 async function copyInvite() {
   try {
-    await navigator.clipboard.writeText(inviteLink());
+    await navigator.clipboard.writeText($('#invite-link').value);
     $('#invite').close();
     toast('Link copied. Send it to your friends!');
   } catch {
@@ -1751,6 +1813,14 @@ for (const [here, there] of RECAP_PERIOD) $(here).addEventListener('change', () 
 $('#open-invite').addEventListener('click', openInvite);
 $('#invite-share').addEventListener('click', shareInvite);
 $('#invite-copy').addEventListener('click', copyInvite);
+$('#invite-kinds').addEventListener('change', showInvite);
+$('#invite-replace').addEventListener('click', () => {
+  release($('#replace-yes'));
+  $('#replace-error').textContent = '';
+  showPart('#replace-part', '#replace-title');
+});
+$('#replace-no').addEventListener('click', () => showPart('#invite-link-part', '#invite-title'));
+$('#replace-yes').addEventListener('click', event => busy(event.currentTarget, replaceLink, error => { $('#replace-error').textContent = error.message; }));
 $('#invite-close').addEventListener('click', () => $('#invite').close());
 
 document.addEventListener('visibilitychange', catchUp);

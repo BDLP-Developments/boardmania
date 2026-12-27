@@ -26,7 +26,7 @@ Open http://localhost:3000. Records you make here stay in `.wrangler` on your co
 
 Boardmania is a [Cloudflare Worker](https://developers.cloudflare.com/workers/) (`server.js`) with a [D1](https://developers.cloudflare.com/d1/) database, and both fit Cloudflare's free plan. Cloudflare serves the page itself from `public`. Tables are created by the files in `migrations`: to change one, add a new file and leave the old ones as they are.
 
-There are no accounts: **anyone with a group link can view, add, change, or delete its records**, so share it only with people you trust. A phone asks once who it belongs to and trusts the answer, so “logged by” is a help, not proof. Each browser remembers the groups it has opened and lists them on the start page. If nobody has the link any more, the group can’t be opened.
+There are no accounts. A group has two links: **anyone with the play-along link can view, add, change, or delete its records**, so share it only with people you trust, and the just-watch link can only view. If the play-along link leaks, anyone who still has it can replace it under **Invite friends**. A phone asks once who it belongs to and trusts the answer, so “logged by” is a help, not proof. Each browser remembers the groups it has opened and lists them on the start page. If nobody has the link any more, the group can’t be opened.
 
 ## Put it online
 
