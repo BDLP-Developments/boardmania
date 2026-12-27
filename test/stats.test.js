@@ -25,6 +25,38 @@ test('games are counted once whatever their capitals, and tags belong to the gam
   assert.ok(stats.isTagged(group, 'Wingspan', 'Strategy'));
 });
 
+test('past games are suggested from part of a name, and through typos', () => {
+  const plays = ['Ticket to Ride', 'Wingspan', 'The Crew', 'Orléans', 'Go', 'Azul', 'Catan', '7 Wonders'].map(game => play(game, ['Sam']));
+  const suggest = typed => stats.matchingGames(plays, typed);
+  assert.deepEqual(suggest('tick'), ['Ticket to Ride']);
+  assert.deepEqual(suggest('ticket-to-ride'), ['Ticket to Ride']);
+  assert.deepEqual(suggest('crew'), ['The Crew']);
+  assert.deepEqual(suggest('orleans'), ['Orléans']);
+  assert.deepEqual(suggest('Wignspan'), ['Wingspan']);
+  assert.deepEqual(suggest('Wingspn'), ['Wingspan']);
+  assert.deepEqual(suggest('wongs'), ['Wingspan']); // Still typing.
+  assert.deepEqual(suggest('Root'), []);
+  assert.deepEqual(suggest('G'), ['Go']);
+  assert.deepEqual(suggest('  !'), []);
+  assert.notEqual(stats.plain('ガス'), stats.plain('カス')); // Two different words.
+  assert.notEqual(stats.plain('Uno+'), stats.plain('Uno'));
+  assert.notEqual(stats.plain('♟️'), stats.plain('♠️'));
+  assert.deepEqual(stats.matchingGames([...plays, play('Go Fish', ['Sam']), play('Go Fish', ['Sam']), play('Argo', ['Sam'])], 'go'), ['Go Fish', 'Go', 'Argo']);
+});
+
+test('streaks follow the order games were played, and same-day games the order they were logged', () => {
+  const plays = [
+    play('Azul', ['Sam', 'Kim'], 1, { date: '2026-03-02' }),
+    play('Azul', ['Kim', 'Sam'], 1, { date: '2026-03-02' }),
+    play('Azul', ['Sam', 'Kim'], 2, { date: '2026-03-02' }),
+    play('Azul', ['Sam', 'Kim'], 1, { date: '2026-03-01' }), // Logged late.
+    play('Azul', ['Kim', 'Lee'], 1, { date: '2026-03-03' }), // Sam sat this one out.
+  ];
+  assert.deepEqual(stats.streaksOf(plays, 'sam'), { current: 1, best: 2 });
+  assert.deepEqual(stats.streaksOf(plays, 'Kim'), { current: 3, best: 3 });
+  assert.deepEqual(stats.streaksOf(plays, 'Lee'), { current: 0, best: 0 });
+});
+
 test('wins are counted for every type a game has', () => {
   const group = {
     plays: [play('Azul', ['Sam', 'Kim']), play('Azul', ['Kim', 'Sam']), play('Codenames', ['Sam', 'Kim'], 2), play('Chess', ['Sam', 'Kim']), play('Codenames', ['Kim', 'Lee'])],
@@ -121,22 +153,6 @@ test('taste match compares only games both have rated, and needs a few of them',
   assert.deepEqual([few.score, few.missing], [null, 1]);
 });
 
-test('past games are suggested from part of a name, and through typos', () => {
-  const plays = ['Ticket to Ride', 'Wingspan', 'The Crew', 'Orléans', 'Go', 'Azul', 'Catan', '7 Wonders'].map(game => play(game, ['Sam']));
-  const suggest = typed => stats.matchingGames(plays, typed);
-  assert.deepEqual(suggest('tick'), ['Ticket to Ride']);
-  assert.deepEqual(suggest('ticket-to-ride'), ['Ticket to Ride']);
-  assert.deepEqual(suggest('crew'), ['The Crew']);
-  assert.deepEqual(suggest('orleans'), ['Orléans']);
-  assert.deepEqual(suggest('Wignspan'), ['Wingspan']);
-  assert.deepEqual(suggest('Wingspn'), ['Wingspan']);
-  assert.deepEqual(suggest('wongs'), ['Wingspan']); // Still typing.
-  assert.deepEqual(suggest('Root'), []);
-  assert.deepEqual(suggest('G'), ['Go']);
-  assert.deepEqual(suggest('  !'), []);
-  assert.deepEqual(stats.matchingGames([...plays, play('Go Fish', ['Sam']), play('Go Fish', ['Sam']), play('Argo', ['Sam'])], 'go'), ['Go Fish', 'Go', 'Argo']);
-});
-
 test('the last to win a game holds its title, and a tie shares it', () => {
   const on = (date, players, winners, more) => play('Azul', players, winners, { date, ...more });
   const plays = [
@@ -176,17 +192,4 @@ test('a recap only gives awards somebody earned', () => {
   assert.deepEqual(stats.recapAwards(group, []), []);
   const one = stats.recapAwards({ plays: [on(1, ['Sam', 'Lee', 'Kim'])], ratings: [] }, [on(1, ['Sam', 'Lee', 'Kim'])]);
   assert.deepEqual(one.map(({ title }) => title), ['Top of the table']);
-});
-
-test('streaks follow the order games were played, and same-day games the order they were logged', () => {
-  const plays = [
-    play('Azul', ['Sam', 'Kim'], 1, { date: '2026-03-02' }),
-    play('Azul', ['Kim', 'Sam'], 1, { date: '2026-03-02' }),
-    play('Azul', ['Sam', 'Kim'], 2, { date: '2026-03-02' }),
-    play('Azul', ['Sam', 'Kim'], 1, { date: '2026-03-01' }), // Logged late.
-    play('Azul', ['Kim', 'Lee'], 1, { date: '2026-03-03' }), // Sam sat this one out.
-  ];
-  assert.deepEqual(stats.streaksOf(plays, 'sam'), { current: 1, best: 2 });
-  assert.deepEqual(stats.streaksOf(plays, 'Kim'), { current: 3, best: 3 });
-  assert.deepEqual(stats.streaksOf(plays, 'Lee'), { current: 0, best: 0 });
 });

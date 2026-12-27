@@ -127,6 +127,7 @@ function noteChange(db, groupId, playId, kind, body) {
     .bind(groupId, playId, kind, name.toLowerCase(), name, new Date().toISOString());
 }
 
+const sameResult = (a, b) => ['players', 'winners', 'team'].every(key => JSON.stringify(a[key]) === JSON.stringify(b[key]));
 const sameName = (a, b) => a.toLowerCase() === b.toLowerCase();
 const playedIn = (play, name) => play.players.some(player => sameName(player, name));
 
@@ -167,7 +168,7 @@ async function handle(request, db) {
 
   const match = url.pathname.match(/^\/api\/groups\/([a-f0-9]{48})(?:\/rename-player|\/tags|\/piece|\/rating|\/new-link|\/plays(?:\/([a-f0-9]{24}))?)?$/);
   const group = match && await findGroup(db, match[1]);
-  if (!group) return send(404, { error: 'We can’t find that group. Its link may have been replaced, so ask a friend for the new one.' });
+  if (!group) return send(404, { error: 'We can’t find that group. Its link may have been replaced, so ask a friend for the new one.', noGroup: true });
   if (method !== 'GET' && !group.canEdit) return send(403, { error: 'This link can only look, not change anything.' });
   const { id } = group;
 
@@ -191,8 +192,10 @@ async function handle(request, db) {
     const tags = body.tags === undefined ? null : readTags(body.tags);
     const before = (await readPlays(db, id)).find(play => play.id === match[2]);
     if (!before) return send(404, { error: 'Play not found.' });
-    // A page that was opened before notes existed doesn't send one, so keep what's there.
+    // A page that was opened before notes or finishing orders existed doesn't send them, so keep what's there.
+    // The order only stays if the same people still won.
     if (body.note === undefined) details.note = before.note;
+    if (body.places === undefined && sameResult(before, details)) details.places = before.places;
     const update = db.prepare('UPDATE plays SET details = ? WHERE group_id = ? AND id = ?').bind(JSON.stringify(details), id, match[2]);
     // Saving without changing anything, or again after a lost reply, isn't worth a mention.
     const same = Object.keys(details).every(key => JSON.stringify(details[key]) === JSON.stringify(before[key]));
@@ -214,7 +217,11 @@ async function handle(request, db) {
     const { color, shape } = body ?? {};
     const inRange = (value, count) => Number.isInteger(value) && value >= 0 && value < count;
     if (!player || !inRange(color, 8) || !inRange(shape, 6)) return send(400, { error: 'Invalid request.' });
-    if (!(await readPlays(db, id)).some(play => playedIn(play, player))) return send(404, { error: 'That player isn’t in this group any more.' });
+    const plays = await readPlays(db, id);
+    if (!plays.some(play => playedIn(play, player))) return send(404, { error: 'That player isn’t in this group any more.' });
+    // Someone whose games were all removed doesn't need theirs any more.
+    const owner = await db.prepare('SELECT player FROM pieces WHERE group_id = ? AND color = ? AND shape = ?').bind(id, color, shape).first();
+    if (owner && !plays.some(play => playedIn(play, owner.player))) await db.prepare('DELETE FROM pieces WHERE group_id = ? AND player = ?').bind(id, owner.player).run();
     try {
       await db.prepare('INSERT INTO pieces (group_id, player, color, shape) VALUES (?, ?, ?, ?) ON CONFLICT (group_id, player) DO UPDATE SET color = excluded.color, shape = excluded.shape')
         .bind(id, player.toLowerCase(), color, shape).run();
