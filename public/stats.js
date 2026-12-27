@@ -144,9 +144,9 @@ function placesFromScores(players, winners, scores) {
   return [];
 }
 
-// Where someone finished, or null if nobody wrote the order down.
+// Where someone finished, or null if nobody wrote the order down. An older server doesn't send places.
 function placeOf(play, name) {
-  return play.places[play.players.findIndex(player => same(player) === same(name))] ?? null;
+  return play.places?.[play.players.findIndex(player => same(player) === same(name))] ?? null;
 }
 
 function averagePlace(plays, name) {
