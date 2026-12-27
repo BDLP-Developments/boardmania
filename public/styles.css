@@ -177,11 +177,11 @@ dialog::backdrop { background: #2b1740b3; }
 .endings { display: flex; gap: 10px; }
 .endings .tile { flex: 1; justify-content: center; min-height: 58px; padding: 8px; }
 .endings .tile::after { display: none; }
-.log .link { display: block; margin: 14px 0; }
+.extras { display: flex; flex-wrap: wrap; gap: 0 24px; margin: 14px 0; }
 .scores { margin: 24px 0; padding: 0; border: 0; }
 .scores legend { padding: 0; font-weight: 800; }
 .scores label { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin-top: 8px; overflow-wrap: anywhere; }
-.scores input { flex: none; width: 120px; }
+.scores input, .scores select { flex: none; width: 120px; color: var(--ink); }
 .add-row { display: flex; gap: 10px; }
 .add-row input { flex: 1; }
 .log .button.quiet { min-height: 52px; box-shadow: 0 5px 0 var(--violet-dark); }
@@ -195,6 +195,7 @@ dialog::backdrop { background: #2b1740b3; }
 .card input { margin-top: 16px; background: #f3eeff; }
 .play-players { display: flex; flex-wrap: wrap; gap: 6px 18px; margin-top: 12px; }
 .play-players button { display: grid; align-content: start; justify-items: center; max-width: 110px; padding: 0; border: 0; border-radius: 12px; background: none; font-weight: 800; line-height: 1.2; text-align: center; overflow-wrap: anywhere; }
+.play-players em { color: var(--soft); font-size: 15px; font-style: normal; font-weight: 700; }
 .play-players small { color: var(--soft); font: 400 19px/1.2 var(--title); }
 .card h2:focus { outline: 0; }
 .card label { margin-top: 18px; }

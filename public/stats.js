@@ -122,3 +122,34 @@ function winsByTag(group, name) {
   }
   return [...tags.values()].sort((a, b) => b.plays - a.plays || a.tag.localeCompare(b.tag));
 }
+
+// 1st, 2nd, 3rd and so on. Works up to 20, the most players a game can have.
+function ordinal(place) {
+  return `${place}${['th', 'st', 'nd', 'rd'][place] || 'th'}`;
+}
+
+// Counts places the usual way: after two people in 1st, the next one is 3rd.
+function rankPlaces(places) {
+  return places.map(place => 1 + places.filter(other => other < place).length);
+}
+
+// Works out the finishing order from the scores, if the winners have the best ones. Best can be highest or lowest.
+function placesFromScores(players, winners, scores) {
+  const won = new Set(winners.map(same));
+  if (!won.size || scores.length !== players.length || scores.includes(null)) return [];
+  for (const points of [scores.map(score => -score), scores]) {
+    const places = rankPlaces(points);
+    if (places.every((place, index) => (place === 1) === won.has(same(players[index])))) return places;
+  }
+  return [];
+}
+
+// Where someone finished, or null if nobody wrote the order down. An older server doesn't send places.
+function placeOf(play, name) {
+  return play.places?.[play.players.findIndex(player => same(player) === same(name))] ?? null;
+}
+
+function averagePlace(plays, name) {
+  const places = plays.map(play => placeOf(play, name)).filter(place => place !== null);
+  return { plays: places.length, average: places.reduce((sum, place) => sum + place, 0) / (places.length || 1) };
+}

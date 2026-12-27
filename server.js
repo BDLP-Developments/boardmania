@@ -44,6 +44,8 @@ function readPlay(body) {
   let winners = names(body?.winners ?? [body?.winner]);
   // One score per player, in the same order. null means that player has none.
   let scores = body?.scores ?? [];
+  // Where each player finished, in the same order, or empty if nobody kept track.
+  let places = body?.places ?? [];
 
   const validDate = /^\d{4}-\d{2}-\d{2}$/.test(date) && !Number.isNaN(Date.parse(`${date}T00:00:00Z`)) && new Date(`${date}T00:00:00Z`).toISOString().slice(0, 10) === date;
   check(game && validDate && players.length >= 1 && players.length <= 20 && unique(players), 'Enter a game, a valid date, and 1–20 different players.');
@@ -52,12 +54,16 @@ function readPlay(body) {
   check(unique(winners) && winners.every(name => players.includes(name)), 'Every winner must be one of the players.');
   check(Array.isArray(scores) && (!scores.length || scores.length === players.length) && scores.every(score => score === null || (Number.isFinite(score) && Math.abs(score) <= 1e9)), 'Scores must be numbers, one for each player.');
   if (scores.every(score => score === null)) scores = [];
-  return { game, date, players, winners, team, scores };
+  if (team || !winners.length) places = []; // Only a game that someone won has a finishing order.
+  check(Array.isArray(places) && (!places.length || places.length === players.length) && places.every((place, index) => (
+    Number.isInteger(place) && place >= 1 && place <= 20 && (place === 1) === winners.includes(players[index]))), 'Give every player a place, with the winners in 1st.');
+  places = places.map(place => 1 + places.filter(other => other < place).length); // After two in 1st comes 3rd.
+  return { game, date, players, winners, team, scores, places };
 }
 
-// Games logged before ties, team games and scores had one `winner`, or '' for nobody.
+// Fills in what older games were saved without. The first ones had one `winner`, or '' for nobody.
 function upgradePlay({ winner, ...play }) {
-  return play.winners ? play : { ...play, winners: winner ? [winner] : [], team: '', scores: [] };
+  return { winners: winner ? [winner] : [], team: '', scores: [], places: [], ...play };
 }
 
 // The types a game was tagged with. Keeps the first spelling of each.
@@ -88,6 +94,7 @@ async function readGroup(db, id, name) {
   return { name, plays, games: results.map(row => ({ name: row.name_key, tags: JSON.parse(row.tags) })) };
 }
 
+const sameResult = (a, b) => ['players', 'winners', 'team'].every(key => JSON.stringify(a[key]) === JSON.stringify(b[key]));
 const sameName = (a, b) => a.toLowerCase() === b.toLowerCase();
 const playedIn = (play, name) => play.players.some(player => sameName(player, name));
 
@@ -141,6 +148,11 @@ async function handle(request, db) {
     const body = await readBody(request);
     const details = readPlay(body);
     const tags = body.tags === undefined ? null : readTags(body.tags);
+    // A page that was opened before finishing orders existed doesn't send one, so keep it if the same people still won.
+    if (body.places === undefined) {
+      const before = (await readPlays(db, id)).find(play => play.id === match[2]);
+      if (before && sameResult(before, details)) details.places = before.places;
+    }
     const { meta } = await db.prepare('UPDATE plays SET details = ? WHERE group_id = ? AND id = ?').bind(JSON.stringify(details), id, match[2]).run();
     if (!meta.changes) return send(404, { error: 'Play not found.' });
     if (tags) await saveTags(db, id, details.game, tags, { onlyIfNone: true }).run();
