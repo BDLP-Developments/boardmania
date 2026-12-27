@@ -252,7 +252,7 @@ dialog::backdrop { background: #2b1740b3; }
 .web .web-count, .progress .web-count { fill: var(--soft); font-weight: 700; }
 .web-hint { margin-top: 20px; }
 .web + .web-hint { margin-top: 10px; }
-.progress { display: block; width: 100%; height: auto; margin-top: 14px; }
+.progress { display: block; width: 100%; height: auto; margin-top: 14px; border-radius: 12px; }
 .progress-line { fill: none; stroke: var(--p); stroke-width: 3; stroke-linejoin: round; stroke-linecap: round; }
 .progress-hit { fill: transparent; }
 .progress-choices { display: flex; gap: 8px; margin-top: 8px; }
