@@ -120,3 +120,19 @@ test('taste match compares only games both have rated, and needs a few of them',
   const few = stats.tasteMatch(group, 'Kim', 'Lee');
   assert.deepEqual([few.score, few.missing], [null, 1]);
 });
+
+test('past games are suggested from part of a name, and through typos', () => {
+  const plays = ['Ticket to Ride', 'Wingspan', 'The Crew', 'Orléans', 'Go', 'Azul', 'Catan', '7 Wonders'].map(game => play(game, ['Sam']));
+  const suggest = typed => stats.matchingGames(plays, typed);
+  assert.deepEqual(suggest('tick'), ['Ticket to Ride']);
+  assert.deepEqual(suggest('ticket-to-ride'), ['Ticket to Ride']);
+  assert.deepEqual(suggest('crew'), ['The Crew']);
+  assert.deepEqual(suggest('orleans'), ['Orléans']);
+  assert.deepEqual(suggest('Wignspan'), ['Wingspan']);
+  assert.deepEqual(suggest('Wingspn'), ['Wingspan']);
+  assert.deepEqual(suggest('wongs'), ['Wingspan']); // Still typing.
+  assert.deepEqual(suggest('Root'), []);
+  assert.deepEqual(suggest('G'), ['Go']);
+  assert.deepEqual(suggest('  !'), []);
+  assert.deepEqual(stats.matchingGames([...plays, play('Go Fish', ['Sam']), play('Go Fish', ['Sam']), play('Argo', ['Sam'])], 'go'), ['Go Fish', 'Go', 'Argo']);
+});

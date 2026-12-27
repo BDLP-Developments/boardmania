@@ -575,7 +575,7 @@ function startLog(game = '') {
     goToStep(2);
   } else if (game) {
     $('#game').value = game;
-    askForTags();
+    afterTyping();
   }
   // A friend may have renamed someone since this page loaded, so use the latest names if they arrive in time.
   const mine = draft;
@@ -616,29 +616,40 @@ function openLog(date) {
   showNote(draft.note !== '');
   const games = recentGames();
   $('#game-label').textContent = games.length ? 'Something else' : 'Name of the game';
-  $('#game-chips').replaceChildren(...games.map(game => {
-    const chip = element('button', '', game);
-    chip.type = 'button';
-    chip.addEventListener('click', () => {
-      $('#game').value = '';
-      draft.game = game;
-      draft.tags.length = 0;
-      goToStep(2);
-    });
-    return chip;
-  }));
+  $('#game-chips').replaceChildren(...games.map(gameChip));
   if (draft.game && !games.includes(draft.game)) $('#game').value = draft.game;
   draft.addTag = fillTagPicker($('#log-tags'), draft.tags);
-  askForTags();
+  afterTyping();
   $('#log').showModal();
   goToStep(1);
 }
 
-// Only asks about a game that's typed in and has no types yet. Everything else takes one tap.
-function askForTags() {
-  const typed = $('#game').value.trim();
-  $('#log-tags').hidden = !typed || tagsOf(group, typed).length > 0;
+// A past game they can pick with one tap.
+function gameChip(game) {
+  const chip = element('button', '', game);
+  chip.type = 'button';
+  chip.addEventListener('click', () => {
+    $('#game').value = '';
+    afterTyping();
+    draft.game = game;
+    draft.tags.length = 0;
+    goToStep(2);
+  });
+  return chip;
 }
+
+// Offers past games that look like what's typed. Only asks for a type if the game has none yet.
+function afterTyping() {
+  const typed = $('#game').value.trim();
+  const matches = matchingGames(group.plays, typed);
+  const exact = matches.length === 1 && matches[0] === typed;
+  $('#game-matches').hidden = !matches.length || exact;
+  $('#game-matches .chips').replaceChildren(...matches.map(gameChip));
+  $('#log-tags').hidden = !typed || tagsOf(group, spelling(typed)).length > 0;
+}
+
+// Uses the spelling the group already has. When fixing a game, what they type is what they get.
+const spelling = typed => (!draft.editing && gamesPlayed(group.plays).find(({ name }) => plain(name) && plain(name) === plain(typed))?.name) || typed;
 
 function goToStep(step) {
   draft.step = step;
@@ -818,7 +829,7 @@ function cheer({ game, players, winners, team }) {
 async function nextStep() {
   if (draft.step === 1) {
     const typed = $('#game').value.trim();
-    if (typed) draft.game = typed;
+    if (typed) draft.game = spelling(typed);
     if (!draft.game) { logError('Pick a game or type its name.'); $('#game').focus(); return; }
     if (typed && !$('#log-tags').hidden) draft.addTag();
     if (draft.tags.length > 8) return logError('A game can have up to 8 types.');
@@ -1588,7 +1599,7 @@ $('#log-form').addEventListener('submit', event => {
 $('#game').addEventListener('input', () => {
   draft.game = ''; // Typing replaces an earlier choice.
   for (const chip of $('#game-chips').children) chip.setAttribute('aria-pressed', 'false');
-  askForTags();
+  afterTyping();
 });
 $('#add-player').addEventListener('click', () => { addPlayers(); $('#new-player').focus(); });
 $('#new-player').addEventListener('keydown', event => {

@@ -195,3 +195,35 @@ function tasteMatch(group, a, b) {
     split: both.filter(entry => entry.apart >= 2).sort((x, y) => y.apart - x.apart).map(({ game, stars }) => ({ game, stars })),
   };
 }
+
+// A name without capitals, accents, spaces or punctuation, so "Ticket-to-Ride" and "ticket to ride" are alike.
+function plain(name) {
+  return name.normalize('NFD').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+}
+
+// How many letters you'd have to add, drop, change or swap with a neighbour to get from one word to the other.
+function typos(a, b) {
+  const rows = [Array.from({ length: b.length + 1 }, (_, index) => index)];
+  for (let i = 1; i <= a.length; i++) {
+    rows.push([i]);
+    for (let j = 1; j <= b.length; j++) {
+      const swapped = i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1] ? rows[i - 2][j - 2] + 1 : Infinity;
+      rows[i].push(Math.min(rows[i - 1][j] + 1, rows[i][j - 1] + 1, rows[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1), swapped));
+    }
+  }
+  return rows[a.length][b.length];
+}
+
+// Past games that could be what they're typing, best first. Forgives a typo or two in longer names.
+function matchingGames(plays, typed) {
+  const wanted = plain(typed);
+  if (!wanted) return [];
+  const allowed = wanted.length < 4 ? 0 : wanted.length < 8 ? 1 : 2;
+  return gamesPlayed(plays).flatMap(({ name }) => {
+    const known = plain(name);
+    if (known.startsWith(wanted)) return [{ name, rank: 0 }];
+    if (wanted.length > 1 && known.includes(wanted)) return [{ name, rank: 1 }];
+    const off = Math.min(typos(wanted, known), typos(wanted, known.slice(0, wanted.length)));
+    return off <= allowed ? [{ name, rank: 1 + off }] : [];
+  }).sort((a, b) => a.rank - b.rank).slice(0, 5).map(({ name }) => name);
+}
