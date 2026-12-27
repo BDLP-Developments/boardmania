@@ -96,6 +96,7 @@ async function readGroup(db, id, name) {
   return { name, plays, games: games.results.map(row => ({ name: row.name_key, tags: JSON.parse(row.tags) })), pieces: pieces.results };
 }
 
+const sameResult = (a, b) => ['players', 'winners', 'team'].every(key => JSON.stringify(a[key]) === JSON.stringify(b[key]));
 const sameName = (a, b) => a.toLowerCase() === b.toLowerCase();
 const playedIn = (play, name) => play.players.some(player => sameName(player, name));
 
@@ -157,8 +158,13 @@ async function handle(request, db) {
     const body = await readBody(request);
     const details = readPlay(body);
     const tags = body.tags === undefined ? null : readTags(body.tags);
-    // A page that was opened before notes existed doesn't send one, so keep what's there.
-    if (body.note === undefined) details.note = (await readPlays(db, id)).find(play => play.id === match[2])?.note ?? '';
+    // A page that was opened before notes or finishing orders existed doesn't send them, so keep what's there.
+    // The order only stays if the same people still won.
+    if (body.note === undefined || body.places === undefined) {
+      const before = (await readPlays(db, id)).find(play => play.id === match[2]);
+      if (before && body.note === undefined) details.note = before.note;
+      if (before && body.places === undefined && sameResult(before, details)) details.places = before.places;
+    }
     const { meta } = await db.prepare('UPDATE plays SET details = ? WHERE group_id = ? AND id = ?').bind(JSON.stringify(details), id, match[2]).run();
     if (!meta.changes) return send(404, { error: 'Play not found.' });
     if (tags) await saveTags(db, id, details.game, tags).run();
@@ -177,7 +183,11 @@ async function handle(request, db) {
     const { color, shape } = body ?? {};
     const inRange = (value, count) => Number.isInteger(value) && value >= 0 && value < count;
     if (!player || !inRange(color, 8) || !inRange(shape, 6)) return send(400, { error: 'Invalid request.' });
-    if (!(await readPlays(db, id)).some(play => playedIn(play, player))) return send(404, { error: 'That player isn’t in this group any more.' });
+    const plays = await readPlays(db, id);
+    if (!plays.some(play => playedIn(play, player))) return send(404, { error: 'That player isn’t in this group any more.' });
+    // Someone whose games were all removed doesn't need theirs any more.
+    const owner = await db.prepare('SELECT player FROM pieces WHERE group_id = ? AND color = ? AND shape = ?').bind(id, color, shape).first();
+    if (owner && !plays.some(play => playedIn(play, owner.player))) await db.prepare('DELETE FROM pieces WHERE group_id = ? AND player = ?').bind(id, owner.player).run();
     try {
       await db.prepare('INSERT INTO pieces (group_id, player, color, shape) VALUES (?, ?, ?, ?) ON CONFLICT (group_id, player) DO UPDATE SET color = excluded.color, shape = excluded.shape')
         .bind(id, player.toLowerCase(), color, shape).run();

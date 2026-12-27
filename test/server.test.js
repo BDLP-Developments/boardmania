@@ -250,7 +250,13 @@ test('a play can have a finishing order, with the winners in 1st', async () => {
     assert.equal((await save({ places })).status, 400, JSON.stringify(places));
   }
   assert.deepEqual((await save({ team: 'won', places: [1, 1, 1, 1] })).data.places, []);
-  assert.deepEqual((await save({ winners: [], places: [], note: '' })).data.places, []);
+  assert.deepEqual((await save({ winners: [], places: [] })).data.places, []);
+
+  // A page from before this existed doesn't know about the order, so it mustn't wipe it.
+  const { data: play } = await save({ places: [3, 1, 2, 3] });
+  const edit = async more => (await request(`${plays}/${play.id}`, 'PUT', { ...azul, ...more })).data.places;
+  assert.deepEqual(await edit({ date: '2026-02-27' }), [3, 1, 2, 3]);
+  assert.deepEqual(await edit({ winners: ['Kim'] }), []); // Someone else won, so the old order is wrong.
 });
 
 test('a play can have a note, which older pages leave alone', async () => {
@@ -287,6 +293,12 @@ test('a player can choose a piece nobody else has, and keeps it through a new na
   await request(`${group}/plays`, 'POST', { game: 'Azul', date: '2026-02-28', players: ['Lee'], winners: [] });
   await request(`${group}/rename-player`, 'POST', { from: 'Sam', to: 'Lee', merge: true });
   assert.deepEqual((await pieces())[1], { name: 'lee', color: 0, shape: 0 }); // Lee had none.
+
+  const { data: last } = await request(`${group}/plays`, 'POST', { game: 'Azul', date: '2026-02-28', players: ['Gone'], winners: [] });
+  await choose('Gone', 5, 5);
+  assert.equal((await choose('Lee', 5, 5)).status, 409);
+  await request(`${group}/plays/${last.id}`, 'DELETE');
+  assert.equal((await choose('Lee', 5, 5)).status, 200); // Nobody by that name is left.
 });
 
 test('every file the page asks for is served', async () => {
