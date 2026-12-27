@@ -218,7 +218,7 @@ function assignPieces() {
   const names = group.plays.flatMap(play => play.players);
   // Names just added to a game that's still being logged keep a piece each, too.
   if ($('#log').open) names.push(...draft.names);
-  pieces = dealPieces([...new Set(names.map(same))], group.pieces);
+  pieces = dealPieces([...new Set(names.map(same))], group.pieces ?? []); // An older server doesn't send any.
 }
 
 const lookOf = name => pieces.get(same(name)) || { color: 0, shape: 0 };
@@ -1411,7 +1411,12 @@ function previewPiece() {
 
 async function savePiece() {
   const { name } = openPlayer;
-  await saveToGroup('piece', 'PUT', { name, ...newLook });
+  try {
+    await saveToGroup('piece', 'PUT', { name, ...newLook });
+  } catch (error) {
+    if (await catchUp() && !$('#piece-form').hidden) previewPiece(); // Show what a friend just changed.
+    throw error;
+  }
   if (openPlayer.name === name && $('#players').open && !$('#piece-form').hidden) showPlayer(name);
 }
 
@@ -1773,6 +1778,7 @@ for (const button of ['#player-piece', '#player-repiece']) $(button).addEventLis
 $('#piece-back').addEventListener('click', () => showPlayer(openPlayer.name));
 $('#piece-form').addEventListener('submit', event => {
   event.preventDefault();
+  if ($('#piece-save').hidden) return; // Enter still submits when the button is gone.
   busy($('#piece-save'), savePiece, error => { $('#piece-error').textContent = error.message; });
 });
 $('#player-edit').addEventListener('click', editPlayer);
