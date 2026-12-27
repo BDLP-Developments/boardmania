@@ -397,7 +397,11 @@ function render() {
   renderTagFilter();
   renderRace();
   renderNights();
-  if ($('#rivals').open) showRivals(); // Someone may have a new name, or be gone.
+  if ($('#rivals').open) { // Someone may have a new name, or be gone.
+    const inGrid = $('#rival-grid').contains(document.activeElement);
+    showRivals();
+    if (inGrid) $('#duel-0').focus({ preventScroll: true }); // The square they were on was redrawn.
+  }
 }
 
 // ---------- Getting around ----------
@@ -633,7 +637,7 @@ function startEdit(play) {
     winners: new Set(play.team ? [] : play.winners.map(same)),
     ending: play.team || (play.winners.length ? '' : 'nobody'),
     scores: new Map(play.scores.flatMap((score, index) => (score === null ? [] : [[same(play.players[index]), String(score)]]))),
-    note: play.note,
+    note: play.note ?? '',
     ordering: places.length > 0,
     places: new Map(places.map((place, index) => [same(play.players[index]), String(place)])),
     placesBefore: places.map((place, index) => [same(play.players[index]), String(place)]),
