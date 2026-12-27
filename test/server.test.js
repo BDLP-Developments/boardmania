@@ -305,6 +305,14 @@ test('a player can choose a piece nobody else has, and keeps it through a new na
   await request(`${group}/plays/${again.id}`, 'DELETE');
   await request(`${group}/rename-player`, 'POST', { from: 'Lee', to: 'Gone' });
   assert.deepEqual((await pieces()).find(({ name }) => name === 'gone'), { name: 'gone', color: 5, shape: 5 }); // Lee's, not the old one.
+
+  // Replaced in their only game by a new name, then renamed back.
+  const { data: typo } = await request(`${group}/plays`, 'POST', { game: 'Azul', date: '2026-03-01', players: ['Bob'], winners: [] });
+  await choose('Bob', 7, 5);
+  await request(`${group}/plays/${typo.id}`, 'DELETE');
+  await request(`${group}/plays`, 'POST', { game: 'Azul', date: '2026-03-01', players: ['Bobby'], winners: [] });
+  await request(`${group}/rename-player`, 'POST', { from: 'Bobby', to: 'Bob' });
+  assert.deepEqual((await pieces()).find(({ name }) => name === 'bob'), { name: 'bob', color: 7, shape: 5 });
 });
 
 test('each player has one rating per game, which follows them to a new name', async () => {
