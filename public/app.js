@@ -563,10 +563,17 @@ function gameChip(game) {
   const chip = element('button', '', game);
   chip.type = 'button';
   chip.addEventListener('click', () => {
+    // Types they just picked still count if this is the game they were asked about.
+    const asked = chip.closest('#game-matches') || same(game) === same(draft.game || spelling($('#game').value.trim()));
+    if (asked && !tagsOf(group, game).length) {
+      draft.addTag();
+      if (draft.tags.length > 8) return logError('A game can have up to 8 types.');
+    } else {
+      draft.tags.length = 0;
+      draft.addTag = fillTagPicker($('#log-tags'), draft.tags);
+    }
     $('#game').value = '';
     draft.game = game;
-    draft.tags.length = 0;
-    draft.addTag = fillTagPicker($('#log-tags'), draft.tags);
     goToStep(2);
   });
   return chip;
@@ -715,8 +722,10 @@ async function nextStep() {
     const typed = $('#game').value.trim();
     if (typed) draft.game = spelling(typed);
     if (!draft.game) { logError('Pick a game or type its name.'); $('#game').focus(); return; }
-    if (typed && !$('#log-tags').hidden) draft.addTag();
-    if (draft.tags.length > 8) return logError('A game can have up to 8 types.');
+    if (typed && !$('#log-tags').hidden) {
+      draft.addTag();
+      if (draft.tags.length > 8) return logError('A game can have up to 8 types.');
+    }
     goToStep(2);
   } else if (draft.step === 2) {
     addPlayers();
