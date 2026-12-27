@@ -1,71 +1,29 @@
-const http = require('node:http');
-const fs = require('node:fs');
-const path = require('node:path');
-const { randomBytes } = require('node:crypto');
+// The API, run as a Cloudflare Worker. Cloudflare serves the files in public/ itself,
+// with the headers in public/_headers, so only other addresses reach this code.
 
-const dataDir = process.env.DATA_DIR || path.join(__dirname, 'data');
-const dataFile = path.join(dataDir, 'groups.json');
-const port = Number(process.env.PORT ?? 3000);
-const assets = {
-  '/': ['index.html', 'text/html; charset=utf-8'],
-  '/app.js': ['app.js', 'text/javascript; charset=utf-8'],
-  '/styles.css': ['styles.css', 'text/css; charset=utf-8'],
-  '/icon.svg': ['icon.svg', 'image/svg+xml'],
-  '/chevron.svg': ['chevron.svg', 'image/svg+xml'],
-  '/fonts/lilita-one.woff2': ['fonts/lilita-one.woff2', 'font/woff2'],
-  '/fonts/nunito.woff2': ['fonts/nunito.woff2', 'font/woff2'],
+const headers = {
+  'Content-Type': 'application/json; charset=utf-8',
+  'Cache-Control': 'no-store',
+  'X-Content-Type-Options': 'nosniff',
+  'Referrer-Policy': 'no-referrer',
 };
 
-fs.mkdirSync(dataDir, { recursive: true });
-let groups = {};
-if (fs.existsSync(dataFile)) {
-  groups = JSON.parse(fs.readFileSync(dataFile, 'utf8'));
-  for (const group of Object.values(groups)) group.plays = group.plays.map(upgradePlay);
+function send(status, data) {
+  return new Response(JSON.stringify(data), { status, headers });
 }
 
-// Games logged before ties, team games and scores had one `winner`, or '' for nobody.
-function upgradePlay({ winner, ...play }) {
-  return play.winners ? play : { ...play, winners: winner ? [winner] : [], team: '', scores: [] };
+function randomId(bytes) {
+  return [...crypto.getRandomValues(new Uint8Array(bytes))].map(byte => byte.toString(16).padStart(2, '0')).join('');
 }
 
-// Saves the new groups before they replace the ones in memory, so a failed
-// save changes nothing and trying again can't add the same thing twice.
-function save(next) {
-  const temporary = `${dataFile}.tmp`;
-  fs.writeFileSync(temporary, JSON.stringify(next), { mode: 0o600 });
-  fs.renameSync(temporary, dataFile);
-  groups = next;
-}
-
-function savePlays(id, plays) {
-  save({ ...groups, [id]: { ...groups[id], plays } });
-}
-
-function send(res, status, data) {
-  res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
-  res.end(JSON.stringify(data));
-}
-
-function readBody(req) {
-  return new Promise((resolve, reject) => {
-    let body = '';
-    req.setEncoding('utf8');
-    req.on('data', chunk => {
-      body += chunk;
-      if (body.length > 16384) {
-        reject(new Error('Request is too large.'));
-        req.destroy();
-      }
-    });
-    req.on('end', () => {
-      try {
-        resolve(JSON.parse(body));
-      } catch {
-        reject(Object.assign(new Error('Invalid request.'), { status: 400 }));
-      }
-    });
-    req.on('error', reject);
-  });
+async function readBody(request) {
+  const body = await request.text();
+  if (body.length > 16384) throw Object.assign(new Error('Request is too large.'), { status: 413 });
+  try {
+    return JSON.parse(body);
+  } catch {
+    throw Object.assign(new Error('Invalid request.'), { status: 400 });
+  }
 }
 
 function text(value, max) {
@@ -97,76 +55,65 @@ function readPlay(body) {
   return { game, date, players, winners, team, scores };
 }
 
-const server = http.createServer(async (req, res) => {
-  res.setHeader('X-Content-Type-Options', 'nosniff');
-  res.setHeader('Referrer-Policy', 'no-referrer');
-  res.setHeader('Content-Security-Policy', "default-src 'self'; style-src 'self'; script-src 'self'; base-uri 'none'; frame-ancestors 'none'");
-  let url;
-  try {
-    url = new URL(req.url, 'http://localhost');
-  } catch {
-    send(res, 400, { error: 'Invalid request.' });
-    return;
+// Games logged before ties, team games and scores had one `winner`, or '' for nobody.
+function upgradePlay({ winner, ...play }) {
+  return play.winners ? play : { ...play, winners: winner ? [winner] : [], team: '', scores: [] };
+}
+
+// Every game is one row, so two people logging at once can't overwrite each other.
+async function readPlays(db, groupId) {
+  const { results } = await db.prepare('SELECT id, details FROM plays WHERE group_id = ? ORDER BY position').bind(groupId).all();
+  return results.map(row => upgradePlay({ id: row.id, ...JSON.parse(row.details) }));
+}
+
+async function handle(request, db) {
+  const { method } = request;
+  const url = new URL(request.url);
+  const origin = request.headers.get('Origin');
+  if (method !== 'GET' && origin && origin !== url.origin) return send(403, { error: 'Request origin not allowed.' });
+
+  if (method === 'POST' && url.pathname === '/api/groups') {
+    const body = await readBody(request);
+    const name = text(body?.name, 60);
+    if (!name) return send(400, { error: 'Enter a group name.' });
+    const id = randomId(24);
+    await db.prepare('INSERT INTO groups (id, name) VALUES (?, ?)').bind(id, name).run();
+    return send(201, { id, name, plays: [] });
   }
 
-  if (req.method === 'GET' && assets[url.pathname]) {
-    const [file, type] = assets[url.pathname];
-    res.writeHead(200, { 'Content-Type': type, 'Cache-Control': type === 'font/woff2' ? 'public, max-age=604800' : 'no-cache' });
-    fs.createReadStream(path.join(__dirname, 'public', file)).pipe(res);
-    return;
-  }
+  const match = url.pathname.match(/^\/api\/groups\/([a-f0-9]{48})(?:\/plays(?:\/([a-f0-9]{24}))?)?$/);
+  const group = match && await db.prepare('SELECT name FROM groups WHERE id = ?').bind(match[1]).first();
+  if (!group) return send(404, { error: 'Group not found.' });
+  const id = match[1];
 
-  if (req.method !== 'GET' && req.headers.origin) {
+  if (method === 'GET' && !url.pathname.includes('/plays')) {
+    return send(200, { name: group.name, plays: await readPlays(db, id) });
+  }
+  if (method === 'POST' && url.pathname.endsWith('/plays')) {
+    const body = await readBody(request);
+    const playId = body?.id ?? randomId(12);
+    if (typeof playId !== 'string' || !/^[a-f0-9]{24}$/.test(playId)) return send(400, { error: 'Invalid request.' });
+    const details = readPlay(body);
+    // The page picks the id, so a retry after a lost reply updates the game instead of adding it again.
+    await db.prepare('INSERT INTO plays (group_id, id, details) VALUES (?, ?, ?) ON CONFLICT (group_id, id) DO UPDATE SET details = excluded.details')
+      .bind(id, playId, JSON.stringify(details)).run();
+    return send(201, { id: playId, ...details });
+  }
+  if (method === 'DELETE' && match[2]) {
+    const { meta } = await db.prepare('DELETE FROM plays WHERE group_id = ? AND id = ?').bind(id, match[2]).run();
+    return meta.changes ? send(200, { ok: true }) : send(404, { error: 'Play not found.' });
+  }
+  return send(404, { error: 'Not found.' });
+}
+
+export default {
+  async fetch(request, env) {
     try {
-      if (new URL(req.headers.origin).host !== req.headers.host) {
-        send(res, 403, { error: 'Request origin not allowed.' });
-        return;
-      }
-    } catch {
-      send(res, 403, { error: 'Request origin not allowed.' });
-      return;
+      return await handle(request, env.DB);
+    } catch (error) {
+      if (error.status) return send(error.status, { error: error.message });
+      console.error(error);
+      return send(500, { error: 'Something went wrong. Please try again.' });
     }
-  }
-
-  try {
-    if (req.method === 'POST' && url.pathname === '/api/groups') {
-      const body = await readBody(req);
-      const name = text(body?.name, 60);
-      if (!name) return send(res, 400, { error: 'Enter a group name.' });
-      const id = randomBytes(24).toString('hex');
-      save({ ...groups, [id]: { name, plays: [] } });
-      return send(res, 201, { id, ...groups[id] });
-    }
-
-    const match = url.pathname.match(/^\/api\/groups\/([a-f0-9]{48})(?:\/plays(?:\/([a-f0-9]{24}))?)?$/);
-    if (!match || !Object.hasOwn(groups, match[1])) return send(res, 404, { error: 'Group not found.' });
-    const id = match[1];
-
-    if (req.method === 'GET' && !url.pathname.includes('/plays')) {
-      return send(res, 200, groups[id]);
-    }
-    if (req.method === 'POST' && url.pathname.endsWith('/plays')) {
-      const body = await readBody(req);
-      const playId = body?.id ?? randomBytes(12).toString('hex');
-      if (typeof playId !== 'string' || !/^[a-f0-9]{24}$/.test(playId)) return send(res, 400, { error: 'Invalid request.' });
-      const play = { id: playId, ...readPlay(body) };
-      const { plays } = groups[id];
-      // The page picks the id, so a retry after a lost reply updates the game instead of adding it again.
-      const known = plays.some(entry => entry.id === playId);
-      savePlays(id, known ? plays.map(entry => (entry.id === playId ? play : entry)) : [...plays, play]);
-      return send(res, 201, play);
-    }
-    if (req.method === 'DELETE' && match[2]) {
-      const { plays } = groups[id];
-      if (!plays.some(play => play.id === match[2])) return send(res, 404, { error: 'Play not found.' });
-      savePlays(id, plays.filter(play => play.id !== match[2]));
-      return send(res, 200, { ok: true });
-    }
-    return send(res, 404, { error: 'Not found.' });
-  } catch (error) {
-    if (!res.destroyed) send(res, error.status || 500, { error: error.status ? error.message : 'Something went wrong. Please try again.' });
-    if (!error.status) console.error(error);
-  }
-});
-
-server.listen(port, () => console.log(`Boardmania is running on http://localhost:${server.address().port}`));
+  },
+};
