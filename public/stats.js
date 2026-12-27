@@ -173,8 +173,12 @@ function beat(play, a, b, by) {
 
 // What happened in the games two people both played. `wins` has how often each beat the other.
 function headToHead(plays, a, b, by = 'wins') {
-  const both = inOrder(plays).filter(({ players }) => [a, b].every(name => players.some(player => same(player) === same(name))));
-  return { together: both.length, wins: [both.filter(play => beat(play, a, b, by)).length, both.filter(play => beat(play, b, a, by)).length], last: both.at(-1) || null };
+  const names = [same(a), same(b)];
+  const both = plays.filter(({ players }) => {
+    const there = players.map(same);
+    return names.every(name => there.includes(name));
+  });
+  return { together: both.length, wins: [both.filter(play => beat(play, a, b, by)).length, both.filter(play => beat(play, b, a, by)).length], last: inOrder(both).at(-1) || null };
 }
 
 // The two who have beaten each other the most, back and forth. Null if nobody has met.

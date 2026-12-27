@@ -397,6 +397,7 @@ function render() {
   renderTagFilter();
   renderRace();
   renderNights();
+  if ($('#rivals').open) showRivals(); // Someone may have a new name, or be gone.
 }
 
 // ---------- Getting around ----------
@@ -1497,18 +1498,20 @@ function viewInWords() {
 function showRivals() {
   const plays = playsInView();
   const names = standings(plays).map(({ name }) => name);
-  const pair = biggestRivalry(plays)?.names || names;
   const enough = names.length > 1;
+  // When it's already open, stay with the two they were looking at.
+  const kept = $('#rivals').open && duel.map(name => names.find(other => same(other) === same(name)));
+  const pair = kept && kept.length && kept.every(Boolean) ? kept : biggestRivalry(plays)?.names || names;
   $('#rivals-period').textContent = enough ? viewInWords() : `${viewInWords()}: not enough games to compare anyone.`;
   for (const part of ['.duel', '#duel-words', '.grid-head', '.grid-scroll', '#grid-hint']) $(`#rivals ${part}`).hidden = !enough;
   if (enough) {
     [0, 1].forEach(side => {
-      $(`#duel-${side}`).replaceChildren(...names.map(name => element('option', '', name)));
+      $(`#duel-${side}`).replaceChildren(...names.map(choice));
       $(`#duel-${side}`).value = pair[side];
     });
     renderRivals();
   }
-  $('#rivals').showModal();
+  if (!$('#rivals').open) $('#rivals').showModal();
 }
 
 function renderRivals() {
@@ -1533,18 +1536,23 @@ function renderRivals() {
     cell.append(piece(name));
     return cell;
   }));
+  const met = new Map(); // Each pair is worked out once and read both ways.
+  names.forEach((row, index) => names.slice(index + 1).forEach(column => {
+    const { together: games, wins: [won, lost] } = headToHead(plays, row, column, by);
+    if (games) met.set(row, new Map(met.get(row)).set(column, [won, lost])).set(column, new Map(met.get(column)).set(row, [lost, won]));
+  }));
   $('#rival-grid').replaceChildren(head, ...names.map(row => {
     const line = element('tr');
     const label = element('th', '', row);
     label.scope = 'row';
     line.append(label, ...names.map(column => {
       const cell = element('td');
-      if (row === column) return cell;
-      const { together: met, wins: [won, lost] } = headToHead(plays, row, column, by);
-      if (!met) return cell;
+      const result = met.get(row)?.get(column);
+      if (!result) return cell;
+      const [won, lost] = result;
       const button = element('button', won > lost ? 'ahead' : '', `${won}–${lost}`);
       button.type = 'button';
-      button.setAttribute('aria-label', `${row} beat ${column} ${won} to ${lost}`);
+      button.setAttribute('aria-label', `${row} ${won}, ${column} ${lost}`);
       button.setAttribute('aria-pressed', row === a && column === b);
       button.addEventListener('click', () => {
         $('#duel-0').value = row;
