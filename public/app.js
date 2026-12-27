@@ -1266,9 +1266,6 @@ function showPlayer(name) {
   $('#player-piece').replaceChildren(piece(player.name));
   $('#player-name-title').textContent = player.name;
   renderPlayerWords(player);
-  const { plays, average } = averagePlace(group.plays, player.name);
-  $('#player-average').hidden = !plays;
-  $('#player-average').textContent = `Average place ${average.toFixed(1)}, from ${count(plays, 'game')}`;
   renderWeb(player.name);
   const theirs = group.plays.filter(play => play.players.some(other => same(other) === same(player.name)));
   const games = gamesPlayed(theirs).filter(({ name: game }) => resultsIn(group.plays, player.name, game).length);
@@ -1284,13 +1281,19 @@ function renderPlayerWords(player) {
   const titles = titlesOf(group.plays, player.name);
   $('#player-titles').hidden = !titles.length;
   $('#player-titles').textContent = `Champion of ${list(titles.length > 4 ? [...titles.slice(0, 3), `${titles.length - 3} more`] : titles)}`;
+  const { plays, average } = averagePlace(group.plays, player.name);
+  $('#player-average').hidden = !plays;
+  $('#player-average').textContent = `Average place ${average.toFixed(1)}, from ${count(plays, 'game')}`;
 }
 
 // Keeps the player who's open up to date, unless a friend gave them another name.
 function refreshPlayer() {
   if (!$('#players').open || $('#player-page').hidden) return;
   const player = standings(group.plays).find(({ name }) => same(name) === same(openPlayer.name));
-  if (player) renderPlayerWords(player);
+  if (!player) return;
+  renderPlayerWords(player);
+  renderWeb(player.name);
+  if (!$('#progress').hidden) renderProgress();
 }
 
 const WEB_SPOKES = 8;
