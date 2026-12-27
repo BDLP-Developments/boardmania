@@ -13,6 +13,7 @@ let draft = null;
 let openPlay = null;
 let openPlayer = null; // the player whose page is open
 let openGame = ''; // the game whose page is open
+let savingStars = false; // whether a rating is on its way
 let openTags = []; // the types picked for it so far
 let addOpenTag = null; // adds a type that's still in the box
 let newLook = null; // the color and shape they're choosing
@@ -396,6 +397,7 @@ function render() {
   renderTagFilter();
   renderRace();
   renderNights();
+  refreshGames();
   if ($('#rivals').open) { // Someone may have a new name, or be gone.
     const inGrid = $('#rival-grid').contains(document.activeElement);
     showRivals();
@@ -979,7 +981,7 @@ async function nextStep() {
     if (saving.editing) {
       setPlays(group.plays.map(entry => (entry.id === play.id ? play : entry)));
       toast(`${play.game} is updated.`);
-      catchUp(); // For who changed it and when.
+      catchUp(); // For who changed it and when, and for its ratings if the name changed.
       return;
     }
     setPlays([...group.plays.filter(entry => entry.id !== play.id), play]);
@@ -1064,7 +1066,8 @@ async function removePlay() {
 
 // ---------- Games ----------
 
-function showGames() {
+function renderGames() {
+  const focused = [...$('#game-list').children].findIndex(item => item.contains(document.activeElement));
   $('#game-list').replaceChildren(...gamesPlayed(group.plays).map(({ name, plays }) => {
     const item = element('li');
     const button = element('button');
@@ -1080,6 +1083,11 @@ function showGames() {
     item.append(button);
     return item;
   }));
+  $('#game-list').children[focused]?.firstChild.focus();
+}
+
+function showGames() {
+  renderGames();
   showPart('#games-all', '#games-title');
 }
 
@@ -1124,20 +1132,23 @@ function renderStars() {
   const ratings = ratingsOf(group, game);
   const mine = ratings.find(({ name }) => name === me)?.stars || 0;
   const average = averageStars(ratings);
+  const focused = [...$('#my-stars').children].indexOf(document.activeElement);
   $('#stars-title').textContent = average ? `${average.toFixed(1)} stars from ${count(ratings.length, 'player')}` : 'Did you like it?';
   $('#my-stars').replaceChildren(...[1, 2, 3, 4, 5].map(stars => {
     const button = element('button');
     button.type = 'button';
+    button.disabled = savingStars;
     button.setAttribute('aria-label', count(stars, 'star'));
     button.setAttribute('aria-pressed', stars === mine);
     button.append(star(stars <= mine));
     button.addEventListener('click', () => {
-      const rate = name => name && busy(button, () => saveStars(game, name, stars === mine && name === me ? 0 : stars), error => { $('#game-error').textContent = error.message; });
+      const rate = name => name && saveStars(game, name, stars === mine && name === me ? 0 : stars);
       if (me) rate(me);
       else askWhoIAm(rate);
     });
     return button;
   }));
+  if (focused >= 0) $('#my-stars').children[focused].focus();
   $('#stars-as').hidden = !me;
   $('#stars-as span').textContent = mine ? `Your rating, ${me}. Tap it again to take it back.` : `Tap to rate it as ${me}.`;
   $('#all-stars').replaceChildren(...ratings.map(({ name, stars }) => {
@@ -1151,12 +1162,32 @@ function renderStars() {
   }));
 }
 
+// One at a time, so that the last star they tapped is the one that counts.
 async function saveStars(game, name, stars) {
+  if (savingStars) return;
+  let problem = '';
   $('#game-error').textContent = '';
-  await saveToGroup('rating', 'PUT', { game, name, stars });
-  if (openGame !== game || !group) return;
+  savingStars = true;
   renderStars();
+  try {
+    await saveToGroup('rating', 'PUT', { game, name, stars });
+  } catch (error) {
+    problem = error.message;
+    await catchUp(); // A friend may have changed their name.
+  }
+  savingStars = false;
+  if (!group) return;
+  refreshGames();
+  if (openGame !== game || !$('#games').open || $('#game-page').hidden) return; // They went on to something else.
+  $('#game-error').textContent = problem;
   $(`#my-stars button:nth-child(${stars || 1})`).focus();
+}
+
+// Redraws what can change in the games while they're looking.
+function refreshGames() {
+  if (!$('#games').open) return;
+  if (!$('#games-all').hidden) renderGames();
+  if (!$('#game-page').hidden) renderStars();
 }
 
 function editTags() {
