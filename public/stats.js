@@ -176,3 +176,22 @@ function ratingsOf(group, game) {
 function averageStars(ratings) {
   return ratings.length ? ratings.reduce((sum, { stars }) => sum + stars, 0) / ratings.length : null;
 }
+
+const TASTE_GAMES = 3; // Fewer than this in common says too little.
+
+// How alike two people's ratings are, from 0 (always as far apart as can be) to 100 (always the same).
+// This is the only place that decides what a match is, so change it here.
+function tasteMatch(group, a, b) {
+  const both = gamesPlayed(group.plays).flatMap(({ name }) => {
+    const ratings = ratingsOf(group, name);
+    const stars = [a, b].map(player => ratings.find(rating => same(rating.name) === same(player))?.stars);
+    return stars.includes(undefined) ? [] : [{ game: name, stars, apart: Math.abs(stars[0] - stars[1]) }];
+  });
+  const apart = both.reduce((sum, entry) => sum + entry.apart, 0) / (both.length || 1);
+  return {
+    score: both.length < TASTE_GAMES ? null : Math.round(100 - (apart / 4) * 100),
+    missing: Math.max(0, TASTE_GAMES - both.length),
+    loved: both.filter(({ stars }) => Math.min(...stars) >= 4).map(({ game }) => game),
+    split: both.filter(entry => entry.apart >= 2).sort((x, y) => y.apart - x.apart).map(({ game, stars }) => ({ game, stars })),
+  };
+}
