@@ -182,6 +182,7 @@
     </div>
     <div id="player-page" hidden>
       <div class="player-head"><button id="player-piece" type="button" aria-label="Change this piece"></button><div><h2 id="player-name-title" tabindex="-1"></h2><p id="player-wins"></p><p id="player-average"></p></div></div>
+      <p id="player-titles" class="player-titles"></p>
       <h3 id="web-title">Wins by type of game</h3>
       <div id="web"></div>
       <section id="progress" hidden>
@@ -229,6 +230,11 @@
       <h2 id="game-title" tabindex="-1"></h2>
       <p id="game-plays"></p>
       <p id="game-tags" class="tags"></p>
+      <div id="game-champion" class="champion">
+        <span id="champion-pieces"></span>
+        <div><h3 id="champion-title"></h3><p id="champion-words"></p></div>
+      </div>
+      <p id="champion-rule" class="champion-rule">The last to win holds the title, and a tie shares it. Solo and team games don’t count.</p>
       <h3 id="stars-title"></h3>
       <div id="my-stars" class="my-stars" role="group" aria-labelledby="stars-title"></div>
       <p id="stars-as" class="stars-as"><span></span> <button id="stars-other" type="button">Not you?</button></p>

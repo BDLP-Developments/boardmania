@@ -993,7 +993,8 @@ function showGames() {
     const stars = averageStars(ratingsOf(group, name));
     const more = [stars && `★ ${stars.toFixed(1)}`, ...tags].filter(Boolean);
     if (more.length) words.append(element('small', '', more.join(', ')));
-    button.append(words, element('span', '', count(plays, 'play')));
+    const champions = championsOf(group.plays, name);
+    button.append(champions.length === 1 ? piece(champions[0].name, 'on') : die(champions.length > 1), words, element('span', '', count(plays, 'play')));
     button.addEventListener('click', () => showGame(name));
     item.append(button);
     return item;
@@ -1011,8 +1012,23 @@ function showGame(name) {
   $('#game-tags').replaceChildren(...tags.map(tag => element('span', '', tag)));
   $('#game-retag').textContent = tags.length ? 'Change its types' : 'Say what type of game it is';
   $('#game-error').textContent = '';
+  renderChampion();
   renderStars();
   showPart('#game-page', '#game-title');
+}
+
+function renderChampion() {
+  const champions = championsOf(group.plays, openGame);
+  $('#game-champion').hidden = $('#champion-rule').hidden = !champions.length;
+  if (!champions.length) return;
+  const names = champions.map(({ name }) => name);
+  $('#champion-pieces').replaceChildren(...names.slice(0, 3).map(name => piece(name, 'on')));
+  $('#champion-title').textContent = names.length > 1 ? `${list(names)} share the title` : `${names[0]} is the champion`;
+  const [{ since, defended }] = champions;
+  const often = ['', ', defended once', ', defended twice'][defended] ?? `, defended ${defended} times`;
+  if (names.length === 1) $('#champion-words').textContent = `Since ${onDay(since)}${often}.`;
+  else if (champions.every(champion => champion.since === since)) $('#champion-words').textContent = `Since ${onDay(since)}.`;
+  else $('#champion-words').textContent = `${champions.map(champion => `${champion.name} since ${onDay(champion.since)}`).join('; ')}.`;
 }
 
 function star(filled) {
@@ -1101,6 +1117,9 @@ function showPlayer(name) {
   $('#player-piece').replaceChildren(piece(player.name));
   $('#player-name-title').textContent = player.name;
   $('#player-wins').textContent = `${count(player.wins, 'win')} in ${count(player.plays, 'game')}`;
+  const titles = titlesOf(group.plays, player.name);
+  $('#player-titles').hidden = !titles.length;
+  $('#player-titles').textContent = `Champion of ${list(titles.length > 4 ? [...titles.slice(0, 3), `${titles.length - 3} more`] : titles)}`;
   const { plays, average } = averagePlace(group.plays, player.name);
   $('#player-average').hidden = !plays;
   $('#player-average').textContent = `Average place ${average.toFixed(1)}, from ${count(plays, 'game')}`;

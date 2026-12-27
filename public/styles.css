@@ -284,6 +284,15 @@ dialog::backdrop { background: #2b1740b3; }
 .tags { margin-top: 14px; display: flex; flex-wrap: wrap; gap: 8px; }
 .tags:empty { display: none; }
 .tags span { padding: 5px 12px; border-radius: 10px; background: var(--lilac); font-weight: 800; }
+.champion { display: flex; align-items: center; gap: 14px; margin-top: 22px; }
+.champion > span { display: flex; flex: none; }
+.champion .piece { width: 40px; height: 70px; }
+.champion .piece + .piece { margin-left: -10px; }
+.champion h3 { margin: 0; font: 400 21px/1.15 var(--title); overflow-wrap: anywhere; }
+.champion-rule { margin-top: 6px; color: var(--soft); font-size: 15px; }
+.player-titles { margin-top: 14px; padding: 10px 14px; border-radius: 14px; background: #fff1b8; font-weight: 800; }
+.game-list .die { width: 30px; height: 52px; padding: 16px 2px 7px; }
+.game-list .die.crowned { padding: 0; }
 .star { display: block; width: 100%; height: 100%; fill: #fff; stroke: var(--ink); stroke-width: 1.6; stroke-linejoin: round; overflow: visible; }
 .star.filled { fill: #ffc61a; }
 .my-stars { display: flex; gap: 6px; margin-top: 8px; }
