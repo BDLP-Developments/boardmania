@@ -569,8 +569,10 @@ function gameChip(game) {
   const chip = element('button', '', game);
   chip.type = 'button';
   chip.addEventListener('click', () => {
-    // Types they just picked still count if this is the game they were asked about.
-    const asked = chip.closest('#game-matches') || same(game) === same(draft.game || spelling($('#game').value.trim()));
+    // Types they just picked still count if they were asked about this game, and still can see the question.
+    const typed = $('#game').value.trim();
+    const meant = [spelling(typed), ...matchingGames(group.plays, typed)].some(name => same(name) === same(game));
+    const asked = same(game) === same(draft.game) || (meant && !$('#log-tags').hidden);
     if (asked && !tagsOf(group, game).length) {
       draft.addTag();
       if (draft.tags.length > 8) return logError('A game can have up to 8 types.');
