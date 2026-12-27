@@ -1162,9 +1162,10 @@ function renderStars() {
   }));
 }
 
-// One at a time, so that the last star they tapped is the one that counts.
+// One at a time, so that two quick taps can't overtake each other.
 async function saveStars(game, name, stars) {
   if (savingStars) return;
+  const id = groupId;
   let problem = '';
   $('#game-error').textContent = '';
   savingStars = true;
@@ -1178,9 +1179,10 @@ async function saveStars(game, name, stars) {
   savingStars = false;
   if (!group) return;
   refreshGames();
-  if (openGame !== game || !$('#games').open || $('#game-page').hidden) return; // They went on to something else.
+  if (groupId !== id || openGame !== game || !$('#games').open || $('#game-page').hidden) return; // They went on to something else.
   $('#game-error').textContent = problem;
-  $(`#my-stars button:nth-child(${stars || 1})`).focus();
+  const focused = document.activeElement; // Saving takes the focus off the stars, so give it back unless it moved on.
+  if (focused === document.body || focused === $('#games') || $('#my-stars').contains(focused)) $(`#my-stars button:nth-child(${stars || 1})`).focus();
 }
 
 // Redraws what can change in the games while they're looking.
