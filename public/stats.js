@@ -56,6 +56,58 @@ function tagsInUse(group) {
   return [...tags.values()].sort((a, b) => b.games - a.games || a.tag.localeCompare(b.tag)).map(({ tag }) => tag);
 }
 
+// A name without capitals, accents, spaces or punctuation (but with symbols, as in "Uno+"), so "Ticket-to-Ride" and "ticket to ride" are alike.
+function plain(name) {
+  // Only Latin, Greek and Cyrillic accents go. In Japanese or Hindi, say, the marks make it another word.
+  return name.normalize('NFD').toLowerCase().replace(/[\u0300-\u036f\ufe0e\ufe0f]|[^\p{L}\p{M}\p{N}\p{S}]/gu, '');
+}
+
+// How many letters you'd have to add, drop, change or swap with a neighbour to get from one word to the other.
+function typos(a, b) {
+  const rows = [Array.from({ length: b.length + 1 }, (_, index) => index)];
+  for (let i = 1; i <= a.length; i++) {
+    rows.push([i]);
+    for (let j = 1; j <= b.length; j++) {
+      const swapped = i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1] ? rows[i - 2][j - 2] + 1 : Infinity;
+      rows[i].push(Math.min(rows[i - 1][j] + 1, rows[i][j - 1] + 1, rows[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1), swapped));
+    }
+  }
+  return rows[a.length][b.length];
+}
+
+// Past games that could be what they're typing, best first. Forgives a typo or two in longer names.
+function matchingGames(plays, typed) {
+  const wanted = plain(typed);
+  if (!wanted) return [];
+  const allowed = wanted.length < 4 ? 0 : wanted.length < 8 ? 1 : 2;
+  return gamesPlayed(plays).flatMap(({ name }) => {
+    const known = plain(name);
+    if (known.startsWith(wanted)) return [{ name, rank: 0 }];
+    if (wanted.length > 1 && known.includes(wanted)) return [{ name, rank: 1 }];
+    const off = Math.min(typos(wanted, known), typos(wanted, known.slice(0, wanted.length)));
+    return off <= allowed ? [{ name, rank: 1 + off }] : [];
+  }).sort((a, b) => a.rank - b.rank).slice(0, 5).map(({ name }) => name);
+}
+
+// Oldest first. Games on the same day stay in the order they were logged.
+function inOrder(plays) {
+  return plays.map((play, index) => ({ play, index }))
+    .sort((a, b) => a.play.date.localeCompare(b.play.date) || a.index - b.index)
+    .map(({ play }) => play);
+}
+
+// Wins in a row, over the games someone played. A tie or a team win keeps a streak going, because it counts as a win.
+function streaksOf(plays, name) {
+  let current = 0;
+  let best = 0;
+  for (const play of inOrder(plays)) {
+    if (!play.players.some(player => same(player) === same(name))) continue;
+    current = wonBy(play, name) ? current + 1 : 0;
+    best = Math.max(best, current);
+  }
+  return { current, best };
+}
+
 // How often a player wins each type of game. A game with two types counts for both.
 function winsByTag(group, name) {
   const tags = new Map();
@@ -100,13 +152,6 @@ function placeOf(play, name) {
 function averagePlace(plays, name) {
   const places = plays.map(play => placeOf(play, name)).filter(place => place !== null);
   return { plays: places.length, average: places.reduce((sum, place) => sum + place, 0) / (places.length || 1) };
-}
-
-// Oldest first. Games on the same day stay in the order they were logged.
-function inOrder(plays) {
-  return plays.map((play, index) => ({ play, index }))
-    .sort((a, b) => a.play.date.localeCompare(b.play.date) || a.index - b.index)
-    .map(({ play }) => play);
 }
 
 // How someone did each time they played a game, oldest first, leaving out plays with neither a place nor a score.
@@ -194,38 +239,6 @@ function tasteMatch(group, a, b) {
     loved: both.filter(({ stars }) => Math.min(...stars) >= 4).map(({ game }) => game),
     split: both.filter(entry => entry.apart >= 2).sort((x, y) => y.apart - x.apart).map(({ game, stars }) => ({ game, stars })),
   };
-}
-
-// A name without capitals, accents, spaces or punctuation, so "Ticket-to-Ride" and "ticket to ride" are alike.
-function plain(name) {
-  return name.normalize('NFD').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
-}
-
-// How many letters you'd have to add, drop, change or swap with a neighbour to get from one word to the other.
-function typos(a, b) {
-  const rows = [Array.from({ length: b.length + 1 }, (_, index) => index)];
-  for (let i = 1; i <= a.length; i++) {
-    rows.push([i]);
-    for (let j = 1; j <= b.length; j++) {
-      const swapped = i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1] ? rows[i - 2][j - 2] + 1 : Infinity;
-      rows[i].push(Math.min(rows[i - 1][j] + 1, rows[i][j - 1] + 1, rows[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1), swapped));
-    }
-  }
-  return rows[a.length][b.length];
-}
-
-// Past games that could be what they're typing, best first. Forgives a typo or two in longer names.
-function matchingGames(plays, typed) {
-  const wanted = plain(typed);
-  if (!wanted) return [];
-  const allowed = wanted.length < 4 ? 0 : wanted.length < 8 ? 1 : 2;
-  return gamesPlayed(plays).flatMap(({ name }) => {
-    const known = plain(name);
-    if (known.startsWith(wanted)) return [{ name, rank: 0 }];
-    if (wanted.length > 1 && known.includes(wanted)) return [{ name, rank: 1 }];
-    const off = Math.min(typos(wanted, known), typos(wanted, known.slice(0, wanted.length)));
-    return off <= allowed ? [{ name, rank: 1 + off }] : [];
-  }).sort((a, b) => a.rank - b.rank).slice(0, 5).map(({ name }) => name);
 }
 
 // Who holds the title in a game: whoever won it last, and everyone who tied for that win. Solo games, team games and
