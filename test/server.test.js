@@ -100,6 +100,19 @@ test('a failed save changes nothing, so trying again is safe', async t => {
   assert.deepEqual(Object.keys(JSON.parse(fs.readFileSync(path.join(app.dataDir, 'groups.json'), 'utf8'))), [id]);
 });
 
+test('sending the same game again updates it instead of adding a copy', async t => {
+  const app = await setUp(t);
+  const { request } = app;
+  await app.start();
+  const { data: { id } } = await request('/api/groups', 'POST', { name: 'The Table' });
+  const plays = `/api/groups/${id}/plays`;
+  const chess = { id: 'a1'.repeat(12), game: 'Chess', date: '2026-02-28', players: ['Alex', 'Sam'], winner: 'Sam' };
+  assert.deepEqual((await request(plays, 'POST', chess)).data, chess);
+  assert.equal((await request(plays, 'POST', { ...chess, winner: 'Alex' })).status, 201);
+  assert.deepEqual((await request(`/api/groups/${id}`)).data.plays, [{ ...chess, winner: 'Alex' }]);
+  for (const bad of ['nope', 7, '']) assert.equal((await request(plays, 'POST', { ...chess, id: bad })).status, 400);
+});
+
 test('every file the page asks for is served', async t => {
   const app = await setUp(t);
   await app.start();

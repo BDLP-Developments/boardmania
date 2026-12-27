@@ -11,6 +11,7 @@ let wholeRace = false;
 let nightsShown = NIGHTS_AT_A_TIME;
 let draft = null;
 let openPlay = null;
+let drawnOn = ''; // the day the page was last drawn, because "Today" and "this month" move on
 let toastTimer;
 
 // ---------- Small helpers ----------
@@ -108,6 +109,8 @@ function assignPieces() {
   for (const play of group.plays) {
     for (const name of play.players) if (!pieces.has(same(name))) pieces.set(same(name), pieces.size);
   }
+  // Names just added to a game that's still being logged keep a piece each, too.
+  if ($('#log').open) for (const name of draft.names) if (!pieces.has(same(name))) pieces.set(same(name), pieces.size);
 }
 
 function piece(name, crown = '') {
@@ -246,6 +249,7 @@ function renderNights() {
 }
 
 function render() {
+  drawnOn = localDate();
   assignPieces();
   $('#group-title').textContent = group.name;
   $('#group').classList.toggle('empty', !group.plays.length);
@@ -323,9 +327,12 @@ function visit(id) {
 async function catchUp() {
   if (document.hidden || !group) return;
   const id = groupId;
+  const before = group;
   try {
     const data = await request(`/api/groups/${encodeURIComponent(id)}`);
-    if (groupId !== id || !group || JSON.stringify(data) === JSON.stringify(group)) return;
+    if (groupId !== id || !group) return;
+    if (group !== before) return catchUp(); // A game was logged or removed here meanwhile, so this answer may be too old.
+    if (drawnOn === localDate() && JSON.stringify(data) === JSON.stringify(group)) return;
     group = data;
     render();
   } catch { /* The page still shows what it had. */ }
@@ -339,6 +346,12 @@ const steps = {
   3: { title: game => `Who won${game}?`, next: 'Save game' },
 };
 
+// Every change makes a new group object, so catchUp can tell that something changed.
+function setPlays(plays) {
+  group = { ...group, plays };
+  render();
+}
+
 const logError = message => { $('#log-error').textContent = message; };
 
 function recentGames() {
@@ -351,6 +364,8 @@ function startLog() {
   const today = localDate();
   const last = group.plays.at(-1);
   draft = {
+    // Chosen here, so trying again after a lost reply updates this game instead of adding it twice.
+    id: Array.from(crypto.getRandomValues(new Uint8Array(12)), byte => byte.toString(16).padStart(2, '0')).join(''),
     step: 1,
     game: '',
     // Everyone we know, regulars first.
@@ -458,12 +473,20 @@ async function nextStep() {
     if (draft.winner === null) return logError('Tap the winner, or “Nobody”.');
     if (!$('#date').value) return logError('Pick the day you played.');
     const id = groupId;
-    const play = await request(`/api/groups/${encodeURIComponent(id)}/plays`, 'POST', { game: draft.game, date: $('#date').value, players: chosenPlayers(), winner: draft.winner });
-    $('#log').close();
+    const saving = draft;
+    const stillOpen = () => draft === saving && $('#log').open; // They may have closed it, or started another game.
+    let play;
+    try {
+      play = await request(`/api/groups/${encodeURIComponent(id)}/plays`, 'POST', { id: draft.id, game: draft.game, date: $('#date').value, players: chosenPlayers(), winner: draft.winner });
+    } catch (error) {
+      if (stillOpen()) throw error;
+      toast(`${saving.game} may not have been saved. Check Game nights before logging it again.`);
+      return;
+    }
+    if (stillOpen()) $('#log').close();
     if (groupId !== id) return;
-    group.plays = [...group.plays, play];
+    setPlays([...group.plays.filter(entry => entry.id !== play.id), play]);
     scrollTo(0, 0);
-    render();
     toast(play.winner ? `${play.winner} wins ${play.game}!` : `${play.game} is in the books.`);
   }
 }
@@ -496,12 +519,15 @@ async function removePlay() {
   try {
     await request(`/api/groups/${encodeURIComponent(id)}/plays/${play.id}`, 'DELETE');
   } catch (error) {
-    if (error.status !== 404) throw error; // A friend already removed it.
+    if (error.status !== 404) { // A 404 means a friend already removed it.
+      if (openPlay === play && $('#play').open) throw error;
+      toast(`${play.game} may not have been removed. Check Game nights.`);
+      return;
+    }
   }
-  $('#play').close();
+  if (openPlay === play) $('#play').close();
   if (groupId !== id) return;
-  group.plays = group.plays.filter(entry => entry.id !== play.id);
-  render();
+  setPlays(group.plays.filter(entry => entry.id !== play.id));
   toast(`${play.game} is off the board.`);
 }
 
@@ -571,6 +597,10 @@ $('#log-close').addEventListener('click', () => $('#log').close());
 $('#log-form').addEventListener('submit', event => {
   event.preventDefault();
   busy($('#log-next'), nextStep, error => logError(error.message));
+});
+$('#game').addEventListener('input', () => {
+  draft.game = ''; // Typing replaces an earlier choice.
+  for (const chip of $('#game-chips').children) chip.setAttribute('aria-pressed', 'false');
 });
 $('#add-player').addEventListener('click', () => { addPlayers(); $('#new-player').focus(); });
 $('#new-player').addEventListener('keydown', event => {

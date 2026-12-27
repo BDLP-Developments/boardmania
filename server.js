@@ -120,12 +120,17 @@ const server = http.createServer(async (req, res) => {
       const date = text(body?.date, 10);
       const players = Array.isArray(body?.players) ? body.players.map(player => text(player, 40)).filter(Boolean) : [];
       const winner = text(body?.winner, 40);
+      const playId = body?.id ?? randomBytes(12).toString('hex');
+      if (typeof playId !== 'string' || !/^[a-f0-9]{24}$/.test(playId)) return send(res, 400, { error: 'Invalid request.' });
       const validDate = /^\d{4}-\d{2}-\d{2}$/.test(date) && !Number.isNaN(Date.parse(`${date}T00:00:00Z`)) && new Date(`${date}T00:00:00Z`).toISOString().slice(0, 10) === date;
       if (!game || !validDate || players.length < 1 || players.length > 20 || new Set(players.map(player => player.toLowerCase())).size !== players.length || (winner && !players.includes(winner))) {
         return send(res, 400, { error: 'Enter a game, a valid date, and 1–20 different players. The winner must be a player.' });
       }
-      const play = { id: randomBytes(12).toString('hex'), game, date, players, winner };
-      savePlays(id, [...groups[id].plays, play]);
+      const play = { id: playId, game, date, players, winner };
+      const { plays } = groups[id];
+      // The page picks the id, so a retry after a lost reply updates the game instead of adding it again.
+      const known = plays.some(entry => entry.id === playId);
+      savePlays(id, known ? plays.map(entry => (entry.id === playId ? play : entry)) : [...plays, play]);
       return send(res, 201, play);
     }
     if (req.method === 'DELETE' && match[2]) {
