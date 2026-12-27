@@ -216,7 +216,7 @@ function dealPieces(names, chosen) {
   // Someone whose piece was chosen by a friend gets a spare one. Everyone starts looking at a different spot from the
   // far end, so that one person's choice doesn't change another's piece.
   for (const [name, index] of waiting) {
-    const spares = Array.from({ length: COLORS * AUTOMATIC_SHAPES }, (_, step) => inLine((2 * COLORS * AUTOMATIC_SHAPES - 1 - index - step) % (COLORS * AUTOMATIC_SHAPES))).filter(piece => !taken.has(look(piece)));
+    const spares = Array.from({ length: COLORS * AUTOMATIC_SHAPES }, (_, step) => inLine((2 * COLORS * AUTOMATIC_SHAPES - 1 - (index % COLORS) - step) % (COLORS * AUTOMATIC_SHAPES))).filter(piece => !taken.has(look(piece)));
     const spare = spares.find(piece => !theirs.has(look(piece))) || spares[0] || inLine(index);
     dealt.set(name, spare);
     taken.add(look(spare));
