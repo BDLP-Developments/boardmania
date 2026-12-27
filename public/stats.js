@@ -163,3 +163,34 @@ function resultsIn(plays, name, game) {
     return place === null && score === null ? [] : [{ date: play.date, place, score, players: play.players.length }];
   });
 }
+
+// Did the first player do better than the second in this game? By place needs a finishing order, or one of them winning.
+function beat(play, a, b, by) {
+  const [placeA, placeB] = [placeOf(play, a), placeOf(play, b)];
+  if (by === 'place' && placeA !== null && placeB !== null) return placeA < placeB;
+  return wonBy(play, a) && !wonBy(play, b);
+}
+
+// What happened in the games two people both played. `wins` has how often each beat the other.
+function headToHead(plays, a, b, by = 'wins') {
+  const names = [same(a), same(b)];
+  const both = plays.filter(({ players }) => {
+    const there = players.map(same);
+    return names.every(name => there.includes(name));
+  });
+  return { together: both.length, wins: [both.filter(play => beat(play, a, b, by)).length, both.filter(play => beat(play, b, a, by)).length], last: inOrder(both).at(-1) || null };
+}
+
+// The two who have beaten each other the most, back and forth. Null if nobody has met.
+function biggestRivalry(plays) {
+  const names = standings(plays).map(({ name }) => name);
+  let best = null;
+  names.forEach((a, index) => {
+    for (const b of names.slice(index + 1)) {
+      const { together, wins } = headToHead(plays, a, b);
+      const heat = Math.min(...wins);
+      if (together && (!best || heat > best.heat || (heat === best.heat && together > best.together))) best = { names: [a, b], wins, together, heat };
+    }
+  });
+  return best;
+}

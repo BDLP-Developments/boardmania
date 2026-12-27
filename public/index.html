@@ -100,6 +100,7 @@
       <nav class="more" aria-label="More about this group">
         <button id="open-players" class="link" type="button">Players</button>
         <button id="open-games" class="link" type="button">Games</button>
+        <button id="open-rivals" class="link" type="button">Rivals</button>
         <button id="open-picker" class="link" type="button">Pick a game</button>
       </nav>
       <div class="log-bar"><button id="open-log" class="button big" type="button">Log a game</button></div>
@@ -224,6 +225,20 @@
       <p id="tag-error" class="error" role="alert"></p>
       <div class="actions"><button id="tag-save" class="button" type="submit">Save types</button><button id="tag-back" class="link" type="button">Back</button></div>
     </form>
+  </dialog>
+
+  <dialog id="rivals" class="card" aria-labelledby="rivals-title">
+    <h2 id="rivals-title" tabindex="-1">Rivals</h2>
+    <p id="rivals-period"></p>
+    <div class="duel">
+      <div class="duel-score"><span id="duel-piece-0"></span><strong id="duel-score" aria-live="polite"></strong><span id="duel-piece-1"></span></div>
+      <div class="duel-names"><select id="duel-0" aria-label="First player"></select><select id="duel-1" aria-label="Second player"></select></div>
+    </div>
+    <p id="duel-words" class="duel-words" aria-live="polite"></p>
+    <div class="grid-head"><h3 id="grid-title">Who beats who</h3><select id="rivals-by" aria-label="Compare"><option value="wins">by wins</option><option value="place">by place</option></select></div>
+    <div class="grid-scroll"><table id="rival-grid" class="rival-grid" aria-labelledby="grid-title"></table></div>
+    <p id="grid-hint" class="grid-hint"></p>
+    <div class="actions"><button id="rivals-close" class="button" type="button">Done</button></div>
   </dialog>
 
   <dialog id="picker" class="card" aria-labelledby="picker-title">
