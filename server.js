@@ -114,6 +114,8 @@ function noteChange(db, groupId, playId, kind, body) {
     .bind(groupId, playId, kind, name.toLowerCase(), name, new Date().toISOString());
 }
 
+const changesOf = (db, groupId, playId) => db.prepare('SELECT play_id AS play, kind, name, at FROM changes WHERE group_id = ? AND play_id = ? ORDER BY position').bind(groupId, playId);
+
 const sameResult = (a, b) => ['players', 'winners', 'team'].every(key => JSON.stringify(a[key]) === JSON.stringify(b[key]));
 const sameName = (a, b) => a.toLowerCase() === b.toLowerCase();
 const playedIn = (play, name) => play.players.some(player => sameName(player, name));
@@ -170,9 +172,9 @@ async function handle(request, db) {
     const details = readPlay(body);
     const tags = body.tags === undefined ? [] : [saveTags(db, id, details.game, readTags(body.tags), { onlyIfNone: true })];
     // The page picks the id, so a retry after a lost reply updates the game instead of adding it again.
-    await db.batch([db.prepare('INSERT INTO plays (group_id, id, details) VALUES (?, ?, ?) ON CONFLICT (group_id, id) DO UPDATE SET details = excluded.details')
-      .bind(id, playId, JSON.stringify(details)), noteChange(db, id, playId, 'logged', body), ...tags]);
-    return send(201, { id: playId, ...details });
+    const saved = await db.batch([db.prepare('INSERT INTO plays (group_id, id, details) VALUES (?, ?, ?) ON CONFLICT (group_id, id) DO UPDATE SET details = excluded.details')
+      .bind(id, playId, JSON.stringify(details)), noteChange(db, id, playId, 'logged', body), ...tags, changesOf(db, id, playId)]);
+    return send(201, { id: playId, ...details, changes: saved.at(-1).results });
   }
   if (method === 'PUT' && match[2]) {
     const body = await readBody(request);
@@ -195,10 +197,10 @@ async function handle(request, db) {
     ];
     // Saving without changing anything, or again after a lost reply, isn't worth a mention.
     const same = Object.keys(details).every(key => JSON.stringify(details[key]) === JSON.stringify(before[key]));
-    const [{ meta }] = await db.batch(same ? updates : [...updates, noteChange(db, id, match[2], 'changed', body)]);
-    if (!meta.changes) return send(404, { error: 'Play not found.' });
+    const saved = await db.batch([...updates, ...(same ? [] : [noteChange(db, id, match[2], 'changed', body)]), changesOf(db, id, match[2])]);
+    if (!saved[0].meta.changes) return send(404, { error: 'Play not found.' });
     if (tags) await saveTags(db, id, details.game, tags, { onlyIfNone: true }).run();
-    return send(200, { id: match[2], ...details });
+    return send(200, { id: match[2], ...details, changes: saved.at(-1).results });
   }
   if (method === 'PUT' && url.pathname.endsWith('/tags')) {
     const body = await readBody(request);
