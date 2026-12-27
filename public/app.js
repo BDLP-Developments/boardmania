@@ -100,13 +100,12 @@ async function request(url, method = 'GET', body) {
     throw new Error('Can’t reach Boardmania. Check your connection and try again.');
   }
   if (data.noGroup) {
-    // This phone replaced the link, but the page doesn't know yet. So carry on with the new one.
+    // If this phone replaced the link, move the page to the new one. They send it again themselves.
     const [, old] = url.match(/groups\/([a-f0-9]{48})/) || [];
-    const key = old && newLinkFor(old);
-    if (key) {
-      const reply = await request(url.replace(old, key), method, body);
-      answered.add(key);
-      return reply;
+    const newest = newestLink(old);
+    if (newest !== old) {
+      if (groupId === old && group) movePage(newest);
+      data.error = 'This group has a new link now. Please try again.';
     }
   }
   if (!response.ok) throw Object.assign(new Error(data.error || 'Something went wrong. Please try again.'), { status: response.status, noGroup: data.noGroup });
@@ -485,10 +484,15 @@ async function openGroup(id) {
     const data = await request(`/api/groups/${encodeURIComponent(id)}`);
     if (groupId !== id || opening !== attempt) return;
     enterGroup(id, data);
-    useNewLink();
   } catch (error) {
     if (groupId !== id || opening !== attempt) return;
     const missing = error.status === 404;
+    const newest = newestLink(id);
+    if (missing && newest !== id) { // This phone replaced the link.
+      movePhone(id, newest);
+      history.replaceState({}, '', `/?group=${newest}`);
+      return openGroup(newest);
+    }
     if (missing) forget(id);
     $('#oops-title').textContent = missing ? 'We can’t find that group' : 'We lost the connection';
     $('#oops-text').textContent = missing ? 'Check that you have the whole link. If it was replaced, ask a friend for the new one.' : 'Your games are safe. Give it a moment and try again.';
@@ -519,7 +523,7 @@ async function catchUp() {
   const before = group;
   try {
     const data = await request(`/api/groups/${encodeURIComponent(id)}`);
-    if (groupId !== id || !group) return false;
+    if (!isOpen(id) || !group) return false;
     if (group !== before) return catchUp(); // A game was logged or removed here meanwhile, so this answer may be too old.
     if (drawnOn === localDate() && JSON.stringify(data) === JSON.stringify(group)) return true;
     group = data;
@@ -527,7 +531,10 @@ async function catchUp() {
     return true;
   } catch (error) {
     // The link was replaced, so don't let them send it on. A game they're logging stays, and tells them when they save it.
-    if (error.noGroup && groupId === id && !$('#log').open) route();
+    if (error.noGroup && isOpen(id)) {
+      if (groupId !== id) return catchUp(); // This phone replaced it, and the page has moved.
+      if (!$('#log').open) route();
+    }
     return false; // Otherwise the page still shows what it had.
   }
 }
@@ -537,7 +544,7 @@ async function saveToGroup(path, method, body) {
   const id = groupId;
   const before = group;
   const data = await request(`/api/groups/${encodeURIComponent(id)}/${path}`, method, body);
-  if (groupId !== id) return;
+  if (!isOpen(id)) return;
   if (group === before) {
     group = data;
     render();
@@ -1007,18 +1014,18 @@ async function nextStep() {
       }
       // The reply may be all that got lost, so look before saying anything.
       const current = await catchUp();
-      const entry = groupId === id && group?.plays.find(({ id: playId }) => playId === saving.id);
+      const entry = isOpen(id) && group?.plays.find(({ id: playId }) => playId === saving.id);
       if (saving.editing) {
         const changed = entry && Object.keys(details).every(key => JSON.stringify(entry[key]) === JSON.stringify(details[key]));
         toast(changed ? `${saving.game} is updated.` : `${saving.game} may not have been updated. Open it again to check.`);
       } else if (entry) toast(`${saving.game} is in the books.`);
-      else if (current && groupId === id) toast(`${saving.game} wasn’t saved. Please log it again.`);
+      else if (current && isOpen(id)) toast(`${saving.game} wasn’t saved. Please log it again.`);
       else toast(`${saving.game} may not have been saved. Reload the page before logging it again.`);
       return;
     }
     const { changes, ...play } = reply;
     if (stillOpen()) $('#log').close();
-    if (groupId !== id) return;
+    if (!isOpen(id)) return;
     if (!group) return openGroup(id); // They left and came back; what's loading may not have this game yet.
     if (tags.tags) group = { ...group, games: [...group.games.filter(({ name }) => name !== same(play.game)), { name: same(play.game), tags: tags.tags }] };
     if (saving.editing) {
@@ -1093,15 +1100,15 @@ async function removePlay() {
     if (error.status !== 404 || error.noGroup) { // A 404 means a friend already removed it, unless the link was replaced.
       if (openPlay.id === play.id && $('#play').open) throw error;
       const current = await catchUp();
-      const gone = groupId === id && group && !group.plays.some(entry => entry.id === play.id);
+      const gone = isOpen(id) && group && !group.plays.some(entry => entry.id === play.id);
       if (gone) toast(`${play.game} is off the board.`);
-      else if (current && groupId === id) toast(`${play.game} wasn’t removed. Please try again.`);
+      else if (current && isOpen(id)) toast(`${play.game} wasn’t removed. Please try again.`);
       else toast(`${play.game} may not have been removed. Reload the page to check.`);
       return;
     }
   }
   if (openPlay.id === play.id) $('#play').close();
-  if (groupId !== id) return;
+  if (!isOpen(id)) return;
   if (!group) return openGroup(id);
   setPlays(group.plays.filter(entry => entry.id !== play.id));
   toast(`${play.game} is off the board.`);
@@ -1234,7 +1241,7 @@ async function saveStars(game, name, stars) {
   savingStars = false;
   if (!group) return;
   refreshGames();
-  if (groupId !== id || openGame !== game || !$('#games').open || $('#game-page').hidden) return; // They went on to something else.
+  if (!isOpen(id) || openGame !== game || !$('#games').open || $('#game-page').hidden) return; // They went on to something else.
   $('#game-error').textContent = problem;
   const focused = document.activeElement; // Saving takes the focus off the stars, so give it back unless it moved on.
   if (focused === document.body || focused === $('#games') || $('#my-stars').contains(focused)) $(`#my-stars button:nth-child(${stars || 1})`).focus();
@@ -1582,14 +1589,14 @@ async function renamePlayer(from, to, merge) {
   } catch (error) {
     // The reply may be all that got lost, or a friend was quicker, so look before saying anything.
     const current = await catchUp();
-    if (groupId !== id || !group) return;
+    if (!isOpen(id) || !group) return;
     if (!current || known(from) || !known(to)) {
       if (stillOpen()) throw error;
       toast(`${from} may not have been changed to ${to}.`);
       return;
     }
   }
-  if (groupId !== id) return;
+  if (!isOpen(id)) return;
   if (wasMe) rememberMe(to);
   if (!group) return openGroup(id);
   if (data && group === before) {
@@ -1843,12 +1850,12 @@ function rollForGame() {
 // ---------- Invites ----------
 
 function openInvite() {
-  useNewLink();
   $('#invite-kinds input').checked = true;
   $('#invite-kinds').hidden = !group.viewKey; // An older server only has the one link.
   $('#invite-share').hidden = !navigator.share;
   showInvite();
   showPart('#invite-link-part', '#invite-title');
+  catchUp().then(() => { if (group) showInvite(); }); // They may be about to share a link that was replaced.
 }
 
 function showInvite() {
@@ -1859,30 +1866,26 @@ function showInvite() {
   $('#invite-replace').hidden = watch || !group.viewKey;
 }
 
-// The link this phone replaced an old one with. It's kept for good, so old bookmarks and tabs keep working here.
-// Until the server confirms it, it's also the only place that has it, because losing it would lock everyone out.
+// The link this phone replaced an old one with, until or unless the server says the old one is gone. It's kept for good,
+// because losing it could lock everyone out, and so old bookmarks and tabs keep working here.
 const newLinks = new Map(); // for when the browser won't keep it
-const answered = new Set(); // the ones the server knows
 
-function newLinkFor(id) {
+function nextLink(id) {
   try { return localStorage.getItem(`boardmania.replaced.${id}`) || newLinks.get(id); } catch { return newLinks.get(id); }
 }
 
-function keepNewLink(id, key) {
+function keepNextLink(id, key) {
   newLinks.set(id, key);
   try { localStorage.setItem(`boardmania.replaced.${id}`, key); } catch { /* Private browsing: it still counts until they close the page. */ }
 }
 
-// Moves the page to the new link, once the server has answered to it.
-function useNewLink() {
-  const from = groupId;
-  const key = newLinkFor(from);
-  if (!group || !answered.has(key)) return;
-  movePhone(from, key);
-  groupId = key;
-  history.replaceState({}, '', `/?group=${key}`);
-  remember();
+function newestLink(id) {
+  const next = nextLink(id);
+  return next ? newestLink(next) : id;
 }
+
+// Whether this group is still on the page, also if it got a new link meanwhile.
+const isOpen = id => newestLink(groupId) === newestLink(id);
 
 // Everything this phone remembers about a group moves to its new link.
 function movePhone(from, to) {
@@ -1896,23 +1899,30 @@ function movePhone(from, to) {
   } catch { /* Private browsing: there's nothing to move. */ }
 }
 
+function movePage(to) {
+  movePhone(groupId, to);
+  groupId = to;
+  history.replaceState({}, '', `/?group=${to}`);
+  remember();
+}
+
 async function replaceLink() {
   const id = groupId;
-  const key = newLinkFor(id) || randomId(24);
-  keepNewLink(id, key);
-  let data;
+  // Trying again sends the same key, in case the first try did reach the server.
+  const key = nextLink(id) || randomId(24);
+  keepNextLink(id, key);
   try {
-    data = await request(`/api/groups/${id}/new-link`, 'POST', { key });
+    const data = await request(`/api/groups/${id}/new-link`, 'POST', { key });
+    if (groupId === id && group) {
+      movePage(key);
+      group = data;
+      render();
+    }
   } catch (error) {
-    // The reply may be all that got lost.
-    data = await request(`/api/groups/${key}`).catch(() => { throw error; });
+    // The reply may be all that got lost, or they replaced it in another tab. Then the page has moved.
+    if (!await catchUp() || groupId === id) throw error;
   }
-  answered.add(key);
-  if (groupId !== id || !group) return movePhone(id, key);
-  group = data;
-  useNewLink();
-  render();
-  if (!$('#invite').open) return;
+  if (!isOpen(id) || !$('#invite').open) return;
   showInvite();
   showPart('#invite-link-part', '#invite-title');
   toast('Here’s the new link. The old one is gone.');
@@ -2074,7 +2084,7 @@ $('#replace-no').addEventListener('click', () => showPart('#invite-link-part', '
 $('#replace-yes').addEventListener('click', event => busy(event.currentTarget, replaceLink, error => { $('#replace-error').textContent = error.message; }));
 $('#invite-close').addEventListener('click', () => $('#invite').close());
 
-document.addEventListener('visibilitychange', () => catchUp().then(useNewLink));
+document.addEventListener('visibilitychange', catchUp);
 window.addEventListener('online', catchUp);
 setInterval(() => { if (group && drawnOn !== localDate()) render(); }, 60000); // Midnight passed with the page open.
 window.addEventListener('popstate', route);
