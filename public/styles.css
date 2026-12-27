@@ -21,6 +21,10 @@
 
 * { box-sizing: border-box; min-width: 0; }
 [hidden] { display: none !important; }
+/* With a link that can only look, everything that changes something is gone. */
+.watching-only .edits, body:not(.watching-only) .watching { display: none !important; }
+.watching-only .race-side::after, .watching-only .nights-side::after { display: none; }
+.watching { margin-top: 8px; }
 body { margin: 0; min-height: 100vh; min-height: 100dvh; }
 h1, h2, h3, p, ul, ol { margin: 0; padding: 0; }
 ul, ol { list-style: none; }
@@ -74,6 +78,7 @@ label { display: block; font-weight: 800; }
 #my-groups { margin-top: 26px; }
 .group-list { display: grid; gap: 10px; margin-top: 12px; }
 .group-list a { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 60px; padding: 8px 18px; border-radius: 16px; background: var(--paper); box-shadow: 0 5px 0 var(--table-dark); color: inherit; font: 400 21px/1.15 var(--title); text-decoration: none; overflow-wrap: anywhere; }
+.group-list small { display: block; margin-top: 2px; color: var(--soft); font: 600 15px/1.35 Nunito, system-ui, sans-serif; }
 .group-list a::after { content: ''; flex: none; width: 10px; height: 10px; border: solid var(--violet); border-width: 4px 4px 0 0; border-radius: 2px; transform: rotate(45deg); }
 
 .oops { display: grid; align-content: center; justify-items: start; gap: 18px; max-width: 470px; min-height: 100vh; min-height: 100dvh; margin: 0 auto; padding: 24px 20px; }
@@ -232,6 +237,12 @@ dialog::backdrop { background: #2b1740b3; }
 .card .add-row .button.quiet { min-height: 52px; background: var(--lilac); box-shadow: none; }
 .play-history { overflow-wrap: anywhere; margin-top: 16px; color: var(--soft); font-size: 15px; }
 .play-history:empty { display: none; }
+.kinds { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 16px 0 12px; padding: 5px; border-radius: 16px; background: #f3eeff; }
+.card .kinds label { margin: 0; }
+.kinds input { position: absolute; width: 1px; min-height: 0; height: 1px; margin: 0; opacity: 0; }
+.kinds span { display: grid; place-items: center; min-height: 44px; border-radius: 12px; }
+.kinds :checked + span { background: var(--violet); color: #fff; }
+.kinds :focus-visible + span { outline: 3px solid var(--ink); outline-offset: 2px; }
 .player-head { display: flex; align-items: center; gap: 16px; }
 #player-piece { flex: none; }
 .player-head .piece { width: 52px; height: 91px; margin-top: -14px; }

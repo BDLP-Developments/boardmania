@@ -5,6 +5,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { once } = require('node:events');
+const { randomBytes } = require('node:crypto');
 
 // Runs the real app in Cloudflare's local runtime, with its own empty database.
 // The tests share it, so each one makes its own group.
@@ -382,6 +383,56 @@ test('a play remembers who logged it and who changed it', async () => {
   await request(`${group}/plays/${first.id}`, 'DELETE');
   assert.deepEqual(await changes(), ['b2 logged ']);
   assert.equal((await edit({}, 'Sam')).status, 404);
+});
+
+test('a view-only link shows everything and changes nothing', async () => {
+  const { data: made } = await request('/api/groups', 'POST', { name: 'The Table' });
+  const azul = { game: 'Azul', date: '2026-02-28', players: ['Alex', 'Sam'], winners: ['Sam'] };
+  const { data: play } = await request(`/api/groups/${made.id}/plays`, 'POST', azul);
+  const { data: full } = await request(`/api/groups/${made.id}`);
+  assert.equal(full.canEdit, true);
+  assert.match(full.viewKey, /^[a-f0-9]{48}$/);
+  assert.equal(full.viewKey, made.viewKey);
+  const view = `/api/groups/${full.viewKey}`;
+  const { data: seen } = await request(view);
+  const { viewKey, ...rest } = full;
+  assert.deepEqual(seen, { ...rest, canEdit: false });
+  assert.ok(!JSON.stringify(seen).includes(made.id)); // Nothing in there gives the other link away.
+  for (const [path, method, body] of [
+    ['/plays', 'POST', azul], [`/plays/${play.id}`, 'PUT', { ...azul, game: 'Catan' }], [`/plays/${play.id}`, 'DELETE'],
+    ['/tags', 'PUT', { game: 'Azul', tags: ['Tiles'] }], ['/piece', 'PUT', { name: 'Sam', color: 1, shape: 5 }],
+    ['/rating', 'PUT', { name: 'Sam', game: 'Azul', stars: 5 }], ['/rename-player', 'POST', { from: 'Sam', to: 'Samuel' }], ['/new-link', 'POST', { key: 'c3'.repeat(24) }],
+  ]) assert.equal((await request(view + path, method, body)).status, 403, `${method} ${path}`);
+  assert.deepEqual((await request(`/api/groups/${made.id}`)).data, full);
+});
+
+test('a leaked link can be replaced, and only the new one works', async () => {
+  const { data: made } = await request('/api/groups', 'POST', { name: 'The Table' });
+  const { data: other } = await request('/api/groups', 'POST', { name: 'Someone else' });
+  const replace = (from, key) => request(`/api/groups/${from}/new-link`, 'POST', { key });
+  const key = randomBytes(24).toString('hex');
+  for (const bad of ['', 'abc', 7, undefined]) assert.equal((await replace(made.id, bad)).status, 400);
+  for (const taken of [other.id, other.viewKey, made.id]) assert.equal((await replace(made.id, taken)).status, 409);
+  const { status, data } = await replace(made.id, key);
+  assert.equal(status, 200);
+  assert.equal(data.viewKey, made.viewKey);
+  assert.equal((await request(`/api/groups/${made.id}`)).status, 404);
+  assert.equal((await request(`/api/groups/${made.id}/plays/${'a1'.repeat(12)}`, 'DELETE')).data.noGroup, true); // Not the same as a game that's gone.
+  assert.equal((await replace(made.id, randomBytes(24).toString('hex'))).status, 404);
+  assert.deepEqual((await request(`/api/groups/${key}`)).data, data);
+  assert.equal((await request(`/api/groups/${made.viewKey}`)).data.canEdit, false);
+  assert.equal((await request(`/api/groups/${key}/plays`, 'POST', { game: 'Azul', date: '2026-02-28', players: ['Alex'], winners: [] })).status, 201);
+  assert.equal((await replace(key, randomBytes(24).toString('hex'))).status, 200); // As often as needed.
+
+  // Two people at once: one new link works, and the other person hears that theirs doesn't.
+  for (let round = 0; round < 10; round++) {
+    const { data: group } = await request('/api/groups', 'POST', { name: 'The Table' });
+    const keys = Array.from({ length: 4 }, () => randomBytes(24).toString('hex'));
+    const replies = await Promise.all(keys.map(next => replace(group.id, next)));
+    assert.deepEqual(replies.map(reply => reply.status).sort(), [200, 404, 404, 404]);
+    const works = await Promise.all(keys.map(async next => (await request(`/api/groups/${next}`)).status));
+    assert.deepEqual(works, replies.map(reply => reply.status));
+  }
 });
 
 test('ratings follow a corrected game name', async () => {

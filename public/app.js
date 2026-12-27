@@ -53,6 +53,8 @@ function svg(tag, attributes) {
 const count = (number, one, many = `${one}s`) => `${number} ${number === 1 ? one : many}`;
 const list = names => new Intl.ListFormat('en', { type: 'conjunction' }).format(names);
 
+const randomId = bytes => Array.from(crypto.getRandomValues(new Uint8Array(bytes)), byte => byte.toString(16).padStart(2, '0')).join('');
+
 function localDate(date = new Date()) {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
 }
@@ -97,7 +99,16 @@ async function request(url, method = 'GET', body) {
   } catch {
     throw new Error('Can’t reach Boardmania. Check your connection and try again.');
   }
-  if (!response.ok) throw Object.assign(new Error(data.error || 'Something went wrong. Please try again.'), { status: response.status });
+  if (data.noGroup) {
+    // If this phone replaced the link, move the page to the new one. They send it again themselves.
+    const [, old] = url.match(/groups\/([a-f0-9]{48})/) || [];
+    const next = nextLink(old);
+    if (next) {
+      if (groupId === old && group) movePage(next);
+      data.error = 'This group has a new link now. Please try again.';
+    }
+  }
+  if (!response.ok) throw Object.assign(new Error(data.error || 'Something went wrong. Please try again.'), { status: response.status, noGroup: data.noGroup });
   return data;
 }
 
@@ -147,8 +158,11 @@ function saveMyGroups(entries) {
   try { localStorage.setItem('boardmania.groups', JSON.stringify(entries.slice(0, 12))); } catch { /* Private browsing: the link still works. */ }
 }
 
-const remember = () => saveMyGroups([{ id: groupId, name: group.name }, ...myGroups().filter(entry => entry.id !== groupId)]);
+const remember = () => saveMyGroups([{ id: groupId, name: group.name, watching: watching() }, ...myGroups().filter(entry => entry.id !== groupId)]);
 const forget = id => saveMyGroups(myGroups().filter(entry => entry.id !== id));
+
+// Whether this link can only look. An older server doesn't say, and with that every link can edit.
+const watching = () => group.canEdit === false;
 
 // ---------- Who is holding this phone ----------
 
@@ -353,7 +367,7 @@ function renderRace() {
   more.setAttribute('aria-expanded', wholeRace);
 
   const top = gamesPlayed(plays)[0];
-  if (!group.plays.length) $('#tally').textContent = 'Nobody’s on the board yet. Log your first game and the race is on.';
+  if (!group.plays.length) $('#tally').textContent = watching() ? 'Nobody’s on the board yet.' : 'Nobody’s on the board yet. Log your first game and the race is on.';
   else if (!plays.length) $('#tally').textContent = 'No games in this stretch.';
   else if (top.plays === 1) $('#tally').textContent = `${count(plays.length, 'game')} played so far.`;
   else $('#tally').textContent = `${count(plays.length, 'game')} played. ${top.name} hits the table most, ${count(top.plays, 'time')} so far.`;
@@ -404,6 +418,8 @@ function render() {
   assignPieces();
   $('#group-title').textContent = group.name;
   $('#group').classList.toggle('empty', !group.plays.length);
+  document.body.classList.toggle('watching-only', watching());
+  $('#player-piece').disabled = watching();
   $('#open-rivals').hidden = standings(group.plays).length < 2;
   document.title = `${group.name} · Boardmania`;
   renderTagFilter();
@@ -428,9 +444,12 @@ function goHome() {
   const mine = myGroups();
   $('#my-groups').hidden = !mine.length;
   $('#group-name-label').textContent = mine.length ? 'Or start another' : 'Name your group';
-  $('#my-group-list').replaceChildren(...mine.map(({ id, name }) => {
+  $('#my-group-list').replaceChildren(...mine.map(({ id, name, watching: only }) => {
     const item = element('li');
-    const link = element('a', '', name);
+    const link = element('a');
+    const words = element('span', '', name);
+    if (only) words.append(element('small', '', 'Just watching'));
+    link.append(words);
     link.href = `/?group=${encodeURIComponent(id)}`;
     link.dataset.group = id;
     item.append(link);
@@ -463,13 +482,20 @@ async function openGroup(id) {
   show('loading');
   try {
     const data = await request(`/api/groups/${encodeURIComponent(id)}`);
-    if (groupId === id && opening === attempt) enterGroup(id, data);
+    if (groupId !== id || opening !== attempt) return;
+    enterGroup(id, data);
   } catch (error) {
     if (groupId !== id || opening !== attempt) return;
     const missing = error.status === 404;
+    const next = nextLink(id);
+    if (missing && next) { // This phone replaced the link. One step at a time, because the last try may not have reached the server.
+      movePhone(id, next);
+      history.replaceState({}, '', `/?group=${next}`);
+      return openGroup(next);
+    }
     if (missing) forget(id);
     $('#oops-title').textContent = missing ? 'We can’t find that group' : 'We lost the connection';
-    $('#oops-text').textContent = missing ? 'Check that you have the whole link, or ask a friend to send it again.' : 'Your games are safe. Give it a moment and try again.';
+    $('#oops-text').textContent = missing ? 'Check that you have the whole link. If it was replaced, ask a friend for the new one.' : 'Your games are safe. Give it a moment and try again.';
     $('#oops-retry').hidden = missing;
     $('#oops-home').hidden = !missing;
     show('oops');
@@ -497,14 +523,19 @@ async function catchUp() {
   const before = group;
   try {
     const data = await request(`/api/groups/${encodeURIComponent(id)}`);
-    if (groupId !== id || !group) return false;
+    if (!isOpen(id) || !group) return false;
     if (group !== before) return catchUp(); // A game was logged or removed here meanwhile, so this answer may be too old.
     if (drawnOn === localDate() && JSON.stringify(data) === JSON.stringify(group)) return true;
     group = data;
     render();
     return true;
-  } catch {
-    return false; // The page still shows what it had.
+  } catch (error) {
+    // The link was replaced, so don't let them send it on. A game they're logging stays, and tells them when they save it.
+    if (error.noGroup && isOpen(id)) {
+      if (groupId !== id) return catchUp(); // This phone replaced it, and the page has moved.
+      if (!$('#log').open) route();
+    }
+    return false; // Otherwise the page still shows what it had.
   }
 }
 
@@ -513,7 +544,7 @@ async function saveToGroup(path, method, body) {
   const id = groupId;
   const before = group;
   const data = await request(`/api/groups/${encodeURIComponent(id)}/${path}`, method, body);
-  if (groupId !== id) return;
+  if (!isOpen(id)) return;
   if (group === before) {
     group = data;
     render();
@@ -599,7 +630,7 @@ function startLog(game = '') {
   draft = {
     editing: false,
     // Chosen here, so trying again after a lost reply updates this game instead of adding it twice.
-    id: Array.from(crypto.getRandomValues(new Uint8Array(12)), byte => byte.toString(16).padStart(2, '0')).join(''),
+    id: randomId(12),
     step: 1,
     game: '',
     tags: [], // the types picked for a game that has none yet
@@ -971,7 +1002,7 @@ async function nextStep() {
       const plays = `/api/groups/${encodeURIComponent(id)}/plays`;
       reply = saving.editing ? await request(`${plays}/${saving.id}`, 'PUT', { ...details, ...tags, by }) : await request(plays, 'POST', { id: saving.id, ...details, ...tags, by });
     } catch (error) {
-      if (saving.editing && error.status === 404) {
+      if (saving.editing && error.status === 404 && !error.noGroup) {
         if (stillOpen()) $('#log').close();
         await catchUp();
         toast(`${saving.game} was removed by a friend, so it can’t be changed.`);
@@ -983,18 +1014,18 @@ async function nextStep() {
       }
       // The reply may be all that got lost, so look before saying anything.
       const current = await catchUp();
-      const entry = groupId === id && group?.plays.find(({ id: playId }) => playId === saving.id);
+      const entry = isOpen(id) && group?.plays.find(({ id: playId }) => playId === saving.id);
       if (saving.editing) {
         const changed = entry && Object.keys(details).every(key => JSON.stringify(entry[key]) === JSON.stringify(details[key]));
         toast(changed ? `${saving.game} is updated.` : `${saving.game} may not have been updated. Open it again to check.`);
       } else if (entry) toast(`${saving.game} is in the books.`);
-      else if (current && groupId === id) toast(`${saving.game} wasn’t saved. Please log it again.`);
+      else if (current && isOpen(id)) toast(`${saving.game} wasn’t saved. Please log it again.`);
       else toast(`${saving.game} may not have been saved. Reload the page before logging it again.`);
       return;
     }
     const { changes, ...play } = reply;
     if (stillOpen()) $('#log').close();
-    if (groupId !== id) return;
+    if (!isOpen(id)) return;
     if (!group) return openGroup(id); // They left and came back; what's loading may not have this game yet.
     if (tags.tags) group = { ...group, games: [...group.games.filter(({ name }) => name !== same(play.game)), { name: same(play.game), tags: tags.tags }] };
     if (saving.editing) {
@@ -1066,18 +1097,18 @@ async function removePlay() {
   try {
     await request(`/api/groups/${encodeURIComponent(id)}/plays/${play.id}`, 'DELETE');
   } catch (error) {
-    if (error.status !== 404) { // A 404 means a friend already removed it.
+    if (error.status !== 404 || error.noGroup) { // A 404 means a friend already removed it, unless the link was replaced.
       if (openPlay.id === play.id && $('#play').open) throw error;
       const current = await catchUp();
-      const gone = groupId === id && group && !group.plays.some(entry => entry.id === play.id);
+      const gone = isOpen(id) && group && !group.plays.some(entry => entry.id === play.id);
       if (gone) toast(`${play.game} is off the board.`);
-      else if (current && groupId === id) toast(`${play.game} wasn’t removed. Please try again.`);
+      else if (current && isOpen(id)) toast(`${play.game} wasn’t removed. Please try again.`);
       else toast(`${play.game} may not have been removed. Reload the page to check.`);
       return;
     }
   }
   if (openPlay.id === play.id) $('#play').close();
-  if (groupId !== id) return;
+  if (!isOpen(id)) return;
   if (!group) return openGroup(id);
   setPlays(group.plays.filter(entry => entry.id !== play.id));
   toast(`${play.game} is off the board.`);
@@ -1164,7 +1195,7 @@ function renderStars() {
   const mine = ratings.find(({ name }) => name === me)?.stars || 0;
   const average = averageStars(ratings);
   const focused = [...$('#my-stars').children].indexOf(document.activeElement);
-  $('#stars-title').textContent = average ? `${average.toFixed(1)} stars from ${count(ratings.length, 'player')}` : 'Did you like it?';
+  $('#stars-title').textContent = average ? `${average.toFixed(1)} stars from ${count(ratings.length, 'player')}` : watching() ? 'Nobody has rated it yet' : 'Did you like it?';
   $('#my-stars').replaceChildren(...[1, 2, 3, 4, 5].map(stars => {
     const button = element('button');
     button.type = 'button';
@@ -1210,7 +1241,7 @@ async function saveStars(game, name, stars) {
   savingStars = false;
   if (!group) return;
   refreshGames();
-  if (groupId !== id || openGame !== game || !$('#games').open || $('#game-page').hidden) return; // They went on to something else.
+  if (!isOpen(id) || openGame !== game || !$('#games').open || $('#game-page').hidden) return; // They went on to something else.
   $('#game-error').textContent = problem;
   const focused = document.activeElement; // Saving takes the focus off the stars, so give it back unless it moved on.
   if (focused === document.body || focused === $('#games') || $('#my-stars').contains(focused)) $(`#my-stars button:nth-child(${stars || 1})`).focus();
@@ -1304,7 +1335,7 @@ function renderWeb(name) {
   const types = all.slice(0, WEB_SPOKES).sort((a, b) => a.tag.localeCompare(b.tag));
   $('#web-title').hidden = !types.length;
   if (!types.length) {
-    $('#web').replaceChildren(element('p', 'web-hint', `Say what type each game is, under Games, to see what ${name} is good at.`));
+    $('#web').replaceChildren(element('p', 'web-hint', watching() ? `Nobody has said what type each game is, so there’s nothing to compare yet.` : `Say what type each game is, under Games, to see what ${name} is good at.`));
   } else if (types.length < 3) { // Too few for a web, so each type gets a strip of the board.
     $('#web').replaceChildren(...types.map(({ tag, plays, wins }) => {
       const row = element('div', 'type-row');
@@ -1558,14 +1589,14 @@ async function renamePlayer(from, to, merge) {
   } catch (error) {
     // The reply may be all that got lost, or a friend was quicker, so look before saying anything.
     const current = await catchUp();
-    if (groupId !== id || !group) return;
+    if (!isOpen(id) || !group) return;
     if (!current || known(from) || !known(to)) {
       if (stillOpen()) throw error;
       toast(`${from} may not have been changed to ${to}.`);
       return;
     }
   }
-  if (groupId !== id) return;
+  if (!isOpen(id)) return;
   if (wasMe) rememberMe(to);
   if (!group) return openGroup(id);
   if (data && group === before) {
@@ -1803,24 +1834,96 @@ function rollForGame() {
 
 // ---------- Invites ----------
 
-const inviteLink = () => `${location.origin}/?group=${encodeURIComponent(groupId)}`;
-
 function openInvite() {
-  $('#invite-link').value = inviteLink();
+  $('#invite-kinds input').checked = true;
+  $('#invite-kinds').hidden = !group.viewKey; // An older server only has the one link.
   $('#invite-share').hidden = !navigator.share;
-  $('#invite').showModal();
+  showInvite();
+  showPart('#invite-link-part', '#invite-title');
+  catchUp().then(() => { if (group) showInvite(); }); // They may be about to share a link that was replaced.
+}
+
+function showInvite() {
+  const watch = watching() || $('#invite-kinds input:checked').value === 'view';
+  const key = watch && group.viewKey ? group.viewKey : groupId;
+  $('#invite-link').value = `${location.origin}/?group=${encodeURIComponent(key)}`;
+  $('#invite-words').textContent = watch ? 'Anyone with this link can look around, but not change anything.' : 'Anyone with this link can see, add, change and remove games.';
+  $('#invite-replace').hidden = watch || !group.viewKey;
+}
+
+// The link this phone replaced an old one with, until or unless the server says the old one is gone. It's kept for good,
+// because losing it could lock everyone out, and so old bookmarks and tabs keep working here.
+const newLinks = new Map(); // for when the browser won't keep it
+
+function nextLink(id) {
+  try { return localStorage.getItem(`boardmania.replaced.${id}`) || newLinks.get(id); } catch { return newLinks.get(id); }
+}
+
+function keepNextLink(id, key) {
+  newLinks.set(id, key);
+  try { localStorage.setItem(`boardmania.replaced.${id}`, key); } catch { /* Private browsing: it still counts until they close the page. */ }
+}
+
+function newestLink(id) {
+  const next = nextLink(id);
+  return next ? newestLink(next) : id;
+}
+
+// Whether this group is still on the page, also if it got a new link meanwhile.
+const isOpen = id => newestLink(groupId) === newestLink(id);
+
+// Everything this phone remembers about a group moves to its new link.
+function movePhone(from, to) {
+  try {
+    const mine = myGroups();
+    if (mine.some(entry => entry.id === from)) saveMyGroups(mine.filter(entry => entry.id !== to).map(entry => (entry.id === from ? { ...entry, id: to } : entry)));
+    for (const kind of ['me', 'guest', 'table']) {
+      const value = localStorage.getItem(`boardmania.${kind}.${from}`);
+      if (value !== null) localStorage.setItem(`boardmania.${kind}.${to}`, value);
+      localStorage.removeItem(`boardmania.${kind}.${from}`);
+    }
+  } catch { /* Private browsing: there's nothing to move. */ }
+}
+
+function movePage(to) {
+  movePhone(groupId, to);
+  groupId = to;
+  history.replaceState({}, '', `/?group=${to}`);
+  remember();
+}
+
+async function replaceLink() {
+  const id = groupId;
+  // Trying again sends the same key, in case the first try did reach the server.
+  const key = nextLink(id) || randomId(24);
+  keepNextLink(id, key);
+  try {
+    const data = await request(`/api/groups/${id}/new-link`, 'POST', { key });
+    if (groupId === id && group) {
+      movePage(key);
+      group = data;
+      render();
+    }
+  } catch (error) {
+    // The reply may be all that got lost, or they replaced it in another tab. Then the page has moved.
+    if (!await catchUp() || groupId === id) throw error;
+  }
+  if (!isOpen(id) || !$('#invite').open) return;
+  showInvite();
+  showPart('#invite-link-part', '#invite-title');
+  toast('Here’s the new link. The old one is gone.');
 }
 
 async function shareInvite() {
   try {
-    await navigator.share({ title: `${group.name} on Boardmania`, url: inviteLink() });
+    await navigator.share({ title: `${group.name} on Boardmania`, url: $('#invite-link').value });
     $('#invite').close();
   } catch { /* They closed the share sheet. The link is still on screen. */ }
 }
 
 async function copyInvite() {
   try {
-    await navigator.clipboard.writeText(inviteLink());
+    await navigator.clipboard.writeText($('#invite-link').value);
     $('#invite').close();
     toast('Link copied. Send it to your friends!');
   } catch {
@@ -1957,6 +2060,14 @@ for (const [here, there] of RECAP_PERIOD) $(here).addEventListener('change', () 
 $('#open-invite').addEventListener('click', openInvite);
 $('#invite-share').addEventListener('click', shareInvite);
 $('#invite-copy').addEventListener('click', copyInvite);
+$('#invite-kinds').addEventListener('change', showInvite);
+$('#invite-replace').addEventListener('click', () => {
+  release($('#replace-yes'));
+  $('#replace-error').textContent = '';
+  showPart('#replace-part', '#replace-title');
+});
+$('#replace-no').addEventListener('click', () => showPart('#invite-link-part', '#invite-title'));
+$('#replace-yes').addEventListener('click', event => busy(event.currentTarget, replaceLink, error => { $('#replace-error').textContent = error.message; }));
 $('#invite-close').addEventListener('click', () => $('#invite').close());
 
 document.addEventListener('visibilitychange', catchUp);

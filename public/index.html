@@ -76,6 +76,7 @@
         <button id="open-invite" class="button quiet" type="button">Invite friends</button>
       </header>
       <h1 id="group-title"></h1>
+      <p class="watching">You’re watching. This link can’t change anything.</p>
       <div id="race-head" class="race-head">
         <h2>Who’s winning</h2>
         <div class="filters">
@@ -110,7 +111,7 @@
         <button id="open-picker" class="link" type="button">Pick a game</button>
         <button id="open-recap" class="link" type="button">Recap</button>
       </nav>
-      <div class="log-bar"><button id="open-log" class="button big" type="button">Log a game</button></div>
+      <div class="log-bar edits"><button id="open-log" class="button big" type="button">Log a game</button></div>
     </section>
     <section id="nights-side" class="nights-side" aria-labelledby="nights-title">
       <h2 id="nights-title">Game nights</h2>
@@ -171,7 +172,7 @@
     <p id="play-note" class="play-note"></p>
     <ul id="play-history" class="play-history"></ul>
     <p id="play-error" class="error" role="alert"></p>
-    <div id="play-actions" class="actions"><button id="play-close" class="button" type="button">Done</button><button id="play-edit" class="link" type="button">Change this game</button><button id="play-remove" class="link" type="button">Remove this game</button></div>
+    <div id="play-actions" class="actions"><button id="play-close" class="button" type="button">Done</button><button id="play-edit" class="link edits" type="button">Change this game</button><button id="play-remove" class="link edits" type="button">Remove this game</button></div>
     <div id="play-confirm" class="actions" hidden><p>Remove it for everyone? This can’t be undone.</p><button id="play-remove-yes" class="button danger" type="button">Yes, remove it</button><button id="play-remove-no" class="link" type="button">Keep it</button></div>
   </dialog>
 
@@ -196,7 +197,7 @@
         <div id="progress-chart"></div>
         <p id="progress-note" class="progress-note"></p>
       </section>
-      <div class="actions"><button id="player-close" class="button" type="button">Done</button><button id="player-repiece" class="link" type="button">Change piece</button><button id="player-edit" class="link" type="button">Change name or merge</button><button id="player-others" class="link" type="button">All players</button></div>
+      <div class="actions"><button id="player-close" class="button" type="button">Done</button><button id="player-repiece" class="link edits" type="button">Change piece</button><button id="player-edit" class="link edits" type="button">Change name or merge</button><button id="player-others" class="link" type="button">All players</button></div>
     </div>
     <form id="piece-form" novalidate hidden>
       <h2 id="piece-title" tabindex="-1"></h2>
@@ -238,11 +239,11 @@
       </div>
       <p id="champion-rule" class="champion-rule">The last to win holds the title, and a tie shares it. Solo and team games don’t count.</p>
       <h3 id="stars-title"></h3>
-      <div id="my-stars" class="my-stars" role="group" aria-labelledby="stars-title"></div>
-      <p id="stars-as" class="stars-as"><span></span> <button id="stars-other" type="button">Not you?</button></p>
+      <div id="my-stars" class="my-stars edits" role="group" aria-labelledby="stars-title"></div>
+      <p id="stars-as" class="stars-as edits"><span></span> <button id="stars-other" type="button">Not you?</button></p>
       <ul id="all-stars" class="all-stars"></ul>
       <p id="game-error" class="error" role="alert"></p>
-      <div class="actions"><button id="game-back" class="button" type="button">All games</button><button id="game-retag" class="link" type="button"></button></div>
+      <div class="actions"><button id="game-back" class="button" type="button">All games</button><button id="game-retag" class="link edits" type="button"></button></div>
     </div>
     <form id="tag-form" novalidate hidden>
       <h2 id="tag-title" tabindex="-1"></h2>
@@ -285,7 +286,7 @@
       <div id="picked-die"></div>
       <p>You’re playing</p>
       <h2 id="picked-game" tabindex="-1" aria-live="polite"></h2>
-      <div class="actions"><button id="picked-play" class="button" type="button">Log this game</button><button id="picked-again" class="link" type="button">Roll again</button><button id="picked-back" class="link" type="button">Change the games</button></div>
+      <div class="actions"><button id="picked-play" class="button edits" type="button">Log this game</button><button id="picked-again" class="link" type="button">Roll again</button><button id="picked-back" class="link" type="button">Change the games</button></div>
     </div>
   </dialog>
 
@@ -313,10 +314,22 @@
   </dialog>
 
   <dialog id="invite" class="card" aria-labelledby="invite-title">
-    <h2 id="invite-title">Invite friends</h2>
-    <p>Send them this link. Anyone who has it can see, add, change and remove games.</p>
-    <input id="invite-link" readonly aria-label="Group link">
-    <div class="actions"><button id="invite-share" class="button" type="button">Share link</button><button id="invite-copy" class="button" type="button">Copy link</button><button id="invite-close" class="link" type="button">Close</button></div>
+    <div id="invite-link-part">
+      <h2 id="invite-title" tabindex="-1">Invite friends</h2>
+      <div id="invite-kinds" class="kinds edits" role="radiogroup" aria-label="What the link can do">
+        <label><input type="radio" name="kind" value="edit" checked><span>Play along</span></label>
+        <label><input type="radio" name="kind" value="view"><span>Just watch</span></label>
+      </div>
+      <p id="invite-words" aria-live="polite"></p>
+      <input id="invite-link" readonly aria-label="Group link">
+      <div class="actions"><button id="invite-share" class="button" type="button">Share link</button><button id="invite-copy" class="button" type="button">Copy link</button><button id="invite-replace" class="link edits" type="button">Replace a leaked link</button><button id="invite-close" class="link" type="button">Close</button></div>
+    </div>
+    <div id="replace-part" hidden>
+      <h2 id="replace-title" tabindex="-1">Make a new link?</h2>
+      <p>The play-along link stops working for everyone, so send your friends the new one. Whoever had it can still watch, because the just-watch link stays the same.</p>
+      <p id="replace-error" class="error" role="alert"></p>
+      <div class="actions"><button id="replace-yes" class="button" type="button">Yes, make a new link</button><button id="replace-no" class="link" type="button">Keep this one</button></div>
+    </div>
   </dialog>
 
   <div id="toast" class="toast" role="status"></div>
