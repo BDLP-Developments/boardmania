@@ -42,7 +42,10 @@ async function request(url, method = 'GET', body, headers = {}) {
     method, headers: { 'Content-Type': 'application/json', ...headers },
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   });
-  return { status: response.status, data: await response.json() };
+  const data = await response.json();
+  if (!url.includes('/plays')) return { status: response.status, data };
+  const { changes, ...play } = data; // Who logged and changed it comes along with a saved game.
+  return { status: response.status, data: play, changes };
 }
 
 async function newGroup() {
@@ -367,7 +370,8 @@ test('a play remembers who logged it and who changed it', async () => {
   await edit({}, 'Sam'); // Nothing changed.
   await edit({ winners: ['Alex'] }, 'Sam');
   await edit({ winners: ['Alex'] }, 'Sam');
-  await edit({ note: 'Close one' }, 'Lee');
+  const saved = await edit({ note: 'Close one' }, 'Lee');
+  assert.deepEqual(saved.changes.map(({ kind, name }) => `${kind} ${name}`), ['logged Alex', 'changed Sam', 'changed Lee']); // This game's own.
   assert.deepEqual(await changes(), ['a1 logged Alex', 'b2 logged ', 'a1 changed Sam', 'a1 changed Lee']);
   const { at } = (await request(group)).data.changes[0];
   assert.ok(Math.abs(Date.now() - Date.parse(at)) < 60000);

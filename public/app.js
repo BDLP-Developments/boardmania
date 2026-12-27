@@ -18,7 +18,7 @@ let openTags = []; // the types picked for it so far
 let addOpenTag = null; // adds a type that's still in the box
 let newLook = null; // the color and shape they're choosing
 let wontSay = false; // they closed the question about who they are
-let iAm = ''; // who this phone belongs to, if the browser won't keep it
+let iAm = { me: '', guest: '' }; // who this phone belongs to, if the browser won't keep it
 let duel = []; // the two players being compared
 let onTable = []; // the games to choose from
 let picked = ''; // the one the die chose
@@ -154,26 +154,36 @@ const forget = id => saveMyGroups(myGroups().filter(entry => entry.id !== id));
 
 // ---------- Who is holding this phone ----------
 
-// The player this phone belongs to in this group, or '' if they haven't said or go by another name now.
-function whoAmI() {
-  let saved = iAm;
-  try { saved = localStorage.getItem(`boardmania.me.${groupId}`) || iAm; } catch { /* Private browsing: they'll be asked again next time. */ }
-  return standings(group.plays).find(({ name }) => same(name) === same(saved))?.name || '';
+// The name they picked as a player ('me'), or typed as someone else ('guest').
+function savedName(kind) {
+  try { return localStorage.getItem(`boardmania.${kind}.${groupId}`) || iAm[kind]; } catch { return iAm[kind]; } // Private browsing: they'll be asked again next time.
 }
+
+const playerCalled = name => standings(group.plays).find(player => same(player.name) === same(name))?.name || '';
+
+// The player this phone belongs to in this group, or '' if they haven't said or go by another name now.
+const whoAmI = () => playerCalled(savedName('me'));
 
 // The name to put on a game they log or change. It can be someone who never plays, so it's kept apart from the players.
 function signature() {
-  let guest = iAm;
-  try { guest = localStorage.getItem(`boardmania.guest.${groupId}`) || iAm; } catch { /* The same as above. */ }
-  return whoAmI() || guest;
+  const me = savedName('me');
+  // They may be new, in the game they're logging right now.
+  const isNew = () => $('#log').open && draft.names.find(name => same(name) === same(me));
+  return whoAmI() || isNew() || savedName('guest');
 }
 
 function rememberMe(name, guest = false) {
-  iAm = name;
+  iAm = { me: guest ? '' : name, guest: guest ? name : '' };
   try {
     localStorage.setItem(`boardmania.${guest ? 'guest' : 'me'}.${groupId}`, name);
     localStorage.removeItem(`boardmania.${guest ? 'me' : 'guest'}.${groupId}`);
   } catch { /* It still counts until they close the page. */ }
+}
+
+// Someone who typed their name and plays now is a player like the others, so a new name reaches them too.
+function welcomeGuest() {
+  const player = playerCalled(savedName('guest'));
+  if (player) rememberMe(player);
 }
 
 // Asks who they are, then carries on with the answer, or '' if they'd rather not say.
@@ -392,6 +402,7 @@ function renderNights() {
 
 function render() {
   drawnOn = localDate();
+  welcomeGuest();
   assignPieces();
   $('#group-title').textContent = group.name;
   $('#group').classList.toggle('empty', !group.plays.length);
@@ -432,7 +443,7 @@ function goHome() {
 }
 
 function enterGroup(id, data) {
-  iAm = '';
+  iAm = { me: '', guest: '' };
   wontSay = false;
   groupId = id;
   group = data;
@@ -568,8 +579,10 @@ const steps = {
 };
 
 // Every change makes a new group object, so catchUp can tell that something changed.
-function setPlays(plays) {
-  group = { ...group, plays };
+// `changes` are what a saved game's reply says about who logged and changed it. An older server doesn't send any.
+function setPlays(plays, changes = []) {
+  const known = (group.changes ?? []).filter(entry => !changes.some(({ play }) => play === entry.play));
+  group = { ...group, plays, changes: [...known, ...changes] };
   render();
 }
 
@@ -776,6 +789,7 @@ function peopleHere() {
 }
 
 function showSignature() {
+  if (!group) return; // They went back to the start.
   $('#log-as').hidden = !signature();
   $('#log-as span').textContent = `${draft.editing ? 'Changing this' : 'Logging this'} as ${signature()}.`;
 }
@@ -939,6 +953,7 @@ async function nextStep() {
     const players = chosenPlayers();
     const by = await sign(peopleHere());
     if (draft !== saving || !$('#log').open) return; // They left while it was asking.
+    showSignature();
     const places = draftPlaces(players);
     if (!places) return logError('Give everyone a place, or set them all to –.');
     if (draft.unplaced && draft.ordering && !places.length && runnersUp().length) {
@@ -960,10 +975,10 @@ async function nextStep() {
     const leftAlone = saving.carried?.join() === saving.tags.join() && group.plays.some(({ game }) => same(game) === same(saving.game));
     const tags = saving.tags.length && !leftAlone && !tagsOf(group, saving.game).length ? { tags: saving.tags } : {};
     const stillOpen = () => draft === saving && $('#log').open; // They may have closed it, or started another game.
-    let play;
+    let reply;
     try {
       const plays = `/api/groups/${encodeURIComponent(id)}/plays`;
-      play = saving.editing ? await request(`${plays}/${saving.id}`, 'PUT', { ...details, ...tags, by }) : await request(plays, 'POST', { id: saving.id, ...details, ...tags, by });
+      reply = saving.editing ? await request(`${plays}/${saving.id}`, 'PUT', { ...details, ...tags, by }) : await request(plays, 'POST', { id: saving.id, ...details, ...tags, by });
     } catch (error) {
       if (saving.editing && error.status === 404 && !error.noGroup) {
         if (stillOpen()) $('#log').close();
@@ -986,20 +1001,21 @@ async function nextStep() {
       else toast(`${saving.game} may not have been saved. Reload the page before logging it again.`);
       return;
     }
+    const { changes, ...play } = reply;
     if (stillOpen()) $('#log').close();
     if (groupId !== id) return;
     if (!group) return openGroup(id); // They left and came back; what's loading may not have this game yet.
     if (tags.tags) group = { ...group, games: [...group.games.filter(({ name }) => name !== same(play.game)), { name: same(play.game), tags: tags.tags }] };
     if (saving.editing) {
-      setPlays(group.plays.map(entry => (entry.id === play.id ? play : entry)));
+      const renamed = group.plays.some(entry => entry.id === play.id && same(entry.game) !== same(play.game));
+      setPlays(group.plays.map(entry => (entry.id === play.id ? play : entry)), changes);
       toast(`${play.game} is updated.`);
-      catchUp(); // For who changed it and when, and for its ratings if the name changed.
+      if (renamed) await catchUp(); // Its ratings moved along.
       return;
     }
-    setPlays([...group.plays.filter(entry => entry.id !== play.id), play]);
+    setPlays([...group.plays.filter(entry => entry.id !== play.id), play], changes);
     scrollTo(0, 0);
     toast(cheer(play));
-    catchUp();
   }
 }
 
@@ -1025,7 +1041,7 @@ function showPlay(play) {
   }));
   $('#play-note').hidden = !play.note;
   $('#play-note').textContent = play.note;
-  $('#play-history').replaceChildren(...group.changes.filter(change => change.play === play.id).map(({ kind, name, at }) => {
+  $('#play-history').replaceChildren(...(group.changes ?? []).filter(change => change.play === play.id).map(({ kind, name, at }) => {
     const when = new Date(at);
     const words = `${kind === 'logged' ? 'Logged' : 'Changed'} ${name ? `by ${name}, ` : ''}${onDay(localDate(when))} at ${when.toLocaleTimeString('en', { hour: 'numeric', minute: '2-digit' })}`;
     return element('li', '', words);
@@ -1139,6 +1155,7 @@ function star(filled) {
 }
 
 function renderStars() {
+  if (!group) return; // They went back to the start.
   const game = openGame;
   const me = whoAmI();
   const ratings = ratingsOf(group, game);
@@ -1512,7 +1529,7 @@ async function renamePlayer(from, to, merge) {
   const id = groupId;
   const before = group;
   const player = openPlayer;
-  const wasMe = same(whoAmI()) === same(from);
+  const wasMe = same(signature()) === same(from);
   const stillOpen = () => openPlayer === player && $('#players').open;
   const known = name => group.plays.some(play => play.players.includes(name));
   let data;

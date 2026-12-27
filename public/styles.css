@@ -234,7 +234,7 @@ dialog::backdrop { background: #2b1740b3; }
 .card .add-row { margin-top: 6px; }
 .card .add-row input { margin-top: 0; }
 .card .add-row .button.quiet { min-height: 52px; background: var(--lilac); box-shadow: none; }
-.play-history { margin-top: 16px; color: var(--soft); font-size: 15px; }
+.play-history { overflow-wrap: anywhere; margin-top: 16px; color: var(--soft); font-size: 15px; }
 .play-history:empty { display: none; }
 .kinds { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 16px 0 12px; padding: 5px; border-radius: 16px; background: #f3eeff; }
 .card .kinds label { margin: 0; }
@@ -332,7 +332,7 @@ dialog::backdrop { background: #2b1740b3; }
 .my-stars button:active { transform: scale(.88); }
 .my-stars button:disabled { opacity: .6; cursor: progress; }
 .stars-as { margin-top: 6px; color: var(--soft); font-size: 15px; overflow-wrap: anywhere; }
-.log-as { margin-top: 18px; }
+.log-as { margin-top: 18px; overflow-wrap: anywhere; }
 .stars-as button, .log-as button { min-height: 32px; padding: 0; border: 0; background: none; color: var(--ink); font-weight: 800; text-decoration: underline; text-underline-offset: 3px; }
 .log-as button { color: inherit; }
 .all-stars { margin-top: 10px; }
