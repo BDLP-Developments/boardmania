@@ -227,7 +227,7 @@ function dealPieces(names, chosen) {
 // What each player gave a game, best first, with the names as they're written now.
 function ratingsOf(group, game) {
   const names = new Map(standings(group.plays).map(({ name }) => [same(name), name]));
-  return group.ratings.filter(rating => rating.game === same(game) && names.has(rating.player))
+  return (group.ratings ?? []).filter(rating => rating.game === same(game) && names.has(rating.player))
     .map(({ player, stars }) => ({ name: names.get(player), stars }))
     .sort((a, b) => b.stars - a.stars || a.name.localeCompare(b.name));
 }
