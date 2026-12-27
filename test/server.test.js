@@ -41,7 +41,10 @@ async function request(url, method = 'GET', body, headers = {}) {
     method, headers: { 'Content-Type': 'application/json', ...headers },
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   });
-  return { status: response.status, data: await response.json() };
+  const data = await response.json();
+  if (!url.includes('/plays')) return { status: response.status, data };
+  const { changes, ...play } = data; // Who logged and changed it comes along with a saved game.
+  return { status: response.status, data: play, changes };
 }
 
 async function newGroup() {
@@ -352,6 +355,33 @@ test('each player has one rating per game, which follows them to a new name', as
   await request(`${group}/plays`, 'POST', { game: 'Chess', date: '2026-02-01', players: ['Rob'], winners: [] });
   await request(`${group}/rename-player`, 'POST', { from: 'Rob', to: 'Bob' });
   assert.deepEqual((await ratings()).filter(line => line.includes('bob')), ['azul bob 3', 'chess bob 4']);
+});
+
+test('a play remembers who logged it and who changed it', async () => {
+  const group = await newGroup();
+  const azul = { game: 'Azul', date: '2026-02-28', players: ['Alex', 'Sam'], winners: ['Sam'] };
+  const changes = async () => (await request(group)).data.changes.map(({ play, kind, name }) => `${play.slice(0, 2)} ${kind} ${name}`);
+  const first = { id: 'a1'.repeat(12), ...azul };
+  await request(`${group}/plays`, 'POST', { ...first, by: 'Lee' }); // The wrong name, corrected before sending it again.
+  await request(`${group}/plays`, 'POST', { ...first, by: ' Alex ' });
+  await request(`${group}/plays`, 'POST', { ...first, by: 'Alex' }); // Sent again after a lost reply.
+  await request(`${group}/plays`, 'POST', { id: 'b2'.repeat(12), ...azul });
+  const edit = (more, by) => request(`${group}/plays/${first.id}`, 'PUT', { ...azul, ...more, by });
+  await edit({}, 'Sam'); // Nothing changed.
+  await edit({ winners: ['Alex'] }, 'Sam');
+  await edit({ winners: ['Alex'] }, 'Sam');
+  const saved = await edit({ note: 'Close one' }, 'Lee');
+  assert.deepEqual(saved.changes.map(({ kind, name }) => `${kind} ${name}`), ['logged Alex', 'changed Sam', 'changed Lee']); // This game's own.
+  assert.deepEqual(await changes(), ['a1 logged Alex', 'b2 logged ', 'a1 changed Sam', 'a1 changed Lee']);
+  const { at } = (await request(group)).data.changes[0];
+  assert.ok(Math.abs(Date.now() - Date.parse(at)) < 60000);
+
+  await request(`${group}/rename-player`, 'POST', { from: 'Alex', to: 'ALEX' });
+  await request(`${group}/rename-player`, 'POST', { from: 'Sam', to: 'Samuel' });
+  assert.deepEqual(await changes(), ['a1 logged ALEX', 'b2 logged ', 'a1 changed Samuel', 'a1 changed Lee']);
+  await request(`${group}/plays/${first.id}`, 'DELETE');
+  assert.deepEqual(await changes(), ['b2 logged ']);
+  assert.equal((await edit({}, 'Sam')).status, 404);
 });
 
 test('ratings follow a corrected game name', async () => {

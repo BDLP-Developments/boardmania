@@ -91,10 +91,11 @@ async function readPlays(db, groupId) {
 // Everything the page needs to draw a group.
 async function readGroup(db, id, name) {
   const plays = await readPlays(db, id);
-  const [games, pieces, ratings] = await db.batch([
+  const [games, pieces, ratings, changes] = await db.batch([
     db.prepare('SELECT name_key, tags FROM games WHERE group_id = ? ORDER BY name_key').bind(id),
     db.prepare('SELECT player AS name, color, shape FROM pieces WHERE group_id = ? ORDER BY player').bind(id),
     db.prepare('SELECT game, player, stars FROM ratings WHERE group_id = ? ORDER BY game, player').bind(id),
+    db.prepare('SELECT play_id AS play, kind, name, at FROM changes WHERE group_id = ? ORDER BY position').bind(id),
   ]);
   return {
     name,
@@ -102,8 +103,20 @@ async function readGroup(db, id, name) {
     games: games.results.map(row => ({ name: row.name_key, tags: JSON.parse(row.tags) })),
     pieces: pieces.results,
     ratings: ratings.results,
+    changes: changes.results,
   };
 }
+
+// Notes who logged or changed a game, and when. There are no accounts, so it's the name they gave.
+function noteChange(db, groupId, playId, kind, body) {
+  const name = text(body?.by, 40);
+  // A game that's sent again after a lost reply is still logged once, by whoever they say they are now.
+  return db.prepare(`INSERT INTO changes (group_id, play_id, kind, player, name, at) VALUES (?, ?, ?, ?, ?, ?)
+    ON CONFLICT (group_id, play_id) WHERE kind = 'logged' DO UPDATE SET player = excluded.player, name = excluded.name`)
+    .bind(groupId, playId, kind, name.toLowerCase(), name, new Date().toISOString());
+}
+
+const changesOf = (db, groupId, playId) => db.prepare('SELECT play_id AS play, kind, name, at FROM changes WHERE group_id = ? AND play_id = ? ORDER BY position').bind(groupId, playId);
 
 const sameResult = (a, b) => ['players', 'winners', 'team'].every(key => JSON.stringify(a[key]) === JSON.stringify(b[key]));
 const sameName = (a, b) => a.toLowerCase() === b.toLowerCase();
@@ -119,12 +132,13 @@ async function renamePlayer(db, groupId, plays, from, to) {
   const games = db.prepare(`UPDATE plays SET details = json_extract(change.value, '$.details')
     FROM json_each(?) AS change WHERE plays.group_id = ? AND plays.id = json_extract(change.value, '$.id')`)
     .bind(JSON.stringify(changes), groupId);
-  if (sameName(from, to)) return games.run();
+  const changed = db.prepare('UPDATE changes SET player = ?, name = ? WHERE group_id = ? AND player = ?').bind(to.toLowerCase(), to, groupId, from.toLowerCase());
+  if (sameName(from, to)) return db.batch([games, changed]);
   // Their piece and ratings move along, unless the person they become already has their own.
   const names = [from.toLowerCase(), to.toLowerCase()];
   // If nobody has that name now, what an earlier player left under it gives way.
   const clash = plays.some(play => playedIn(play, to)) ? 'IGNORE' : 'REPLACE';
-  await db.batch([games, ...['pieces', 'ratings'].flatMap(table => [
+  await db.batch([games, changed, ...['pieces', 'ratings'].flatMap(table => [
     db.prepare(`UPDATE OR ${clash} ${table} SET player = ? WHERE group_id = ? AND player = ?`).bind(names[1], groupId, names[0]),
     db.prepare(`DELETE FROM ${table} WHERE group_id = ? AND player = ?`).bind(groupId, names[0]),
   ])]);
@@ -160,32 +174,35 @@ async function handle(request, db) {
     const details = readPlay(body);
     const tags = body.tags === undefined ? [] : [saveTags(db, id, details.game, readTags(body.tags), { onlyIfNone: true })];
     // The page picks the id, so a retry after a lost reply updates the game instead of adding it again.
-    await db.batch([db.prepare('INSERT INTO plays (group_id, id, details) VALUES (?, ?, ?) ON CONFLICT (group_id, id) DO UPDATE SET details = excluded.details')
-      .bind(id, playId, JSON.stringify(details)), ...tags]);
-    return send(201, { id: playId, ...details });
+    const saved = await db.batch([db.prepare('INSERT INTO plays (group_id, id, details) VALUES (?, ?, ?) ON CONFLICT (group_id, id) DO UPDATE SET details = excluded.details')
+      .bind(id, playId, JSON.stringify(details)), noteChange(db, id, playId, 'logged', body), ...tags, changesOf(db, id, playId)]);
+    return send(201, { id: playId, ...details, changes: saved.at(-1).results });
   }
   if (method === 'PUT' && match[2]) {
     const body = await readBody(request);
     const details = readPlay(body);
     const tags = body.tags === undefined ? null : readTags(body.tags);
-    // A page that was opened before notes or finishing orders existed doesn't send them, so keep what's there.
-    // The order only stays if the same people still won.
     const plays = await readPlays(db, id);
     const before = plays.find(play => play.id === match[2]);
     if (!before) return send(404, { error: 'Play not found.' });
+    // A page that was opened before notes or finishing orders existed doesn't send them, so keep what's there.
+    // The order only stays if the same people still won.
     if (body.note === undefined) details.note = before.note;
     if (body.places === undefined && sameResult(before, details)) details.places = before.places;
     // A corrected name keeps its ratings, unless the old name is still in use for another play.
     const corrected = !sameName(before.game, details.game) && !plays.some(play => play !== before && sameName(play.game, before.game));
     // Where the new name has a rating too, that one stays if the game is still played, and is a leftover if not.
     const clash = plays.some(play => sameName(play.game, details.game)) ? 'IGNORE' : 'REPLACE';
-    const [{ meta }] = await db.batch([
+    const updates = [
       db.prepare('UPDATE plays SET details = ? WHERE group_id = ? AND id = ?').bind(JSON.stringify(details), id, match[2]),
       ...(corrected ? [db.prepare(`UPDATE OR ${clash} ratings SET game = ? WHERE group_id = ? AND game = ?`).bind(details.game.toLowerCase(), id, before.game.toLowerCase())] : []),
-    ]);
-    if (!meta.changes) return send(404, { error: 'Play not found.' });
+    ];
+    // Saving without changing anything, or again after a lost reply, isn't worth a mention.
+    const same = Object.keys(details).every(key => JSON.stringify(details[key]) === JSON.stringify(before[key]));
+    const saved = await db.batch([...updates, ...(same ? [] : [noteChange(db, id, match[2], 'changed', body)]), changesOf(db, id, match[2])]);
+    if (!saved[0].meta.changes) return send(404, { error: 'Play not found.' });
     if (tags) await saveTags(db, id, details.game, tags, { onlyIfNone: true }).run();
-    return send(200, { id: match[2], ...details });
+    return send(200, { id: match[2], ...details, changes: saved.at(-1).results });
   }
   if (method === 'PUT' && url.pathname.endsWith('/tags')) {
     const body = await readBody(request);
@@ -246,7 +263,10 @@ async function handle(request, db) {
     return send(200, await readGroup(db, id, group.name));
   }
   if (method === 'DELETE' && match[2]) {
-    const { meta } = await db.prepare('DELETE FROM plays WHERE group_id = ? AND id = ?').bind(id, match[2]).run();
+    const [{ meta }] = await db.batch([
+      db.prepare('DELETE FROM plays WHERE group_id = ? AND id = ?').bind(id, match[2]),
+      db.prepare('DELETE FROM changes WHERE group_id = ? AND play_id = ?').bind(id, match[2]),
+    ]);
     return meta.changes ? send(200, { ok: true }) : send(404, { error: 'Play not found.' });
   }
   return send(404, { error: 'Not found.' });

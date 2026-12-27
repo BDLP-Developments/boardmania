@@ -17,7 +17,8 @@ let savingStars = false; // whether a rating is on its way
 let openTags = []; // the types picked for it so far
 let addOpenTag = null; // adds a type that's still in the box
 let newLook = null; // the color and shape they're choosing
-let iAm = ''; // who this phone belongs to, if the browser won't keep it
+let wontSay = false; // they closed the question about who they are
+let iAm = { me: '', guest: '' }; // who this phone belongs to, if the browser won't keep it
 let duel = []; // the two players being compared
 let onTable = []; // the games to choose from
 let picked = ''; // the one the die chose
@@ -64,6 +65,9 @@ function dayName(day) {
   const year = day.slice(0, 4) === localDate().slice(0, 4) ? {} : { year: 'numeric' };
   return new Date(`${day}T00:00:00`).toLocaleDateString('en', { weekday: 'short', month: 'short', day: 'numeric', ...year });
 }
+
+// The same, for the middle of a sentence.
+const onDay = day => dayName(day).replace(/^(Today|Yesterday)$/, word => word.toLowerCase());
 
 function show(view) {
   for (const name of views) $(`#${name}`).hidden = name !== view;
@@ -148,32 +152,72 @@ const forget = id => saveMyGroups(myGroups().filter(entry => entry.id !== id));
 
 // ---------- Who is holding this phone ----------
 
+// The name they picked as a player ('me'), or typed as someone else ('guest').
+function savedName(kind) {
+  try { return localStorage.getItem(`boardmania.${kind}.${groupId}`) || iAm[kind]; } catch { return iAm[kind]; } // Private browsing: they'll be asked again next time.
+}
+
+const playerCalled = name => standings(group.plays).find(player => same(player.name) === same(name))?.name || '';
+
 // The player this phone belongs to in this group, or '' if they haven't said or go by another name now.
-function whoAmI() {
-  let saved = iAm;
-  try { saved = localStorage.getItem(`boardmania.me.${groupId}`) || iAm; } catch { /* Private browsing: they'll be asked again next time. */ }
-  return standings(group.plays).find(({ name }) => same(name) === same(saved))?.name || '';
+const whoAmI = () => playerCalled(savedName('me'));
+
+// The name to put on a game they log or change. It can be someone who never plays, so it's kept apart from the players.
+function signature() {
+  const me = savedName('me');
+  // They may be new, in the game they're logging right now.
+  const isNew = () => $('#log').open && draft.names.find(name => same(name) === same(me));
+  return whoAmI() || isNew() || savedName('guest');
 }
 
-function rememberMe(name) {
-  iAm = name;
-  try { localStorage.setItem(`boardmania.me.${groupId}`, name); } catch { /* It still counts until they close the page. */ }
+function rememberMe(name, guest = false) {
+  iAm = { me: guest ? '' : name, guest: guest ? name : '' };
+  try {
+    localStorage.setItem(`boardmania.${guest ? 'guest' : 'me'}.${groupId}`, name);
+    localStorage.removeItem(`boardmania.${guest ? 'me' : 'guest'}.${groupId}`);
+  } catch { /* It still counts until they close the page. */ }
 }
 
-// Asks who they are, then carries on with the answer. Closing it does nothing more.
-function askWhoIAm(then) {
-  $('#me-chips').replaceChildren(...standings(group.plays).sort((a, b) => b.plays - a.plays).map(({ name }) => {
+// Someone who typed their name and plays now is a player like the others, so a new name reaches them too.
+function welcomeGuest() {
+  const player = playerCalled(savedName('guest'));
+  if (player) rememberMe(player);
+}
+
+// Asks who they are, then carries on with the answer, or '' if they'd rather not say.
+// `names` are the players to pick from. `guests` lets them type a name that isn't there.
+function askWhoIAm(then, names = regulars(), guests = false) {
+  let answer = '';
+  const choose = (name, guest) => {
+    answer = name;
+    rememberMe(name, guest);
+    $('#me').close();
+  };
+  $('#me-chips').replaceChildren(...names.map(name => {
     const chip = element('button', '', name);
     chip.type = 'button';
-    chip.setAttribute('aria-pressed', name === whoAmI());
-    chip.addEventListener('click', () => {
-      rememberMe(name);
-      $('#me').close();
-      then(name);
-    });
+    chip.setAttribute('aria-pressed', same(name) === same(signature()));
+    chip.addEventListener('click', () => choose(name, false));
     return chip;
   }));
+  $('#me-form').hidden = !guests;
+  $('#me-name').value = '';
+  $('#me-form').onsubmit = event => {
+    event.preventDefault();
+    const typed = $('#me-name').value.trim();
+    const known = names.find(name => same(name) === same(typed));
+    if (typed) choose(known || typed, !known);
+  };
+  $('#me').onclose = () => then(answer);
   $('#me').showModal();
+}
+
+// Asks once who is logging. If they'd rather not say, it isn't asked again until the page is reloaded.
+async function sign(names) {
+  if (signature() || wontSay) return signature();
+  const name = await new Promise(resolve => { askWhoIAm(resolve, names, true); });
+  wontSay = !name;
+  return name;
 }
 
 // ---------- Playing pieces ----------
@@ -355,6 +399,7 @@ function renderNights() {
 
 function render() {
   drawnOn = localDate();
+  welcomeGuest();
   assignPieces();
   $('#group-title').textContent = group.name;
   $('#group').classList.toggle('empty', !group.plays.length);
@@ -393,7 +438,8 @@ function goHome() {
 }
 
 function enterGroup(id, data) {
-  iAm = '';
+  iAm = { me: '', guest: '' };
+  wontSay = false;
   groupId = id;
   group = data;
   positions = new Map();
@@ -521,8 +567,10 @@ const steps = {
 };
 
 // Every change makes a new group object, so catchUp can tell that something changed.
-function setPlays(plays) {
-  group = { ...group, plays };
+// `changes` are what a saved game's reply says about who logged and changed it. An older server doesn't send any.
+function setPlays(plays, changes = []) {
+  const known = (group.changes ?? []).filter(entry => !changes.some(({ play }) => play === entry.play));
+  group = { ...group, plays, changes: [...known, ...changes] };
   render();
 }
 
@@ -692,6 +740,7 @@ function goToStep(step) {
   if (step === 3) {
     draft.fresh = false;
     renderWinnerTiles();
+    showSignature();
   }
   $('#log-form').scrollTop = 0;
   if (step === 1 && !$('#game-chips').children.length) $('#game').focus();
@@ -720,6 +769,18 @@ function renderPlayerTiles() {
 }
 
 const chosenPlayers = () => draft.names.filter(name => draft.playing.has(same(name)));
+
+// This game's players first, because one of them is probably holding the phone.
+function peopleHere() {
+  const players = chosenPlayers();
+  return [...players, ...regulars().filter(name => !players.some(player => same(player) === same(name)))];
+}
+
+function showSignature() {
+  if (!group) return; // They went back to the start.
+  $('#log-as').hidden = !signature();
+  $('#log-as span').textContent = `${draft.editing ? 'Changing this' : 'Logging this'} as ${signature()}.`;
+}
 
 function renderWinnerTiles() {
   const players = chosenPlayers();
@@ -878,6 +939,9 @@ async function nextStep() {
     const id = groupId;
     const saving = draft;
     const players = chosenPlayers();
+    const by = await sign(peopleHere());
+    if (draft !== saving || !$('#log').open) return; // They left while it was asking.
+    showSignature();
     const places = draftPlaces(players);
     if (!places) return logError('Give everyone a place, or set them all to –.');
     if (draft.unplaced && draft.ordering && !places.length && runnersUp().length) {
@@ -899,10 +963,10 @@ async function nextStep() {
     const leftAlone = saving.carried?.join() === saving.tags.join() && group.plays.some(({ game }) => same(game) === same(saving.game));
     const tags = saving.tags.length && !leftAlone && !tagsOf(group, saving.game).length ? { tags: saving.tags } : {};
     const stillOpen = () => draft === saving && $('#log').open; // They may have closed it, or started another game.
-    let play;
+    let reply;
     try {
       const plays = `/api/groups/${encodeURIComponent(id)}/plays`;
-      play = saving.editing ? await request(`${plays}/${saving.id}`, 'PUT', { ...details, ...tags }) : await request(plays, 'POST', { id: saving.id, ...details, ...tags });
+      reply = saving.editing ? await request(`${plays}/${saving.id}`, 'PUT', { ...details, ...tags, by }) : await request(plays, 'POST', { id: saving.id, ...details, ...tags, by });
     } catch (error) {
       if (saving.editing && error.status === 404) {
         if (stillOpen()) $('#log').close();
@@ -925,18 +989,19 @@ async function nextStep() {
       else toast(`${saving.game} may not have been saved. Reload the page before logging it again.`);
       return;
     }
+    const { changes, ...play } = reply;
     if (stillOpen()) $('#log').close();
     if (groupId !== id) return;
     if (!group) return openGroup(id); // They left and came back; what's loading may not have this game yet.
     if (tags.tags) group = { ...group, games: [...group.games.filter(({ name }) => name !== same(play.game)), { name: same(play.game), tags: tags.tags }] };
     if (saving.editing) {
       const renamed = group.plays.some(entry => entry.id === play.id && same(entry.game) !== same(play.game));
-      setPlays(group.plays.map(entry => (entry.id === play.id ? play : entry)));
+      setPlays(group.plays.map(entry => (entry.id === play.id ? play : entry)), changes);
       toast(`${play.game} is updated.`);
       if (renamed) await catchUp(); // Its ratings moved along.
       return;
     }
-    setPlays([...group.plays.filter(entry => entry.id !== play.id), play]);
+    setPlays([...group.plays.filter(entry => entry.id !== play.id), play], changes);
     scrollTo(0, 0);
     toast(cheer(play));
   }
@@ -964,6 +1029,11 @@ function showPlay(play) {
   }));
   $('#play-note').hidden = !play.note;
   $('#play-note').textContent = play.note;
+  $('#play-history').replaceChildren(...(group.changes ?? []).filter(change => change.play === play.id).map(({ kind, name, at }) => {
+    const when = new Date(at);
+    const words = `${kind === 'logged' ? 'Logged' : 'Changed'} ${name ? `by ${name}, ` : ''}${onDay(localDate(when))} at ${when.toLocaleTimeString('en', { hour: 'numeric', minute: '2-digit' })}`;
+    return element('li', '', words);
+  }));
   $('#play-error').textContent = '';
   askToRemove(false);
   release($('#play-remove-yes'));
@@ -1057,6 +1127,7 @@ function star(filled) {
 }
 
 function renderStars() {
+  if (!group) return; // They went back to the start.
   const game = openGame;
   const me = whoAmI();
   const ratings = ratingsOf(group, game);
@@ -1072,7 +1143,7 @@ function renderStars() {
     button.setAttribute('aria-pressed', stars === mine);
     button.append(star(stars <= mine));
     button.addEventListener('click', () => {
-      const rate = name => saveStars(game, name, stars === mine && name === me ? 0 : stars);
+      const rate = name => name && saveStars(game, name, stars === mine && name === me ? 0 : stars);
       if (me) rate(me);
       else askWhoIAm(rate);
     });
@@ -1427,7 +1498,7 @@ async function renamePlayer(from, to, merge) {
   const id = groupId;
   const before = group;
   const player = openPlayer;
-  const wasMe = same(whoAmI()) === same(from);
+  const wasMe = same(signature()) === same(from);
   const stillOpen = () => openPlayer === player && $('#players').open;
   const known = name => group.plays.some(play => play.players.includes(name));
   let data;
@@ -1494,7 +1565,7 @@ function renderRivals() {
   $('#duel-piece-1').replaceChildren(piece(b, wins[1] > wins[0] ? 'on' : ''));
   $('#duel-score').textContent = wins.join(' – ');
   $('#duel-words').textContent = last
-    ? `${count(together, 'game')} together. Last time was ${last.game}, ${dayName(last.date).replace(/^(Today|Yesterday)$/, day => day.toLowerCase())}: ${summary(last)}.`
+    ? `${count(together, 'game')} together. Last time was ${last.game}, ${onDay(last.date)}: ${summary(last)}.`
     : `${a} and ${b} haven’t played together.`;
 
   const names = standings(plays).map(({ name }) => name);
@@ -1686,6 +1757,7 @@ $('#log-back').addEventListener('click', () => goToStep(draft.step - 1));
 $('#open-order').addEventListener('click', startOrder);
 $('#open-scores').addEventListener('click', () => { showScores(true); $('#score-rows input').focus(); });
 $('#open-note').addEventListener('click', () => { showNote(true); $('#note').focus(); });
+$('#log-as-other').addEventListener('click', () => askWhoIAm(showSignature, peopleHere(), true));
 $('#log-close').addEventListener('click', () => $('#log').close());
 // After a save that seemed to fail, show whether the game made it before they log it again.
 $('#log').addEventListener('close', () => { if (draft.unsure) catchUp(); });

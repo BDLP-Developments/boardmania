@@ -8,7 +8,7 @@ A mobile-friendly website for keeping score of game night. Start a group, share 
 - **Players:** tap anyone to see how they do, with a spider web of how often they win each type of game and a graph of how they do in one game over time. Choose their piece’s color and shape, rename them in every game at once, or merge two entries that are the same person.
 - **Rivals:** compare two players, or see how often everyone beats everyone else. Follows the same period and type as the race.
 - **Pick a game:** tap the games you have with you and the die chooses one.
-- **Game nights:** every game by date. Tap one to see who played, to change it, or to remove it.
+- **Game nights:** every game by date. Tap one to see who played, who logged or changed it, to change it, or to remove it.
 
 ## Run locally
 
@@ -25,7 +25,7 @@ Open http://localhost:3000. Records you make here stay in `.wrangler` on your co
 
 Boardmania is a [Cloudflare Worker](https://developers.cloudflare.com/workers/) (`server.js`) with a [D1](https://developers.cloudflare.com/d1/) database, and both fit Cloudflare's free plan. Cloudflare serves the page itself from `public`. Tables are created by the files in `migrations`: to change one, add a new file and leave the old ones as they are.
 
-There are no accounts: **anyone with a group link can view, add, change, or delete its records**, so share it only with people you trust. Each browser remembers the groups it has opened and lists them on the start page. If nobody has the link any more, the group can’t be opened.
+There are no accounts: **anyone with a group link can view, add, change, or delete its records**, so share it only with people you trust. A phone asks once who it belongs to and trusts the answer, so “logged by” is a help, not proof. Each browser remembers the groups it has opened and lists them on the start page. If nobody has the link any more, the group can’t be opened.
 
 ## Put it online
 
