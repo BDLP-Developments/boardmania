@@ -34,6 +34,28 @@ function gamesPlayed(plays) {
   return [...games.values()].sort((a, b) => b.plays - a.plays || a.name.localeCompare(b.name));
 }
 
+// A game's tags belong to the game, not to one time it was played.
+function tagsOf(group, game) {
+  return group.games.find(entry => entry.name === same(game))?.tags || [];
+}
+
+function isTagged(group, game, tag) {
+  return tagsOf(group, game).some(other => same(other) === same(tag));
+}
+
+// The tags on games that were played, most used first.
+function tagsInUse(group) {
+  const tags = new Map();
+  for (const { name } of gamesPlayed(group.plays)) {
+    for (const tag of tagsOf(group, name)) {
+      const entry = tags.get(same(tag)) || { tag, games: 0 };
+      entry.games++;
+      tags.set(same(tag), entry);
+    }
+  }
+  return [...tags.values()].sort((a, b) => b.games - a.games || a.tag.localeCompare(b.tag)).map(({ tag }) => tag);
+}
+
 // A name without capitals, accents, spaces or punctuation (but with symbols, as in "Uno+"), so "Ticket-to-Ride" and "ticket to ride" are alike.
 function plain(name) {
   // Only Latin, Greek and Cyrillic accents go. In Japanese or Hindi, say, the marks make it another word.

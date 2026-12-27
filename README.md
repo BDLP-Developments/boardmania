@@ -4,6 +4,7 @@ A mobile-friendly website for keeping score of game night. Start a group, share 
 
 - **Who's winning:** every player has a playing piece, and each win moves it one space along the track, with current and best streaks next to it. Count wins from all time, this year, this month, or dates you pick (inclusive). Names match in any case; players with the same wins are ordered by games played and then name.
 - **Log a game:** three questions, mostly taps. What did you play, who played, and who won. Past games are suggested as you type, so one game doesn’t end up under two names. A game can end in a tie, a win or loss for the whole table, or with nobody winning, and scores are optional. A tie or a team win counts as a win for everyone who won.
+- **Games:** everything you’ve played. Tag each game by type, like party or engine building, and see the race and game nights for one type only.
 - **Players:** everyone who has played. Rename someone in every game at once, or merge two entries that are the same person.
 - **Pick a game:** tap the games you have with you and the die chooses one.
 - **Game nights:** every game by date. Tap one to see who played, to change it, or to remove it.

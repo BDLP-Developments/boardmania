@@ -13,9 +13,16 @@ const play = (game, players, winners = 1, more = {}) => (
   { id: game, game, date: '2026-02-28', players, winners: players.slice(0, winners), team: '', scores: [], ...more }
 );
 
-test('games are counted once whatever their capitals', () => {
-  const plays = [play('Azul', ['Sam', 'Kim']), play('Wingspan', ['Kim', 'Sam']), play('azul', ['Kim', 'Sam'], 1, { date: '2026-03-01' })];
-  assert.deepEqual(stats.gamesPlayed(plays), [{ name: 'Azul', plays: 2, last: '2026-03-01' }, { name: 'Wingspan', plays: 1, last: '2026-02-28' }]);
+test('games are counted once whatever their capitals, and tags belong to the game', () => {
+  const group = {
+    plays: [play('Azul', ['Sam', 'Kim']), play('Wingspan', ['Kim', 'Sam']), play('azul', ['Kim', 'Sam'], 1, { date: '2026-03-01' })],
+    games: [{ name: 'azul', tags: ['Tiles', 'Strategy'] }, { name: 'wingspan', tags: ['strategy'] }, { name: 'chess', tags: ['Duel'] }],
+  };
+  assert.deepEqual(stats.gamesPlayed(group.plays), [{ name: 'Azul', plays: 2, last: '2026-03-01' }, { name: 'Wingspan', plays: 1, last: '2026-02-28' }]);
+  assert.deepEqual(stats.tagsOf(group, 'AZUL'), ['Tiles', 'Strategy']);
+  assert.deepEqual(stats.tagsOf(group, 'Catan'), []);
+  assert.deepEqual(stats.tagsInUse(group), ['Strategy', 'Tiles']); // Nobody has played chess.
+  assert.ok(stats.isTagged(group, 'Wingspan', 'Strategy'));
 });
 
 test('past games are suggested from part of a name, and through typos', () => {
