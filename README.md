@@ -22,6 +22,16 @@ To share with friends on other devices, deploy the server to a host reachable by
 
 Groups are stored in `data/groups.json` by default, not in browser storage. Use a persistent disk for `DATA_DIR` in production and back it up regularly; ephemeral hosting storage will lose records on restart or redeployment. This simple single-server storage is intended for small friend groups, not multiple server instances.
 
+## Put it online
+
+`render.yaml` describes the whole setup for [Render](https://render.com): one small always-on server over HTTPS, with a 1 GB disk for the records. In Render, choose **New > Blueprint**, pick this repository and approve it. Render lists the cost before anything is created. With the repository connected to Render, every merge to `main` goes live on its own, with a few seconds offline while the server swaps over.
+
+### Backups
+
+Render takes a snapshot of the disk every 24 hours and keeps each one for seven days. To go back to one, open the service's **Disk** page and restore it. This replaces every group's records, and anything logged after the snapshot is lost.
+
+To keep a copy for longer, open the service's **Shell** page, run `wormhole send /var/data/boardmania/groups.json`, and receive it on your computer with [Magic Wormhole](https://magic-wormhole.readthedocs.io). Keep the copy private: it contains the links to every group.
+
 ## Fonts
 
 Lilita One and Nunito are served from `public/fonts` under the SIL Open Font License; the license texts are next to the files.

@@ -1,0 +1,22 @@
+# Hosting setup for Render: https://render.com/docs/blueprint-spec
+services:
+  - type: web
+    name: boardmania
+    runtime: node
+    plan: 0.5c-512mb
+    region: virginia # Can't be changed after the service is created.
+    branch: main
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /
+    autoDeployTrigger: commit
+    # Only files under mountPath survive a restart or a deploy, so DATA_DIR must stay inside it.
+    disk:
+      name: boardmania-data
+      mountPath: /var/data
+      sizeGB: 1 # Can be made bigger later, never smaller.
+    envVars:
+      - key: DATA_DIR
+        value: /var/data/boardmania
+      - key: NODE_VERSION
+        value: "22"
