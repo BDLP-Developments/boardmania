@@ -251,6 +251,12 @@ test('a play can have a finishing order, with the winners in 1st', async () => {
   }
   assert.deepEqual((await save({ team: 'won', places: [1, 1, 1, 1] })).data.places, []);
   assert.deepEqual((await save({ winners: [], places: [] })).data.places, []);
+
+  // A page from before this existed doesn't know about the order, so it mustn't wipe it.
+  const { data: play } = await save({ places: [3, 1, 2, 3] });
+  const edit = async more => (await request(`${plays}/${play.id}`, 'PUT', { ...azul, ...more })).data.places;
+  assert.deepEqual(await edit({ date: '2026-02-27' }), [3, 1, 2, 3]);
+  assert.deepEqual(await edit({ winners: ['Kim'] }), []); // Someone else won, so the old order is wrong.
 });
 
 test('every file the page asks for is served', async () => {

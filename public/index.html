@@ -100,6 +100,7 @@
       <nav class="more" aria-label="More about this group">
         <button id="open-players" class="link" type="button">Players</button>
         <button id="open-games" class="link" type="button">Games</button>
+        <button id="open-picker" class="link" type="button">Pick a game</button>
       </nav>
       <div class="log-bar"><button id="open-log" class="button big" type="button">Log a game</button></div>
     </section>
@@ -123,6 +124,7 @@
         <div id="game-chips" class="chips"></div>
         <label for="game" id="game-label"></label>
         <input id="game" maxlength="80" autocomplete="off" enterkeyhint="next" aria-describedby="log-error">
+        <div id="game-matches" class="game-matches" aria-live="polite" hidden><p>Played before. Is it one of these?</p><div class="chips"></div></div>
         <fieldset id="log-tags" class="tag-picker" hidden>
           <legend>What type of game is it?</legend>
           <div class="chips"></div>
@@ -222,6 +224,24 @@
       <p id="tag-error" class="error" role="alert"></p>
       <div class="actions"><button id="tag-save" class="button" type="submit">Save types</button><button id="tag-back" class="link" type="button">Back</button></div>
     </form>
+  </dialog>
+
+  <dialog id="picker" class="card" aria-labelledby="picker-title">
+    <form id="picker-form" novalidate>
+      <h2 id="picker-title" tabindex="-1">Can’t decide?</h2>
+      <p>Tap the games you have with you and let the die choose.</p>
+      <div id="picker-chips" class="chips" role="group" aria-labelledby="picker-title"></div>
+      <label for="picker-game">Another game</label>
+      <div class="add-row"><input id="picker-game" maxlength="80" autocomplete="off" enterkeyhint="done" aria-describedby="picker-error"><button id="picker-add" class="button quiet" type="button">Add</button></div>
+      <p id="picker-error" class="error" role="alert"></p>
+      <div class="actions"><button class="button" type="submit">Roll the die</button><button id="picker-close" class="link" type="button">Close</button></div>
+    </form>
+    <div id="picked" class="picked" hidden>
+      <div id="picked-die"></div>
+      <p>You’re playing</p>
+      <h2 id="picked-game" tabindex="-1" aria-live="polite"></h2>
+      <div class="actions"><button id="picked-play" class="button" type="button">Log this game</button><button id="picked-again" class="link" type="button">Roll again</button><button id="picked-back" class="link" type="button">Change the games</button></div>
+    </div>
   </dialog>
 
   <dialog id="invite" class="card" aria-labelledby="invite-title">

@@ -92,6 +92,7 @@ async function readGroup(db, id, name) {
   return { name, plays, games: results.map(row => ({ name: row.name_key, tags: JSON.parse(row.tags) })) };
 }
 
+const sameResult = (a, b) => ['players', 'winners', 'team'].every(key => JSON.stringify(a[key]) === JSON.stringify(b[key]));
 const sameName = (a, b) => a.toLowerCase() === b.toLowerCase();
 const playedIn = (play, name) => play.players.some(player => sameName(player, name));
 
@@ -145,6 +146,11 @@ async function handle(request, db) {
     const body = await readBody(request);
     const details = readPlay(body);
     const tags = body.tags === undefined ? null : readTags(body.tags);
+    // A page that was opened before finishing orders existed doesn't send one, so keep it if the same people still won.
+    if (body.places === undefined) {
+      const before = (await readPlays(db, id)).find(play => play.id === match[2]);
+      if (before && sameResult(before, details)) details.places = before.places;
+    }
     const { meta } = await db.prepare('UPDATE plays SET details = ? WHERE group_id = ? AND id = ?').bind(JSON.stringify(details), id, match[2]).run();
     if (!meta.changes) return send(404, { error: 'Play not found.' });
     if (tags) await saveTags(db, id, details.game, tags).run();
