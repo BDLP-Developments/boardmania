@@ -225,6 +225,7 @@ dialog::backdrop { background: #2b1740b3; }
 .card .add-row input { margin-top: 0; }
 .card .add-row .button.quiet { min-height: 52px; background: var(--lilac); box-shadow: none; }
 .player-head { display: flex; align-items: center; gap: 16px; }
+#player-piece { flex: none; }
 .player-head .piece { width: 52px; height: 91px; margin-top: -14px; }
 .card h3 { margin-top: 20px; font-size: 17px; font-weight: 800; }
 .web { display: block; width: 100%; height: auto; margin-top: 6px; overflow: visible; }
@@ -234,6 +235,7 @@ dialog::backdrop { background: #2b1740b3; }
 .web text { fill: var(--ink); font-size: 14px; font-weight: 800; }
 .web .web-count { fill: var(--soft); font-weight: 700; }
 .web-hint { margin-top: 20px; }
+.web + .web-hint { margin-top: 10px; }
 .type-row { margin-top: 14px; }
 .card .track { background: var(--lilac); box-shadow: none; }
 .card .track i { background: #fff; }
