@@ -231,6 +231,14 @@ test('tags belong to a game and can come with a new play or be changed later', a
   await request(`${group}/plays/${play.id}`, 'PUT', { ...azul, game: 'Catan', tags: ['Trading'] });
   assert.deepEqual(await games(), [{ name: 'azul', tags: ['Abstract'] }, { name: 'catan', tags: ['Trading'] }]);
 
+  // A friend tagged it first, so what someone picked while logging doesn't replace that.
+  await request(`${group}/plays`, 'POST', { ...azul, tags: ['Party'] });
+  await request(`${group}/plays/${play.id}`, 'PUT', { ...azul, tags: ['Party'] });
+  assert.deepEqual((await games())[0], { name: 'azul', tags: ['Abstract'] });
+  await request(`${group}/tags`, 'PUT', { game: 'Azul', tags: [] });
+  await request(`${group}/plays`, 'POST', { ...azul, tags: ['Party'] });
+  assert.deepEqual((await games())[0], { name: 'azul', tags: ['Party'] });
+
   for (const bad of [{ game: '', tags: [] }, { game: 'Azul' }, { game: 'Azul', tags: 'Party' }, { game: 'Azul', tags: [...'abcdefghi'] }]) {
     assert.equal((await request(`${group}/tags`, 'PUT', bad)).status, 400, JSON.stringify(bad));
   }
