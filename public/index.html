@@ -26,6 +26,7 @@
       <symbol id="shape-3" viewBox="0 -16 40 70"><use href="#timer" class="side" y="3"/><use href="#timer" class="face"/></symbol>
       <symbol id="shape-4" viewBox="0 -16 40 70"><use href="#meeple" class="side" y="3"/><use href="#meeple" class="face"/></symbol>
       <symbol id="shape-5" viewBox="0 -16 40 70"><use href="#cat" class="side" y="3"/><use href="#cat" class="face"/></symbol>
+      <path id="star" d="M12 1.8l3.1 6.4 7 1-5.1 4.9 1.3 7L12 17.7l-6.3 3.4 1.3-7L1.9 9.2l7-1z"/>
       <symbol id="crown" viewBox="0 -16 40 70"><path class="crown" d="M9 2L6-10l8 5 6-9 6 9 8-5-3 12z"/></symbol>
     </defs>
   </svg>
@@ -225,6 +226,11 @@
       <h2 id="game-title" tabindex="-1"></h2>
       <p id="game-plays"></p>
       <p id="game-tags" class="tags"></p>
+      <h3 id="stars-title"></h3>
+      <div id="my-stars" class="my-stars" role="group" aria-labelledby="stars-title"></div>
+      <p id="stars-as" class="stars-as"><span></span> <button id="stars-other" type="button">Not you?</button></p>
+      <ul id="all-stars" class="all-stars"></ul>
+      <p id="game-error" class="error" role="alert"></p>
       <div class="actions"><button id="game-back" class="button" type="button">All games</button><button id="game-retag" class="link" type="button"></button></div>
     </div>
     <form id="tag-form" novalidate hidden>
@@ -271,6 +277,13 @@
       <h2 id="picked-game" tabindex="-1" aria-live="polite"></h2>
       <div class="actions"><button id="picked-play" class="button" type="button">Log this game</button><button id="picked-again" class="link" type="button">Roll again</button><button id="picked-back" class="link" type="button">Change the games</button></div>
     </div>
+  </dialog>
+
+  <dialog id="me" class="card" aria-labelledby="me-title">
+    <h2 id="me-title" tabindex="-1">Who are you?</h2>
+    <p>This phone will remember.</p>
+    <div id="me-chips" class="chips" role="group" aria-labelledby="me-title"></div>
+    <div class="actions"><button id="me-close" class="link" type="button">Not now</button></div>
   </dialog>
 
   <dialog id="invite" class="card" aria-labelledby="invite-title">

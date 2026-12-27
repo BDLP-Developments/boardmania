@@ -163,3 +163,16 @@ function dealPieces(names, chosen) {
     return [name, mine.get(name) || (wanted.has(look(next)) && spares.pop()) || next];
   }));
 }
+
+// What each player gave a game, best first, with the names as they're written now.
+function ratingsOf(group, game) {
+  const names = new Map(standings(group.plays).map(({ name }) => [same(name), name]));
+  return group.ratings.filter(rating => rating.game === same(game) && names.has(rating.player))
+    .map(({ player, stars }) => ({ name: names.get(player), stars }))
+    .sort((a, b) => b.stars - a.stars || a.name.localeCompare(b.name));
+}
+
+// Null if nobody has rated it.
+function averageStars(ratings) {
+  return ratings.length ? ratings.reduce((sum, { stars }) => sum + stars, 0) / ratings.length : null;
+}

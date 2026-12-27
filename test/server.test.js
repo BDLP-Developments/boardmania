@@ -289,6 +289,27 @@ test('a player can choose a piece nobody else has, and keeps it through a new na
   assert.deepEqual((await pieces())[1], { name: 'lee', color: 0, shape: 0 }); // Lee had none.
 });
 
+test('each player has one rating per game, which follows them to a new name', async () => {
+  const group = await newGroup();
+  for (const players of [['Alex', 'Sam'], ['Kim']]) await request(`${group}/plays`, 'POST', { game: 'Azul', date: '2026-02-28', players, winners: [] });
+  const rate = (name, stars, game = 'Azul') => request(`${group}/rating`, 'PUT', { name, game, stars });
+  const ratings = async () => (await request(group)).data.ratings.map(({ game, player, stars }) => `${game} ${player} ${stars}`);
+  assert.equal((await rate('Alex', 4)).status, 200);
+  assert.deepEqual((await rate('alex', 5, 'AZUL')).data.ratings, [{ game: 'azul', player: 'alex', stars: 5 }]);
+  await rate('Kim', 2);
+  await rate('Sam', 3);
+  await rate('Sam', 0); // Taken back.
+  assert.deepEqual(await ratings(), ['azul alex 5', 'azul kim 2']);
+  for (const stars of [6, -1, 2.5, '3', null]) assert.equal((await rate('Alex', stars)).status, 400);
+  assert.equal((await rate('Lee', 3)).status, 404);
+  assert.equal((await rate('Alex', 3, 'Catan')).status, 404);
+
+  await request(`${group}/rename-player`, 'POST', { from: 'Kim', to: 'Kimberly' });
+  assert.deepEqual(await ratings(), ['azul alex 5', 'azul kimberly 2']);
+  await request(`${group}/rename-player`, 'POST', { from: 'Kimberly', to: 'Sam', merge: true });
+  assert.deepEqual(await ratings(), ['azul alex 5', 'azul sam 2']); // Sam had taken theirs back.
+});
+
 test('every file the page asks for is served', async () => {
   const publicDir = path.join(root, 'public');
   const page = fs.readFileSync(path.join(publicDir, 'index.html'), 'utf8');
