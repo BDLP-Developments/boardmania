@@ -1154,9 +1154,16 @@ function goToStep(step) {
     showSignature();
   }
   $('#log-page').scrollTop = 0;
+  updateLogFade();
   if (step === 1 && !$('#game-chips').children.length) $('#game').focus();
   else if (step === 2 && !draft.names.length) $('#new-player').focus();
   else $('#log-title').focus();
+}
+
+// Shows a soft fade at the bottom of the log pop-up while there is more below.
+function updateLogFade() {
+  const page = $('#log-page');
+  $('#log').classList.toggle('has-more', page.scrollHeight - page.scrollTop - page.clientHeight > 2);
 }
 
 function tile(name, marker, checked, onChange) {
@@ -3230,8 +3237,13 @@ visualViewport.addEventListener('scroll', fitKeyboard);
 for (const kind of ['focusin', 'focusout']) document.addEventListener(kind, () => requestAnimationFrame(() => { fitKeyboard(); if (kind === 'focusin') showTyping(); }));
 document.addEventListener('scroll', () => { if (!$('dialog[open]')) pageTop = scrollY; });
 document.addEventListener('close', putPageBack, true);
+$('#log-page').addEventListener('scroll', updateLogFade, { passive: true });
+const logFadeObserver = new ResizeObserver(updateLogFade);
+logFadeObserver.observe($('#log-page'));
+for (const step of $('#log-page').querySelectorAll('.step')) logFadeObserver.observe(step);
 // After a save that seemed to fail, show whether the game made it before they log it again.
 $('#log').addEventListener('close', () => {
+  $('#log').classList.remove('has-more');
   if (draft.unsure) catchUp();
   for (const photo of draft.photos) if (photo.small) URL.revokeObjectURL(photo.url);
 });
