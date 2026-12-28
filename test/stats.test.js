@@ -383,14 +383,17 @@ test('long names break only at spaces or hyphens, and get room on tiles and past
   assert.deepEqual(stats.nameWords('   '), []);
 
   assert.equal(stats.tileClass(40), 'tile'); // Short names stay as they are.
+  assert.equal(stats.tileClass(61), 'tile long'); // Shrinks to 14px so it fits 88px #here-tiles columns (e.g. Margaret, Benjamin).
   assert.equal(stats.tileClass(75), 'tile long'); // Fits in one tile at 14px.
+  assert.equal(stats.tileClass(80), 'tile wide'); // Wider than an 88px tile at 14px, so it spans two columns at 17px.
   assert.equal(stats.tileClass(102), 'tile wide'); // Spans two columns at 17px (e.g. Christopherson).
   assert.equal(stats.tileClass(140), 'tile long wide'); // Spans two columns at 14px (e.g. Wilhelminamargaret).
-  assert.equal(stats.tileClass(221), 'tile tight wide'); // Spans two columns at 12px for very wide words.
+  assert.equal(stats.tileClass(221), 'tile tight'); // Spans the full row at 12px for very wide words.
 
   assert.deepEqual(stats.playNameFit(102), { kind: '', width: 0 }); // Fits inside the default 170px.
   assert.deepEqual(stats.playNameFit(140), { kind: '', width: 172 }); // Widens past 170px at 17px.
   assert.deepEqual(stats.playNameFit(221), { kind: 'long', width: 223 }); // Drops to 14px so it fits on a 320px phone.
+  assert.deepEqual(stats.playNameFit(235), { kind: 'tight', width: 204 }); // Past the 320px card inner width at 14px.
   assert.deepEqual(stats.playNameFit(283), { kind: 'tight', width: 245 }); // Drops to 12px for the widest words.
 });
 
