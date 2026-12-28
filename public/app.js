@@ -606,9 +606,10 @@ const STARTER_TAGS = ['Strategy', 'Engine building', 'Party', 'Co-op', 'Cards', 
 
 // Shows the types to pick from: the group's own, and a few ideas until it has some. `chosen` is changed as they tap.
 function fillTagPicker(box, chosen) {
+  const ours = tagsInUse(group, gamesOf(group));
   const tags = new Map();
-  for (const tag of [...chosen, ...tagsInUse(group), ...STARTER_TAGS]) if (!tags.has(same(tag))) tags.set(same(tag), tag);
-  const known = Math.max(chosen.length + tagsInUse(group).length, STARTER_TAGS.length);
+  for (const tag of [...chosen, ...ours, ...STARTER_TAGS]) if (!tags.has(same(tag))) tags.set(same(tag), tag);
+  const known = Math.max(chosen.length + ours.length, STARTER_TAGS.length);
   const place = box.querySelector('.chips');
   const draw = shown => place.replaceChildren(...shown.map(tag => {
     const chip = element('button', '', tag);
@@ -659,10 +660,12 @@ function setPlays(plays, changes = []) {
 
 const logError = message => { $('#log-error').textContent = message; };
 
+// The last ones they played, and then the ones still waiting for a first time.
 function recentGames() {
   const games = new Map();
   for (const { game } of [...group.plays].reverse()) if (!games.has(same(game))) games.set(same(game), game);
-  return [...games.values()].slice(0, 6);
+  const unplayed = gamesOf(group).filter(({ plays }) => !plays).map(({ name }) => name);
+  return [...games.values(), ...unplayed].slice(0, 6);
 }
 
 // Everyone we know, most games first.
@@ -697,7 +700,7 @@ function startLog(game = '') {
     unplaced: false, // whether someone lost 1st place and has no other yet
   };
   openLog(localDate());
-  if (group.plays.some(play => same(play.game) === same(game))) {
+  if (gamesOf(group).some(({ name }) => same(name) === same(game))) {
     draft.game = game;
     goToStep(2);
     draft.fresh = true; // They haven't touched the players yet.
@@ -723,6 +726,7 @@ function startEdit(play) {
   const carried = onlyTime ? tagsOf(group, play.game) : []; // A corrected name keeps its types.
   draft = {
     editing: true,
+    was: play.game,
     id: play.id,
     step: 1,
     game: play.game,
@@ -760,14 +764,14 @@ function openLog(date) {
   goToStep(1);
 }
 
-// A past game they can pick with one tap.
+// A game they can pick with one tap.
 function gameChip(game) {
   const chip = element('button', '', game);
   chip.type = 'button';
   chip.addEventListener('click', () => {
     // Types they just picked still count if they were asked about this game, and still can see the question.
     const typed = $('#game').value.trim();
-    const meant = [spelling(typed), ...matchingGames(group.plays, typed)].some(name => same(name) === same(game));
+    const meant = [spelling(typed), ...matchingGames(group, typed)].some(name => same(name) === same(game));
     const asked = same(game) === same(draft.game) || (meant && !$('#log-tags').hidden);
     if (asked && !tagsOf(group, game).length) {
       draft.addTag();
@@ -783,12 +787,13 @@ function gameChip(game) {
   return chip;
 }
 
-// Offers past games that look like what's typed. Only asks for a type if the game has none yet.
+// Offers the group's games that look like what's typed. Only asks for a type if the game has none yet.
 function afterTyping() {
   const typed = $('#game').value.trim();
   // While correcting a game, its own old name isn't a suggestion.
   const others = draft.editing ? group.plays.filter(({ id }) => id !== draft.id) : group.plays;
-  const matches = matchingGames(others, typed);
+  const games = draft.editing ? group.games.filter(({ name }) => name !== same(draft.was)) : group.games;
+  const matches = matchingGames({ ...group, plays: others, games }, typed);
   const exact = matches.length === 1 && matches[0] === typed;
   $('#game-matches').hidden = !matches.length || exact;
   $('#game-matches .chips').replaceChildren(...matches.map(gameChip));
@@ -796,11 +801,13 @@ function afterTyping() {
 }
 
 // Uses the spelling the group already has. When fixing a game, what they type is what they get.
-function spelling(typed) {
-  if (draft.editing) return typed;
-  const names = gamesPlayed(group.plays).map(({ name }) => name);
+const spelling = typed => (!draft.editing && gameCalled(typed)) || typed;
+
+// The group's own name for a game, or '' if it doesn't have it.
+function gameCalled(typed) {
+  const names = gamesOf(group).map(({ name }) => name);
   // The closest match wins, so "Uno!" stays "Uno!" in a group that plays both that and "Uno".
-  return names.find(name => same(name) === same(typed)) || names.find(name => plain(name) && plain(name) === plain(typed)) || typed;
+  return names.find(name => same(name) === same(typed)) || names.find(name => plain(name) && plain(name) === plain(typed)) || '';
 }
 
 function goToStep(step) {
@@ -1045,13 +1052,15 @@ async function nextStep() {
     };
     if (details.scores.every(value => value === null)) details.scores = []; // How the server keeps a game without scores.
     // Types that only came along with a corrected name are for a new name, not for a game the group already has.
-    const leftAlone = saving.carried?.join() === saving.tags.join() && group.plays.some(({ game }) => same(game) === same(saving.game));
+    const leftAlone = saving.carried?.join() === saving.tags.join() && gamesOf(group).some(({ name }) => same(name) === same(saving.game));
     const tags = saving.tags.length && !leftAlone && !tagsOf(group, saving.game).length ? { tags: saving.tags } : {};
+    // A game that was only misspelled moves to its right name on the list. Picking another game leaves the first one there.
+    const misspelled = saving.editing && same(saving.game) !== same(saving.was) && alike(saving.was, saving.game) ? { misspelled: true } : {};
     const stillOpen = () => draft === saving && $('#log').open; // They may have closed it, or started another game.
     let reply;
     try {
       const plays = `/api/groups/${encodeURIComponent(id)}/plays`;
-      reply = saving.editing ? await request(`${plays}/${saving.id}`, 'PUT', { ...details, ...tags, by }) : await request(plays, 'POST', { id: saving.id, ...details, ...tags, by });
+      reply = saving.editing ? await request(`${plays}/${saving.id}`, 'PUT', { ...details, ...tags, ...misspelled, by }) : await request(plays, 'POST', { id: saving.id, ...details, ...tags, by });
     } catch (error) {
       if (saving.editing && error.status === 404 && !error.noGroup) {
         if (stillOpen()) $('#log').close();
@@ -1078,12 +1087,12 @@ async function nextStep() {
     if (stillOpen()) $('#log').close();
     if (!isOpen(id)) return;
     if (!group) return openGroup(id); // They left and came back; what's loading may not have this game yet.
-    if (tags.tags) group = { ...group, games: [...group.games.filter(({ name }) => name !== same(play.game)), { name: same(play.game), tags: tags.tags }] };
+    if (tags.tags) group = { ...group, games: [...group.games.filter(({ name }) => name !== same(play.game)), { ...group.games.find(({ name }) => name === same(play.game)), name: same(play.game), tags: tags.tags }] };
     if (saving.editing) {
       const renamed = group.plays.some(entry => entry.id === play.id && same(entry.game) !== same(play.game));
       setPlays(group.plays.map(entry => (entry.id === play.id ? play : entry)), changes);
       toast(`${play.game} is updated.`);
-      if (renamed) await catchUp(); // Its ratings moved along.
+      if (renamed) await catchUp(); // Its ratings moved along, and its place on the list if it was misspelled.
       return;
     }
     setPlays([...group.plays.filter(entry => entry.id !== play.id), play], changes);
@@ -1171,13 +1180,15 @@ async function removePlay() {
 function renderGames() {
   const focused = [...$('#game-list').children].findIndex(item => item.contains(document.activeElement));
   const spelled = new Map(standings(group.plays).map(({ name }) => [same(name), name]));
-  $('#game-list').replaceChildren(...gamesPlayed(group.plays).map(({ name, plays }) => {
+  const games = gamesOf(group);
+  $('#no-games').hidden = games.length > 0;
+  $('#game-list').replaceChildren(...games.map(({ name, plays }) => {
     const item = element('li');
     const button = element('button');
     const words = element('strong', '', name);
     const tags = tagsOf(group, name);
     button.type = 'button';
-    const stars = averageStars(ratingsOf(group, name));
+    const stars = plays && averageStars(ratingsOf(group, name));
     const more = [stars && `★ ${stars.toFixed(1)}`, ...tags].filter(Boolean);
     if (more.length) words.append(element('small', '', more.join(', ')));
     const champions = championsOf(group.plays, name).map(champion => spelled.get(same(champion.name)));
@@ -1187,7 +1198,7 @@ function renderGames() {
       mark.setAttribute('role', 'img');
       mark.setAttribute('aria-label', `Champion: ${list(champions)}.`);
     }
-    button.append(mark, words, element('span', '', count(plays, 'play')));
+    button.append(mark, words, element('span', '', plays ? count(plays, 'play') : 'Unplayed'));
     button.addEventListener('click', () => showGame(name));
     item.append(button);
     return item;
@@ -1196,13 +1207,16 @@ function renderGames() {
 }
 
 function showGames() {
+  $('#add-game-name').value = '';
+  $('#games-error').textContent = '';
+  release($('#add-game'));
   renderGames();
   showPart('#games-all', '#games-title');
 }
 
 function showGame(name) {
-  const game = gamesPlayed(group.plays).find(entry => same(entry.name) === same(name));
-  if (!game) return showGames(); // A friend removed the last time it was played.
+  const game = gamesOf(group).find(entry => same(entry.name) === same(name));
+  if (!game) return showGames(); // A friend removed it, or the last time it was played.
   openGame = game.name;
   const tags = tagsOf(group, openGame);
   $('#game-title').textContent = openGame;
@@ -1210,13 +1224,46 @@ function showGame(name) {
   $('#game-tags').replaceChildren(...tags.map(tag => element('span', '', tag)));
   $('#game-retag').textContent = tags.length ? 'Change its types' : 'Say what type of game it is';
   $('#game-error').textContent = '';
+  release($('#game-remove'));
   renderChampion();
   renderStars();
   showPart('#game-page', '#game-title');
 }
 
 function renderGamePlays({ plays, last }) {
-  $('#game-plays').textContent = `${count(plays, 'play')}. Last played: ${dayName(last)}.`;
+  $('#game-plays').textContent = plays ? `${count(plays, 'play')}. Last played: ${dayName(last)}.` : 'Not played yet.';
+  $('#game-stars').hidden = !plays; // You can't like it before you've tried it.
+  $('#game-remove').hidden = plays > 0;
+}
+
+async function addGame() {
+  const id = groupId;
+  const typed = $('#add-game-name').value.trim();
+  if (!typed) return $('#add-game-name').focus();
+  $('#games-error').textContent = '';
+  const known = gameCalled(typed);
+  if (known) {
+    showGame(known);
+    return toast(`You already have ${known}.`);
+  }
+  await saveToGroup('add-game', 'POST', { game: typed });
+  if (!isOpen(id) || !group) return;
+  toast(`${typed} is on the list.`);
+  if (!$('#games').open || $('#games-all').hidden) return; // They went on to something else.
+  // Ready for the next one, because a whole shelf may follow.
+  if ($('#add-game-name').value.trim() === typed) $('#add-game-name').value = '';
+  $('#add-game-name').focus();
+}
+
+// Only for a game nobody has played: the others are on the list because of their plays.
+async function removeGame() {
+  const id = groupId;
+  const game = openGame;
+  await saveToGroup('remove-game', 'POST', { game });
+  if (!isOpen(id) || !group) return;
+  const played = group.plays.some(play => same(play.game) === same(game)); // A friend was quicker.
+  if ($('#games').open && !$('#game-page').hidden && openGame === game) showGame(game);
+  toast(played ? `${game} was just played, so it stays.` : `${game} is off the list.`);
 }
 
 function renderChampion() {
@@ -1304,7 +1351,7 @@ function refreshGames() {
   if (!$('#games').open) return;
   if (!$('#games-all').hidden) renderGames();
   if ($('#game-page').hidden) return;
-  const game = gamesPlayed(group.plays).find(({ name }) => same(name) === same(openGame));
+  const game = gamesOf(group).find(({ name }) => same(name) === same(openGame));
   if (game) renderGamePlays(game);
   renderChampion();
   renderStars();
@@ -1850,7 +1897,7 @@ function openPicker() {
 
 function renderPicker() {
   const games = new Map();
-  for (const game of [...gamesPlayed(group.plays).map(({ name }) => name), ...onTable]) if (!games.has(same(game))) games.set(same(game), game);
+  for (const game of [...gamesOf(group).map(({ name }) => name), ...onTable]) if (!games.has(same(game))) games.set(same(game), game);
   $('#picker-chips').replaceChildren(...[...games.values()].map(game => {
     const chip = element('button', '', game);
     const ticked = () => onTable.some(other => same(other) === same(game));
@@ -1870,7 +1917,7 @@ function addToTable() {
   const typed = $('#picker-game').value.trim();
   $('#picker-game').value = '';
   if (!typed) return false;
-  const known = gamesPlayed(group.plays).find(({ name }) => same(name) === same(typed))?.name || typed;
+  const known = gamesOf(group).find(({ name }) => same(name) === same(typed))?.name || typed;
   if (!onTable.some(game => same(game) === same(known))) onTable.push(known);
   rememberTable();
   $('#picker-error').textContent = '';
@@ -2070,6 +2117,11 @@ $('#open-games').addEventListener('click', showGames);
 $('#games-close').addEventListener('click', () => $('#games').close());
 $('#game-back').addEventListener('click', showGames);
 $('#game-retag').addEventListener('click', editTags);
+$('#game-remove').addEventListener('click', event => busy(event.currentTarget, removeGame, problemIn('#game-error')));
+$('#add-game-form').addEventListener('submit', event => {
+  event.preventDefault();
+  busy($('#add-game'), addGame, problemIn('#games-error'));
+});
 $('#stars-other').addEventListener('click', () => askWhoIAm(renderStars));
 $('#me-close').addEventListener('click', () => $('#me').close());
 $('#tag-back').addEventListener('click', () => showGame(openGame));
