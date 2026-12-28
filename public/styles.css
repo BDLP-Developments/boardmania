@@ -174,9 +174,11 @@ dialog::backdrop { background: #2b1740b3; }
 .log header { display: flex; align-items: center; justify-content: space-between; }
 .icon-button { width: 44px; height: 44px; padding: 10px; border: 0; border-radius: 13px; background: #ffffff2e; }
 .icon-button svg { display: block; width: 24px; height: 24px; fill: none; stroke: #fff; stroke-width: 3.5; stroke-linecap: round; stroke-linejoin: round; }
-.step-die { width: 44px; height: 48px; }
-.step-die .odd, .step-die .pair { display: none; }
-[data-at='1'] .odd, [data-at='3'] .odd, [data-at='2'] .pair, [data-at='3'] .pair { display: block; }
+.log-steps { display: flex; align-items: center; }
+.log-steps > * { min-height: 44px; padding: 0; border: 0; background: none; font-weight: 800; line-height: 44px; }
+.log-steps button { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px; }
+.log-steps span { opacity: .7; }
+.log-steps > * + *::before { content: ''; display: inline-block; width: 7px; height: 7px; margin: 0 11px 2px 8px; border: solid; border-width: 3px 3px 0 0; border-radius: 1px; transform: rotate(45deg); }
 .log h2 { margin: 26px 0 20px; font-size: clamp(32px, 9vw, 42px); }
 .step { display: none; padding-bottom: 24px; }
 [data-at='1'] [data-step='1'], [data-at='2'] [data-step='2'], [data-at='3'] [data-step='3'] { display: block; }
@@ -240,8 +242,8 @@ dialog::backdrop { background: #2b1740b3; }
 .card h2 { padding-right: 46px; font-size: 32px; } /* Room for the X. */
 .corner { position: sticky; z-index: 2; top: -26px; display: flex; justify-content: flex-end; height: 66px; margin: -26px -22px -40px; padding: 14px 14px 0; background: #fff0; pointer-events: none; transition: background .15s; }
 .scrolled .corner { background: var(--paper); pointer-events: auto; } /* So nothing sits right behind the X. */
-.close { background: var(--lilac); pointer-events: auto; }
-.close svg { stroke: var(--ink); }
+.corner .close { background: var(--lilac); pointer-events: auto; }
+.corner .close svg { stroke: var(--ink); }
 .card > p, .card h2 + p { margin-top: 8px; }
 .card input { margin-top: 16px; background-color: #f3eeff; }
 .card textarea { margin-top: 6px; background-color: #f3eeff; }
@@ -438,7 +440,6 @@ dialog::backdrop { background: #2b1740b3; }
 .save-bar .quiet { background: var(--lilac); box-shadow: none; }
 .save-bar .error { margin: 0 0 12px; }
 #games { scroll-padding-bottom: 110px; }
-#game-form-back { width: 100%; }
 
 .toast { position: fixed; z-index: 5; left: 50%; top: 18px; width: max-content; max-width: calc(100% - 32px); padding: 14px 22px; border-radius: 16px; background: var(--ink); color: #fff; font: 400 19px/1.25 var(--title); text-align: center; text-wrap: balance; opacity: 0; visibility: hidden; transform: translate(-50%, -90px); transition: transform .3s, opacity .3s, visibility .3s; pointer-events: none; }
 .toast.on { opacity: 1; visibility: visible; transform: translate(-50%, 0); }
