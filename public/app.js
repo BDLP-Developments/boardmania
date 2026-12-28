@@ -1160,7 +1160,7 @@ function goToStep(step) {
 }
 
 function tile(name, marker, checked, onChange) {
-  const label = element('label', name.split(/\s/).some(word => word.length > 9) ? 'tile long' : 'tile');
+  const label = element('label', tileClass(widestWord(name)));
   const input = element('input');
   input.type = 'checkbox';
   input.checked = checked;
@@ -1611,8 +1611,10 @@ function showPlay(play) {
     const won = wonBy(play, name);
     const score = play.scores[index] ?? null;
     const item = element('li');
-    const button = element('button');
+    const { kind, width } = playNameFit(widestWord(name));
+    const button = element('button', kind);
     button.type = 'button';
+    if (width) button.style.setProperty('--word', `${width}px`);
     button.addEventListener('click', () => { $('#play').close(); showPlayer(name); });
     button.append(piece(name, won ? 'on' : ''), element('span', '', won ? `${name} won` : name));
     if (place > 1) button.append(element('em', '', ordinal(place)));
@@ -2246,6 +2248,11 @@ function widthOf(words) {
   return ruler.measureText(words).width;
 }
 
+// How wide a name's longest unbreakable piece is at 14px.
+function widestWord(name) {
+  return Math.max(0, ...nameWords(name).map(widthOf));
+}
+
 // Splits a long type over two lines, and shortens it if that's still too long to fit beside the web.
 function tagLines(tag) {
   const lines = [''];
@@ -2549,7 +2556,7 @@ function renderRivals() {
   $('#rival-grid').style.setProperty('--people', names.length);
   $('#rival-grid').style.setProperty('--longest', longest);
   // Room for the longest word, so a name only breaks at a space or a hyphen.
-  $('#rival-grid').style.setProperty('--word', `${Math.ceil(Math.max(0, ...names.flatMap(name => (name.match(/[^\s-]+-?/g) ?? []).map(widthOf)))) + 1}px`);
+  $('#rival-grid').style.setProperty('--word', `${Math.ceil(Math.max(0, ...names.map(widestWord))) + 1}px`);
   $('#rival-grid').replaceChildren(head, ...names.map(row => {
     const line = gridPart('tr', 'row');
     const label = gridPart('th', 'rowheader', row);

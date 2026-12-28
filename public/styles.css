@@ -197,7 +197,7 @@ dialog::backdrop { background: #2b1740b3; }
 .chips:not(:empty) { margin-bottom: 26px; }
 .chips button { min-height: 52px; padding: 8px 18px; border: 0; border-radius: 16px; background: #fff; box-shadow: 0 5px 0 var(--violet-dark); color: var(--ink); font: 400 19px/1.15 var(--title); text-align: left; overflow-wrap: anywhere; }
 .chips button[aria-pressed='true'], .tile:has(:checked) { background: var(--table); }
-.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 12px; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); grid-auto-flow: dense; gap: 12px; }
 .tiles:not(:empty) { margin-bottom: 26px; }
 .tile { position: relative; display: flex; flex-direction: column; align-items: center; min-height: 118px; padding: 6px 8px 12px; border-radius: 18px; background: #fff; box-shadow: 0 5px 0 var(--violet-dark); color: var(--ink); font-weight: 800; line-height: 1.2; text-align: center; overflow-wrap: anywhere; user-select: none; }
 .tile input { position: absolute; width: 1px; min-height: 0; height: 1px; margin: 0; padding: 0; opacity: 0; }
@@ -207,6 +207,8 @@ dialog::backdrop { background: #2b1740b3; }
 .tile:has(:checked) .crown-spot { opacity: 1; }
 .tile:has([type=checkbox]:checked)::after { content: ''; position: absolute; top: 10px; right: 12px; width: 9px; height: 16px; border: solid var(--violet); border-width: 0 4px 4px 0; border-radius: 2px; transform: rotate(42deg); }
 .tile.long { padding-inline: 4px; font-size: 14px; } /* So a long name stays in one piece. */
+.tile.tight { padding-inline: 4px; font-size: 12px; }
+.tile.wide { grid-column: span 2; }
 #winner-tiles { margin-bottom: 14px; }
 #winner-tiles .tile::after { display: none; } /* The crown already shows who's picked. */
 .tie-hint { margin-bottom: 18px; }
@@ -257,7 +259,10 @@ dialog::backdrop { background: #2b1740b3; }
 .card input { margin-top: 16px; background-color: #f3eeff; }
 .card textarea { margin-top: 6px; background-color: #f3eeff; }
 .play-players { display: flex; flex-wrap: wrap; gap: 6px 18px; margin-top: 12px; }
-.play-players button { display: grid; align-content: start; justify-items: center; max-width: min(100%, 170px); padding: 0; border: 0; border-radius: 12px; background: none; font-weight: 800; line-height: 1.2; text-align: center; overflow-wrap: anywhere; }
+.play-players li { max-width: 100%; }
+.play-players button { display: grid; align-content: start; justify-items: center; max-width: min(100%, max(170px, var(--word, 0px))); padding: 0; border: 0; border-radius: 12px; background: none; font-weight: 800; line-height: 1.2; text-align: center; overflow-wrap: anywhere; }
+.play-players button.long { font-size: 14px; }
+.play-players button.tight { font-size: 12px; }
 .play-players em { color: var(--soft); font-size: 15px; font-style: normal; font-weight: 700; }
 .play-players small { color: var(--soft); font: 400 19px/1.2 var(--title); }
 .card h2:focus { outline: 0; }

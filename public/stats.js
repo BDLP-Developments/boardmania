@@ -5,6 +5,30 @@ function same(name) {
   return name.toLowerCase();
 }
 
+// The pieces of a name that can't break on their own; spaces and hyphens are fine break points.
+function nameWords(name) {
+  return name.match(/[^\s-]+-?/g) ?? [];
+}
+
+// Picks the tile sizing classes for a name's widest unbreakable word (measured at 14px).
+function tileClass(wordWidth) {
+  if (wordWidth <= 64) return 'tile';
+  if (wordWidth <= 82) return 'tile long';
+  if (wordWidth <= 130) return 'tile wide';
+  if (wordWidth <= 180) return 'tile long wide';
+  return 'tile tight wide';
+}
+
+// Picks font-size class and minimum max-width for a player on a past game's page (from 14px word width).
+function playNameFit(wordWidth) {
+  const px17 = Math.ceil(wordWidth * 17 / 14) + 2;
+  if (px17 <= 170) return { kind: '', width: 0 };
+  if (px17 <= 238) return { kind: '', width: px17 };
+  const px14 = Math.ceil(wordWidth) + 2;
+  if (px14 <= 238) return { kind: 'long', width: px14 };
+  return { kind: 'tight', width: Math.ceil(wordWidth * 12 / 14) + 2 };
+}
+
 function localDate(date = new Date()) {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
 }
