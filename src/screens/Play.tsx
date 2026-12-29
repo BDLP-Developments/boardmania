@@ -5,13 +5,13 @@ import { Piece } from '../parts/pieces.tsx';
 import { Popup } from '../parts/Popup.tsx';
 import { photosOf } from '../photos.ts';
 import { busy, closePopup, drawNow, focusOn, isOnScreen, nameX, problemIn, release, setProblem, setRules, showScreen } from '../popups.ts';
-import { localDate, ordinal, placeOf, playNameFit, same, wonBy } from '../stats.ts';
+import { eveningAt, eveningOf, localDate, ordinal, placeOf, playNameFit, same, wonBy } from '../stats.ts';
 import { createStore } from '../store.ts';
 import { toast } from '../toast.ts';
 import type { Change, Play, SavedPlay } from '../types.ts';
 import { dayName, onDay } from '../words.ts';
 import { showGame } from './Games.tsx';
-import { peopleHere, startEdit } from './Log.tsx';
+import { peopleHere, startEdit, startLog } from './Log.tsx';
 import { sign } from './Me.tsx';
 import { PlayPhoto, showPhotos } from './Photos.tsx';
 import { showPlayer } from './Players.tsx';
@@ -82,6 +82,9 @@ function ThePlay() {
       <ul id="play-history" className="play-history" hidden={writing}>{(group.changes ?? []).filter(change => change.play === play.id).map(change => <li key={change.kind + change.at}>{changeInWords(change)}</li>)}</ul>
       <Problem id="play-error" />
       <div id="play-actions" className="actions edits" hidden={writing || asking}>
+        {eveningOf(group, play) === eveningAt() && (
+          <button id="play-again" className="button edits" type="button" onClick={() => { closePopup('play'); startLog(play.game, play.players.map(same), true); }}>Play again</button>
+        )}
         <TaskButton id="play-edit" task="play/edit" className="link edits" onClick={() => busy('play/edit', editPlay, error => setProblem('play-error', error.message))}>Change this game</TaskButton>
         <button id="play-remove" className="link edits" type="button" onClick={() => ask(true, 'play-remove-no')}>Remove this game</button>
       </div>

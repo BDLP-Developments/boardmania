@@ -3,7 +3,7 @@ import {
   chosenPlayers, detailsOf, draftLowest, extrasOf, jointWin, resultOf, runnersUp, scoreProblem, settled, spelling, suggestions, withName,
   type Draft, type Ending, type Joint,
 } from '../draft.ts';
-import { addressOf, catchUp, isOpen, openGroup, page, regulars, request, RequestError, setNewNames, setPlays, signature, theGroup, theGroupId, useGroup } from '../group.ts';
+import { addressOf, catchUp, isOpen, openGroup, page, regulars, request, RequestError, setNewNames, setPlays, signature, theGroup, theGroupId, useGroup, watching } from '../group.ts';
 import { toTop } from '../keyboard.ts';
 import { addTyped, Chip, MOST_TAGS, onSubmit, OptionPicker, Problem, ScoringPicker, TAG_LENGTH, tagOptions, TaskButton, Tile, type Options } from '../parts/form.tsx';
 import { dealToNewNames, Piece } from '../parts/pieces.tsx';
@@ -119,13 +119,13 @@ function open(some: Partial<LogDraft>) {
   goToStep(1);
 }
 
-/** Starts with the players if they already know the game, and with `people` ticked if they said who's here. */
-export function startLog(game = '', people: string[] = []) {
+/** Starts with the players if they already know the game, with `people` ticked if they said who's here, and at "Who won?" when playing again. */
+export function startLog(game = '', people: string[] = [], atWinner = false) {
   const atTable = () => new Set(people.length ? people : tonight());
   open({ playing: atTable() });
   if (gamesOf(theGroup()).some(({ name }) => same(name) === same(game))) {
     change({ game });
-    goToStep(2);
+    goToStep(atWinner && chosenPlayers(theDraft()).length ? 3 : 2);
     change({ fresh: true }); // They haven't touched the players yet.
   } else if (game) change({ typedGame: game });
   markSaved('log');
@@ -343,7 +343,10 @@ async function saveLog() {
   }
   setPlays([...theGroup().plays.filter(entry => entry.id !== play.id), play], changes);
   toTop();
-  toast(missed ? MISSED : cheer(play));
+  toast(missed ? MISSED : cheer(play), missed ? undefined : {
+    label: 'Play again',
+    onClick: () => { if (isOpen(id) && page.get().group && !watching()) startLog(play.game, play.players.map(same), true); },
+  });
 }
 
 /**
