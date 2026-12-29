@@ -168,12 +168,12 @@ function PlayerPage() {
           <h2 id="player-name-title" tabIndex={-1}>{name}</h2>
           {/* The race may be showing less, such as one month or one type of game. */}
           <p id="player-wins">{plays ? `${count(wins, 'win')} in ${count(plays, 'game')}, all time${game ? ' and every game' : tag ? ' and every type' : ''}` : 'No games yet.'}</p>
-          <p id="player-average" hidden={!placed}>Average place {average.toFixed(1)}, from {count(placed, 'game')}</p>
+          <p id="player-average" hidden={!placed}>{`Average place ${average.toFixed(1)}, from ${count(placed, 'game')}`}</p>
         </div>
       </div>
-      <p id="player-seasons" className="player-titles" hidden={!seasons.length}>Won the season: {list(seasons)}</p>
-      <p id="player-titles" className="player-titles" hidden={!titles.length}>Champion of {some(titles)}</p>
-      <p id="player-owns" hidden={!owned.length}>Owns {some(owned)}.{watching(group) ? '' : ' Taking them off the list clears that too.'}</p>
+      <p id="player-seasons" className="player-titles" hidden={!seasons.length}>{`Won the season: ${list(seasons)}`}</p>
+      <p id="player-titles" className="player-titles" hidden={!titles.length}>{`Champion of ${some(titles)}`}</p>
+      <p id="player-owns" hidden={!owned.length}>{`Owns ${some(owned)}.${watching(group) ? '' : ' Taking them off the list clears that too.'}`}</p>
       {plays > 0 && <WinsByType group={group} name={name} />}
       {plays > 0 && <GettingBetter group={group} name={name} />}
       <Problem id="player-page-error" />
@@ -200,11 +200,11 @@ function WinsByType({ group, name }: { group: Group; name: string }) {
         {/* Two are too few for a web, so then each type gets a strip of the board. */}
         {types.length < 3 ? types.map(({ tag, plays, wins }) => (
           <div key={tag} className="type-row">
-            <span className="lane-label"><strong>{tag}</strong><span>won {wins} of {plays}</span></span>
+            <span className="lane-label"><strong>{tag}</strong><span>{`won ${wins} of ${plays}`}</span></span>
             <Track dots={4}><Piece name={name} style={at(wins / plays)} /></Track>
           </div>
         )) : <Web types={types} color={lookOf(group, name).color} />}
-        {all.length > WEB_SPOKES && <p className="web-hint">These are the {WEB_SPOKES} types {name} plays most.</p>}
+        {all.length > WEB_SPOKES && <p className="web-hint">{`These are the ${WEB_SPOKES} types ${name} plays most.`}</p>}
       </div>
     </>
   );
@@ -239,7 +239,7 @@ function GettingBetter({ group, name }: { group: Group; name: string }) {
         // Starts on the latest result again when there's another line to draw.
         <Progress key={JSON.stringify([kind, shown])} results={shown} kind={kind} lowest={kind === 'place' || lowestWins(group, game)} color={lookOf(group, name).color} />
       ) : (
-        <p id="progress-note" className="progress-note">Nothing to draw for {game} yet. Add everyone’s scores when you log it.</p>
+        <p id="progress-note" className="progress-note">{`Nothing to draw for ${game} yet. Add everyone’s scores when you log it.`}</p>
       )}
     </section>
   );
@@ -285,7 +285,7 @@ function ChoosePiece() {
   };
   return (
     <form id="piece-form" noValidate onSubmit={onSubmit(submit)}>
-      <h2 id="piece-title" tabIndex={-1}>{name}’s piece</h2>
+      <h2 id="piece-title" tabIndex={-1}>{`${name}’s piece`}</h2>
       <div id="piece-preview" className="piece-preview" aria-hidden="true"><DrawnPiece look={look} initial={[...name][0].toUpperCase()} /></div>
       <div id="piece-shapes" className={`piece-choices c${look.color}`} role="radiogroup" aria-label="Shape">
         {SHAPE_NAMES.map((words, shape) => (
@@ -382,14 +382,14 @@ function EditPlayer() {
   const others = playersOf(group).filter(other => !met.has(same(other.name))).sort((a, b) => a.name.localeCompare(b.name));
   return (
     <form id="player-form" noValidate onSubmit={onSubmit(() => busy('players/save', savePlayer, problemIn('player-error')))}>
-      <h2 id="player-title" tabIndex={-1}>Edit {player.name}</h2>
+      <h2 id="player-title" tabIndex={-1}>{`Edit ${player.name}`}</h2>
       <button id="player-repiece" className="repiece" type="button" onClick={choosePiece}><span id="player-repiece-now"><Piece name={player.name} /></span><strong>Change piece</strong></button>
       <label htmlFor="player-name">Name</label>
       <input id="player-name" maxLength={40} autoComplete="off" enterKeyHint="done" aria-describedby="player-error" value={name} onChange={event => players.set({ name: event.target.value })} />
       <Problem id="player-error" />
       <div className="actions"><TaskButton id="player-save" task="players/save">Save name</TaskButton></div>
       <div id="twins" className="twins" hidden={!others.length}>
-        <h3 id="twins-title">Is {player.name} the same person as…</h3>
+        <h3 id="twins-title">{`Is ${player.name} the same person as…`}</h3>
         <div id="twin-chips" className="chips" role="group" aria-labelledby="twins-title">{others.map(other => <Chip key={other.name} name={other.name} onClick={() => askToMerge(other.name)} />)}</div>
       </div>
     </form>
@@ -400,8 +400,8 @@ function Merge() {
   const { player: { name, plays }, twin } = players.use();
   return (
     <div id="merge">
-      <h2 id="merge-title" tabIndex={-1}>Is {name} really {twin}?</h2>
-      <p id="merge-text">{plays ? `${name}’s ${count(plays, 'game')}` : `Everything about ${name}`} will move to {twin}. This can’t be undone.</p>
+      <h2 id="merge-title" tabIndex={-1}>{`Is ${name} really ${twin}?`}</h2>
+      <p id="merge-text">{`${plays ? `${name}’s ${count(plays, 'game')}` : `Everything about ${name}`} will move to ${twin}. This can’t be undone.`}</p>
       <Problem id="merge-error" />
       <div className="actions">
         <TaskButton id="merge-yes" task="players/merge" onClick={() => busy('players/merge', () => renamePlayer(name, twin, true), problemIn('merge-error'))}>Yes, same person</TaskButton>

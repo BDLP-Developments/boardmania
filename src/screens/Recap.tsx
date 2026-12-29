@@ -72,7 +72,7 @@ function RecapPage() {
   };
   return (
     <>
-      <h2 id="recap-title" tabIndex={-1}>{group.name} recap</h2>
+      <h2 id="recap-title" tabIndex={-1}>{`${group.name} recap`}</h2>
       <select id="recap-period" aria-label="Recap of" value={tonight ? 'tonight' : chosen.period} onChange={event => pick(event.target.value)}>
         <option value="tonight">tonight</option>
         <PeriodOptions {...periodsOf(group)} />
@@ -81,7 +81,7 @@ function RecapPage() {
         <label>From <input id="recap-from" type="date" value={chosen.from} onChange={event => filters.set({ from: event.target.value })} /></label>
         <label>To <input id="recap-to" type="date" value={chosen.to} onChange={event => filters.set({ to: event.target.value })} /></label>
       </div>
-      <p id="recap-count" aria-live="polite">{howMany}{filterInWords(chosen) && !tonight ? ` (${filterInWords(chosen)} only)` : ''}</p>
+      <p id="recap-count" aria-live="polite">{howMany + (filterInWords(chosen) && !tonight ? ` (${filterInWords(chosen)} only)` : '')}</p>
       <ul id="recap-awards" className="awards">
         {awards.map(award => (
           <li key={award.title} className={isBest(award) ? 'top' : undefined}>

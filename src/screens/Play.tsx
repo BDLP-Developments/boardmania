@@ -69,7 +69,7 @@ function ThePlay() {
   return (
     <>
       <h2 id="play-heading" tabIndex={-1}><button id="play-title" className="title-link" type="button" onClick={() => { closePopup('play'); showGame(play.game); }}>{play.game}</button></h2>
-      <p id="play-date">{dayName(play.date)}{play.team === 'side' ? ' · Won as a team' : ''}</p>
+      <p id="play-date">{dayName(play.date) + (play.team === 'side' ? ' · Won as a team' : '')}</p>
       <ul id="play-players" className="play-players"><Finish play={play} /></ul>
       <p id="play-note" className="play-note" hidden={!note || writing}>{note}</p>
       <button id="play-note-edit" className="link edits" type="button" hidden={writing} onClick={writeNote}>{unsavedNote(play) !== undefined ? 'Finish what you were writing' : note ? 'Edit what happened' : 'Add what happened'}</button>

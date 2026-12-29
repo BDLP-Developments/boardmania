@@ -54,7 +54,7 @@ function SeasonsForm() {
         ))}
       </div>
       <p id="season-now" aria-live="polite">{months ? `This season would be ${seasonOf(localDate(), months).name}.` : 'The race can count every game you’ve played.'}</p>
-      <p id="trophy-rule" className="champion-rule">A trophy takes a season of at least {TROPHY_GAMES} games. If you change the length, they’re worked out again.</p>
+      <p id="trophy-rule" className="champion-rule">{`A trophy takes a season of at least ${TROPHY_GAMES} games. If you change the length, they’re worked out again.`}</p>
       <Problem id="seasons-error" />
       <div className="actions"><TaskButton id="seasons-save" task="seasons/save">Save</TaskButton></div>
     </form>
@@ -97,8 +97,8 @@ function Winner({ season }: { season: WonSeason }) {
     <div id="season-over-part" className="season-over">
       <svg className="big-trophy" viewBox="0 0 24 24" aria-hidden="true"><use href="#trophy" /></svg>
       <div id="season-over-pieces" className="award-pieces">{names.map(winner => <Piece key={winner} name={winner} crown="on" />)}</div>
-      <h2 id="season-over-title" tabIndex={-1}>{list(names)} won {name}!</h2>
-      <p id="season-over-words">{count(wins, 'win')}{names.length > 1 ? ' each' : ''} in a season of {count(games, 'game')}. A new race is on.</p>
+      <h2 id="season-over-title" tabIndex={-1}>{`${list(names)} won ${name}!`}</h2>
+      <p id="season-over-words">{`${count(wins, 'win')}${names.length > 1 ? ' each' : ''} in a season of ${count(games, 'game')}. A new race is on.`}</p>
       <div className="actions">
         <button id="season-over-next" className="button" type="button" onClick={() => closePopup('season-over')}>On to the next one</button>
         <button id="season-over-recap" className="link" type="button" onClick={() => showItsRecap(season)}>See the recap</button>

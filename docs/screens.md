@@ -55,6 +55,7 @@ export function RenameGroup() {
 - **Parts read the group with `useGroup()`, and buttons with `theGroup()`,** which is the latest one at the moment of the tap.
 - **Changes are drawn a moment later.** `focusOn` draws them first. For anything else that needs the page to be up to date, use `drawNow`. iPhones only open the keyboard during the tap itself, so give a box the focus before waiting for anything.
 - **Just-watch links can't change anything.** Give buttons that do the class `edits`, which hides them.
+- **Write a sentence with a changing part as one string,** such as `` {`Edit ${name}`} `` and not `Edit {name}`. When a browser translates the page it replaces the text, and React then can't find the separate pieces.
 - **Keep ids and class names** as they are. `styles.css` and other screens use them.
 - **No scripts or styles in the HTML.** The security headers in `public/_headers` refuse them. React's `style` is fine.
 

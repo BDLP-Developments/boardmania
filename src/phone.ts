@@ -21,11 +21,12 @@ export function read(kind: Kind, id: string): string | null {
 /** Says whether it's still there after the page is closed. */
 export function keep(kind: Kind, id: string, value: string): boolean {
   const key = `boardmania.${kind}.${id}`;
-  unkept.set(key, value);
   try {
     localStorage.setItem(key, value);
+    unkept.delete(key); // Another tab may change it from here on, so a copy here would only get old.
     return true;
   } catch {
+    unkept.set(key, value);
     return false;
   }
 }

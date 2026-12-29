@@ -128,7 +128,7 @@ function GamePage() {
   return (
     <div id="game-page">
       <h2 id="game-title" tabIndex={-1}>{name}</h2>
-      <p id="game-plays">{plays ? `${count(plays, 'play')}. Last played: ${dayName(last)}.` : 'Not played yet.'}{lowestWins(group, name) ? ' The fewest points win.' : ''}</p>
+      <p id="game-plays">{(plays ? `${count(plays, 'play')}. Last played: ${dayName(last)}.` : 'Not played yet.') + (lowestWins(group, name) ? ' The fewest points win.' : '')}</p>
       <p id="game-owners">{owners.length ? `${ownedBy(owners)}.` : ''}</p>
       <p id="game-tags" className="tags">{tagsOf(group, name).map(tag => <span key={tag}>{tag}</span>)}</p>
       <TheChampion game={name} />

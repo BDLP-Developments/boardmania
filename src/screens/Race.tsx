@@ -117,7 +117,7 @@ function Lanes({ group, chosen, plays }: { group: Group; chosen: Filters; plays:
             <li key={same(name)} className="lane" data-name={same(name)}>
               <button type="button" onClick={() => showPlayer(name)}>
                 <span className="lane-label">
-                  <span className="lane-name"><strong>{name}</strong>{trophyCount && <Trophies number={trophyCount} />}</span>
+                  <span className="lane-name"><strong>{name}</strong>{trophyCount && <Trophies key={trophyCount} number={trophyCount} />}</span>
                   <span>{`${count(wins, 'win')} in ${count(played, 'game')}`}</span>
                 </span>
                 {streak && <span className={streak.on ? 'streak on' : 'streak'}>{streak.words}</span>}

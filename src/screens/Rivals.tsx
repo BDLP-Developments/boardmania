@@ -39,7 +39,7 @@ function RivalsPage() {
   return (
     <>
       <h2 id="rivals-title" tabIndex={-1}>Rivals</h2>
-      <p id="rivals-period">{viewInWords(group, chosen)}{enough ? '' : ': not enough games to compare anyone.'}</p>
+      <p id="rivals-period">{viewInWords(group, chosen) + (enough ? '' : ': not enough games to compare anyone.')}</p>
       {enough && <Duel plays={plays} names={names} pair={[pair[0], pair[1]]} by={by} />}
       {enough && <Grid plays={plays} names={names} pair={[pair[0], pair[1]]} by={by} />}
     </>

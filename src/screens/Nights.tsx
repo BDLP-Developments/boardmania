@@ -32,7 +32,7 @@ export function Nights() {
   return (
     <section id="nights-side" className="nights-side" aria-labelledby="nights-title">
       <h2 id="nights-title">Game nights</h2>
-      <button id="nights-filter" className="showing" type="button" hidden={!filterInWords(chosen)} onClick={showAll}>{filterInWords(chosen)} only. Show all</button>
+      <button id="nights-filter" className="showing" type="button" hidden={!filterInWords(chosen)} onClick={showAll}>{`${filterInWords(chosen)} only. Show all`}</button>
       <div id="nights">
         {nights.slice(0, shown).map(([day, plays]) => (
           <section key={day} className="night">
@@ -55,7 +55,7 @@ function OnePlay({ group, play }: { group: Group; play: Play }) {
       <span>
         <strong>{game}</strong>
         <small>{summary(play)}</small>
-        {note && <small className="note">“{note}”</small>}
+        {note && <small className="note">{`“${note}”`}</small>}
         {photos > 0 && <small>{count(photos, 'photo')}</small>}
       </span>
     </button>

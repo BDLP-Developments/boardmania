@@ -525,7 +525,7 @@ function TheWinner() {
       <Extras />
       <label htmlFor="date">Played on</label>
       <input id="date" type="date" aria-describedby="log-error" value={draft.date} onChange={event => change({ date: event.target.value as Day })} />
-      <p id="log-as" className="log-as" hidden={!me}><span>{editing ? 'Changing this' : 'Logging this'} as {me}.</span> <button id="log-as-other" type="button" onClick={() => askWhoIAm(() => {}, peopleHere(players), true)}>Not you?</button></p>
+      <p id="log-as" className="log-as" hidden={!me}><span>{`${editing ? 'Changing this' : 'Logging this'} as ${me}.`}</span> <button id="log-as-other" type="button" onClick={() => askWhoIAm(() => {}, peopleHere(players), true)}>Not you?</button></p>
     </>
   );
 }
