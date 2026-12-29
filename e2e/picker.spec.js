@@ -100,3 +100,57 @@ test('calling off a vote', async ({ page, newGroup }) => {
   await said(page, 'The vote is off.');
   await expect(page.getByRole('button', { name: /vote is on/i })).toHaveCount(0);
 });
+
+test('quick taps on the ballot all count', async ({ page, newGroup }) => {
+  const group = await newGroup({ plays: GAMES });
+  await group.send('POST', 'start-vote', { games: ['Azul', 'Uno', 'Pandemic'], ends: '2100-01-01T04:00:00Z' });
+  await open(page, group);
+  await page.getByRole('button', { name: /Vote on tonight’s game/ }).click();
+  const ballot = popup(page, 'What do you want to play?');
+  const taps = [['Azul', 'Want'], ['Uno', 'Pass'], ['Pandemic', 'Want']].map(([game, mark]) => ballot.getByRole('group', { name: game }).getByText(mark));
+  const middles = [];
+  for (const tap of taps) {
+    const box = await tap.boundingBox();
+    middles.push([box.x + box.width / 2, box.y + box.height / 2]);
+  }
+  await Promise.all(middles.map(([x, y]) => page.touchscreen.tap(x, y)));
+  for (const [game, mark] of [['Azul', 'Want'], ['Uno', 'Pass'], ['Pandemic', 'Want']]) {
+    await expect(ballot.getByRole('group', { name: game }).getByRole('radio', { name: mark })).toBeChecked();
+  }
+});
+
+test('asks for news often while it matters, and rarely otherwise', async ({ page, newGroup }) => {
+  const group = await newGroup({ plays: GAMES });
+  await page.clock.install({ time: new Date('2025-12-30T20:00:00+01:00') });
+  await open(page, group);
+  let asked = [];
+  let waiting = 0;
+  page.on('request', request => {
+    if (!request.url().includes('/api/')) return;
+    asked.push(new URL(request.url()).pathname.replace(/.*[0-9a-f]{48}/, ''));
+    waiting++;
+  });
+  page.on('requestfinished', request => { if (request.url().includes('/api/')) waiting--; });
+  const during = async seconds => {
+    asked = [];
+    for (let second = 0; second < seconds; second += 4) {
+      await page.clock.runFor(4000);
+      await page.waitForTimeout(50); // Its own clock stands still, so this only lets the request leave and the answer arrive.
+      await expect.poll(() => waiting).toBe(0);
+      await page.waitForTimeout(50);
+    }
+    return asked;
+  };
+  expect(await during(32)).toEqual(['/vote', '/vote']); // Every 16 seconds, for a vote a friend may start.
+
+  await page.getByRole('button', { name: 'Pick a game' }).click();
+  await expect(popup(page, 'Who’s here?')).toBeVisible();
+  expect(await during(8)).toEqual(['', '']); // The whole group, because a friend may change the games.
+
+  await page.getByRole('button', { name: 'Skip' }).click();
+  await popup(page, 'Can’t decide?').getByRole('button', { name: 'Uno' }).click();
+  await popup(page, 'Can’t decide?').getByRole('button', { name: 'Azul' }).click();
+  await page.getByRole('button', { name: 'Let everyone vote' }).click();
+  await expect(popup(page, 'What do you want to play?')).toBeVisible();
+  expect(await during(8)).toEqual(['/vote', '/vote']);
+});
