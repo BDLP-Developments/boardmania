@@ -4,6 +4,7 @@ import { onSubmit, Problem, TaskButton } from '../parts/form.tsx';
 import { Link } from '../parts/Link.tsx';
 import { myGroups } from '../phone.ts';
 import { busy, focusOn, setProblem } from '../popups.ts';
+import { NewsLink } from './News.tsx';
 import { createStore } from '../store.ts';
 
 const naming = createStore({ name: '' }); // The name of a new group, which stays if they look at another one first.
@@ -54,6 +55,7 @@ export function Home() {
           <TaskButton id="create" task="home/start">Start a group</TaskButton>
           <p className="hint">No sign-up. Friends join with a link.</p>
         </form>
+        <NewsLink />
       </div>
     </main>
   );

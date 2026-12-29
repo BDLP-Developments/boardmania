@@ -1,6 +1,6 @@
 name: Deploy
 
-# Tests main and puts it online after every merge. Needs two repository secrets:
+# Tests main and puts it online after every merge, and then tags the version. Needs two repository secrets:
 # CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID. The README says how to make them.
 on:
   push:
@@ -39,3 +39,21 @@ jobs:
         run: |
           set -o pipefail
           npm run deploy 2>&1 | sed -uE 's/[A-Za-z0-9.-]+\.workers\.dev/[address]/g; s/[^[:space:]"<(]+@[^[:space:]">)]+\.[A-Za-z]+/[email]/g'
+
+  # Tags what went live. It's apart from the deploy, so what can write to the repository never sees the Cloudflare secrets.
+  release:
+    needs: deploy
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - run: node scripts/release.js
+        env:
+          GH_TOKEN: ${{ github.token }}

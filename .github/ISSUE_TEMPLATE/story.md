@@ -34,6 +34,7 @@ Builds on #… Part of #…
 - **Merging to `main` puts it live** within minutes. Work on a branch, run `npm test`, and open a pull request.
 - **Keep the look:** playful, uncluttered and easy to use. One X in the corner goes back everywhere, and so does tapping outside a pop-up.
 - **Check it** at 320, 390 and 1280 pixels wide, and in Safari on an iPhone or in the iPhone Simulator.
+- **Tell players about it:** if they’d notice the change, add an entry to `src/news.ts`. The README says how, under “Versions”.
 - **Something unclear?** Ask here before building. Under "Still to decide", go with the suggestion unless someone objects.
 
 <!-- Add a label: now, next or later. This repository is public, so leave out the live app's address and anything about real groups. -->

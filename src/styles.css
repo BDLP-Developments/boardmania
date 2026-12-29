@@ -100,6 +100,7 @@ label { display: block; font-weight: 800; }
 .more { display: flex; flex-wrap: wrap; gap: 0 clamp(10px, 3.4vw, 22px); margin-top: 8px; }
 .more .link { padding: 0; font-size: 16px; }
 .race-side header { display: flex; align-items: center; justify-content: space-between; }
+.race-side header .link { margin-left: auto; margin-right: clamp(8px, 3.4vw, 18px); padding: 0; font-size: 16px; }
 .logo { display: grid; place-items: center; width: 44px; height: 44px; margin-left: -4px; border-radius: 12px; }
 .logo img { border-radius: 9px; box-shadow: 0 0 0 2px #fff; }
 .group-name { display: flex; align-items: flex-start; gap: 6px; margin-top: 20px; }
@@ -400,6 +401,17 @@ dialog::backdrop { background: #2b1740b3; }
 #recap-period { margin: 12px 0; }
 .recap .custom-period { margin: 0 0 12px; }
 .recap .custom-period label { margin-top: 0; }
+/* What's new */
+#open-news { position: relative; }
+.home #open-news { margin-top: 14px; padding: 0; }
+@media (max-width: 359px) { .race-side header .link { font-size: 15px; } }
+.dot { position: absolute; top: 6px; right: -9px; width: 11px; height: 11px; border: 2px solid var(--table); border-radius: 50%; background: var(--danger); }
+.news { display: grid; gap: 16px; margin-top: 10px; }
+.news small { display: flex; align-items: center; gap: 8px; color: var(--soft); font-size: 15px; font-weight: 800; }
+.news b { padding: 1px 8px; border-radius: 8px; background: var(--table); color: var(--ink); }
+.news strong { display: block; font: 400 20px/1.15 var(--title); }
+.news p { margin-top: 2px; line-height: 1.35; }
+
 .awards { display: grid; gap: 10px; margin-top: 16px; }
 .awards li { display: grid; grid-template-columns: 76px 1fr; align-items: center; gap: 12px; min-height: 92px; padding: 10px 14px 10px 8px; border-radius: 18px; background: #f3eeff; }
 .awards .top { background: var(--table); }

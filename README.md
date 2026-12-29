@@ -10,6 +10,7 @@ A mobile-friendly website for keeping score of game night. Start a group, share 
 - **Pick a game:** tap who’s here to get the games they own, add or take off any, and the die chooses one. Or let everyone vote from their own phone: each game gets a Want, OK or Pass, and nobody sees how it’s going before they’ve voted. Most Wants wins, fewer Passes breaks a tie, and the die settles the rest. The vote is gone the next morning. Logging the game starts with the same people.
 - **Recap:** a few awards for any period, like most improved and biggest rivalry, to send to your friends. After a game night it opens on tonight: who won, what you played and which titles changed hands. An evening lasts until 5 in the morning.
 - **Game nights:** every game by date. Tap one to see who played, its photos and who logged or changed it, to write or edit what happened, to change anything else about it, or to remove it.
+- **What’s new:** everything that changed since the first version, with a dot when there’s something this phone hasn’t shown yet.
 
 ## Run locally
 
@@ -55,6 +56,22 @@ npm run deploy
 ```
 
 It builds the page, updates the tables, and then the app. If the build fails, nothing changes online. To run a separate copy on another account, create a database with `npx wrangler d1 create boardmania` and put its `database_id` in `wrangler.jsonc`. The ID isn't a secret.
+
+### Versions
+
+Everything a player would notice gets an entry in `src/news.ts`, in the same pull request, so it shows up under **What’s new** the moment it goes live. Put it at the top of the list with the day it goes live, a short title, and a sentence or two about what people can do now and where. Leave out changes nobody would notice, such as tidying code.
+
+Each entry is a version, and its number follows from the list:
+
+| Kind of change | In the entry | Version |
+|---|---|---|
+| Something new or better | nothing extra | 1.4 becomes 1.5 |
+| Something repaired | `size: 'fix'` | 1.4 becomes 1.4.1 |
+| A big moment, such as a whole new way to play | `size: 'big'` | 1.4 becomes 2.0 |
+
+If two pull requests both add an entry, git asks which one to keep: keep both, with the one that goes live last on top. Never remove an entry or add one further down, because every number after it would change.
+
+After each deploy, GitHub Actions tags the new version, such as `v1.47`, and makes a [release](https://github.com/donpuz/boardmania/releases) of it with the same words, through `scripts/release.js`. Changes without an entry get no tag. Tags start at `v1.46`.
 
 ### Backups
 
