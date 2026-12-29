@@ -5,10 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#ffd02e">
   <title>Boardmania</title>
-  <link rel="icon" href="icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="styles.css">
-  <script src="stats.js" defer></script>
-  <script src="app.js" defer></script>
+  <link rel="icon" href="/icon.svg" type="image/svg+xml">
+  <script type="module" src="/src/app.js"></script>
 </head>
 <body>
   <!-- Playing pieces. Colour comes from the .c0 to .c7 classes in styles.css. -->
@@ -73,7 +71,7 @@
   <main id="group" class="group" hidden>
     <section class="race-side" aria-labelledby="group-title">
       <header>
-        <a class="logo" href="/" aria-label="Boardmania, your groups"><img src="icon.svg" alt="" width="36" height="36"></a>
+        <a class="logo" href="/" aria-label="Boardmania, your groups"><img src="/icon.svg" alt="" width="36" height="36"></a>
         <button id="open-invite" class="button quiet" type="button">Invite friends</button>
       </header>
       <div class="group-name">

@@ -1,3 +1,13 @@
+import './styles.css';
+import {
+  same, nameWords, tileClass, playNameFit, localDate, eveningAt, eveningEnd, eveningOf, wonBy, standings,
+  playersOf, seasonOf, pastSeasons, TROPHY_GAMES, seasonChampions, gamesPlayed, gamesOf, gamesOnList,
+  currentNames, tagsOf, lowestWins, isTagged, ownersOf, tagsInUse, plain, alike, matchingGames, streaksOf,
+  winsByTag, ordinal, outscored, placeOf, averagePlace, resultsIn, beat, headToHead, biggestRivalry,
+  dealPieces, ratingsOf, ownedGames, averageStars, championsOf, titlesOf, times, nightAwards, whatChanged,
+  recapAwards,
+} from './stats.js';
+
 const $ = selector => document.querySelector(selector);
 const views = ['loading', 'home', 'oops', 'group'];
 const RACE_SHORT = 5;

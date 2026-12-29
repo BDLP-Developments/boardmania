@@ -1,12 +1,6 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const path = require('node:path');
-
-// stats.js is a plain browser script, so its functions are collected here by name.
-const code = fs.readFileSync(path.join(__dirname, '..', 'public', 'stats.js'), 'utf8');
-const names = [...code.matchAll(/^function (\w+)/gm)].map(match => match[1]);
-const stats = new Function(`${code}\nreturn { ${names.join(', ')} };`)();
+const stats = require('../src/stats.js');
 
 // A game with the first `winners` players winning.
 const play = (game, players, winners = 1, more = {}) => (

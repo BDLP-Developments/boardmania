@@ -1,4 +1,4 @@
-// The API, run as a Cloudflare Worker. Cloudflare serves the files in public/ itself,
+// The API, run as a Cloudflare Worker. Cloudflare serves the page in dist/ itself,
 // with the headers in public/_headers, so only other addresses reach this code.
 
 const headers = {
