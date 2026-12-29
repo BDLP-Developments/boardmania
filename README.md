@@ -20,7 +20,7 @@ npm install
 npm start
 ```
 
-Open http://localhost:3000. The page updates when you save a file. Records you make here stay in `.wrangler` on your computer, separate from the live app. Run the checks with `npm test`, and look for type mistakes with `npm run check`. `src/types.ts` says what’s in a group.
+Open http://localhost:3000. The page updates when you save a file. Records you make here stay in `.wrangler` on your computer, separate from the live app. Run the checks with `npm test`, and look for type mistakes with `npm run check`. `src/types.ts` says what’s in a group, and [How to write a screen](docs/screens.md) how the page is put together.
 
 The screens have tests of their own in `e2e`, which use the app in a real browser, at phone size, the way a player does. Get the browsers once, and then run them:
 
@@ -33,7 +33,7 @@ Add `-- --project chromium` for one browser, or `-- -g "vote"` for the tests wit
 
 ## How it runs
 
-Boardmania is a [Cloudflare Worker](https://developers.cloudflare.com/workers/) (`server.js`) with a [D1](https://developers.cloudflare.com/d1/) database, and both fit Cloudflare's free plan. The page is built by [Vite](https://vite.dev) from `index.html`, `src` and `public` into `dist`, and Cloudflare serves it from there. Tables are created by the files in `migrations`: to change one, add a new file and leave the old ones as they are.
+Boardmania is a [Cloudflare Worker](https://developers.cloudflare.com/workers/) (`server.js`) with a [D1](https://developers.cloudflare.com/d1/) database, and both fit Cloudflare's free plan. The page is drawn with [React](https://react.dev) and built by [Vite](https://vite.dev) from `index.html`, `src` and `public` into `dist`, and Cloudflare serves it from there. Tables are created by the files in `migrations`: to change one, add a new file and leave the old ones as they are.
 
 Photos are in the database too. The page makes each one smaller before sending it, which also leaves out where it was taken. New photos are refused once the database reaches 400 MB of the free plan's 500, so there's always room to log games.
 
