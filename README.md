@@ -22,7 +22,7 @@ npm install
 npm start
 ```
 
-Open http://localhost:3000. The page updates when you save a file. Records you make here stay in `.wrangler` on your computer, separate from the live app. Run the checks with `npm test`, and look for type mistakes with `npm run check`. `src/types.ts` says what’s in a group, and [How to write a screen](docs/screens.md) how the page is put together.
+Open http://localhost:3000. The page updates when you save a file. Records and photos you make here stay in `.wrangler` on your computer, separate from the live app. Run the checks with `npm test`, and look for type mistakes with `npm run check`. `src/types.ts` says what’s in a group, and [How to write a screen](docs/screens.md) how the page is put together.
 
 The screens have tests of their own in `e2e`, which use the app in a real browser, at phone size, the way a player does. Get the browsers once, and then run them:
 
@@ -35,9 +35,17 @@ Add `-- --project chromium` for one browser, or `-- -g "vote"` for the tests wit
 
 ## How it runs
 
-Boardmania is a [Cloudflare Worker](https://developers.cloudflare.com/workers/) (`server.js`) with a [D1](https://developers.cloudflare.com/d1/) database, and both fit Cloudflare's free plan. The page is drawn with [React](https://react.dev) and built by [Vite](https://vite.dev) from `index.html`, `src` and `public` into `dist`, and Cloudflare serves it from there. Tables are created by the files in `migrations`: to change one, add a new file and leave the old ones as they are.
+Boardmania is a [Cloudflare Worker](https://developers.cloudflare.com/workers/) (`server.js`) with a [D1](https://developers.cloudflare.com/d1/) database for the records and an [R2](https://developers.cloudflare.com/r2/) bucket for the photos. All three fit what Cloudflare gives for free. The page is drawn with [React](https://react.dev) and built by [Vite](https://vite.dev) from `index.html`, `src` and `public` into `dist`, and Cloudflare serves it from there. Tables are created by the files in `migrations`: to change one, add a new file and leave the old ones as they are.
 
-Photos are in the database too. The page makes each one smaller before sending it, which also leaves out where it was taken. New photos are refused once the database reaches 400 MB of the free plan's 500, so there's always room to log games.
+The page makes each photo smaller before sending it, which also leaves out where it was taken. The photo is then a file in the bucket, with a row in the database that says which game it belongs to. The bucket has no public address, so a photo only opens through a group's link. Photos from before the bucket are still in the database, and open from there. If R2 is down, games can still be logged.
+
+R2 charges for what goes over its free allowance, so the app stops before that:
+
+- **Room:** new photos are refused before they add up to 9 GB, of the 10 that are free. The 10 GB is for the whole Cloudflare account, so another bucket there shares it.
+- **Photos a day:** every group together can add 1,000 a day, counted in UTC.
+- **The database:** new photos are also refused once it reaches 400 MB of the free plan's 500, so there's always room to log games.
+
+The counts are in the table `photo_totals`. A removed photo's file is deleted right after it. If that fails, it's tried again the next time anyone adds or removes a photo.
 
 There are no accounts. A group has two links: **anyone with the play-along link can view, add, change, or delete its records**, so share it only with people you trust, and the just-watch link can only view. Both show the photos. If the play-along link leaks, anyone who still has it can replace it under **Invite friends**. A phone asks once who it belongs to and trusts the answer, so “logged by” is a help, not proof. Each browser remembers the groups it has opened and lists them on the start page. If nobody has the link any more, the group can’t be opened.
 
@@ -47,7 +55,7 @@ The live app runs on Lyndon's Cloudflare account. Every pull request to `main` r
 
 That needs two secrets in this repository, under **Settings > Secrets and variables > Actions**:
 
-- `CLOUDFLARE_API_TOKEN`: a Cloudflare API token for that account only, with the **Workers Scripts: Edit** and **D1: Edit** permissions.
+- `CLOUDFLARE_API_TOKEN`: a Cloudflare API token for that account only, with the **Workers Scripts: Edit** and **D1: Edit** permissions. It doesn't need one for R2: Cloudflare [says](https://developers.cloudflare.com/workers/authorization/#bindings) that putting a Worker online takes no permission for the buckets it uses. The log may warn that it couldn't check whether the bucket exists.
 - `CLOUDFLARE_ACCOUNT_ID`: the account's ID.
 
 To put a version online by hand, sign in to that account once with `npx wrangler login`, then run this from an up-to-date `main`:
@@ -56,7 +64,13 @@ To put a version online by hand, sign in to that account once with `npx wrangler
 npm run deploy
 ```
 
-It builds the page, updates the tables, and then the app. If the build fails, nothing changes online. To run a separate copy on another account, create a database with `npx wrangler d1 create boardmania` and put its `database_id` in `wrangler.jsonc`. The ID isn't a secret.
+It builds the page, updates the tables, and then the app. If the build fails, nothing changes online. The bucket has to exist: without it, the tables are updated but the app isn't.
+
+To run a separate copy on another account:
+
+1. Create a database with `npx wrangler d1 create boardmania` and put its `database_id` in `wrangler.jsonc`. The ID isn't a secret.
+2. Add R2 to the account in Cloudflare's dashboard. It's a subscription of its own, which is free up to its allowance.
+3. Create the bucket with `npx wrangler r2 bucket create boardmania-photos`. Leave its storage class at Standard, because the free allowance doesn't cover the other one, and don't give it a public address.
 
 ### What’s new
 
@@ -72,7 +86,23 @@ npx wrangler d1 time-travel restore boardmania --timestamp="2027-01-31T20:00:00Z
 
 Anything logged after that time is lost, but the command prints a bookmark you can restore to if you change your mind.
 
-To keep a copy for longer, run `npx wrangler d1 export boardmania --remote --output=backup.sql`. Keep the file private: it contains the links to every group, and their photos. Photos make some lines longer than the 100 KB that D1 accepts in one statement, so a file with photos can't be loaded back into D1 as it is. The 7-day history has no such limit.
+**This doesn't bring back photos.** R2 keeps no history, so a photo that was removed is really gone:
+
+- A photo that was removed after that time is back in its game, but it doesn't open. Take it off again.
+- A photo that was added after that time is no longer in its game, but its file still takes up room that the app doesn't count. Look up the bucket's size in Cloudflare's dashboard, and tell the app that number in bytes, here 1.2 GB:
+
+  ```sh
+  npx wrangler d1 execute boardmania --remote --command "UPDATE photo_totals SET bytes = MAX(bytes, 1200000000)"
+  ```
+
+Don't go back to a version of the app from before the bucket either: it can't show the photos in it.
+
+To keep a copy for longer, copy both the database and the bucket, in that order:
+
+1. Run `npx wrangler d1 export boardmania --remote --output=backup.sql`. It says which photo belongs to which game.
+2. Set up [rclone](https://developers.cloudflare.com/r2/examples/rclone/) with an R2 token that can only read this bucket, and run `rclone copy r2:boardmania-photos ../boardmania-photos`. Running it again only gets what's new. Every file it gets counts as one of R2's 10 million free reads a month.
+
+Keep both private: the first contains the links to every group, and the second their photos. Photos from before the bucket are still in the first one. They make some lines longer than the 100 KB that D1 accepts in one statement, so a file with such photos can't be loaded back into D1 as it is. The 7-day history has no such limit.
 
 ## Fonts
 
