@@ -55,6 +55,8 @@ Pull requests run `check`, `test` and `test:screens`. Run all three before openi
 - Work is tracked in [issues](https://github.com/donpuz/boardmania/issues), labelled `now`, `next` or `later`. Build only what you were asked to: a feature request on its own means writing an issue, using the story template.
 - Under "Still to decide" in a story, go with the suggestion unless someone objects.
 - Keep a pull request to one story, fill in the template, and write "Closes #…" for the story it finishes.
+- **Show what changed in every pull request,** as the template asks. Give each picture a caption and alt text, and look at it before you use it.
+- **Pictures go on a branch of their own, never the pull request's:** `screenshots/<number>`, named after the issue or pull request. Make it with `git switch --orphan`, so it holds only pictures, and never merge it. Link each picture by commit, as `https://raw.githubusercontent.com/donpuz/boardmania/<commit>/<file>`, so it keeps loading. Never take one from the live app or a real group.
 - If players would notice the change, tell them: see [What's new](#whats-new).
 - When reviewing, post each finding as a comment on the pull request, and resolve it once it's fixed.
 
