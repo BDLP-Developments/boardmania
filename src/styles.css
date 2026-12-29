@@ -448,8 +448,7 @@ dialog::backdrop { background: var(--backdrop); }
 @media (max-width: 359px) { .race-side header .link { font-size: 15px; } }
 .dot { position: absolute; top: 6px; right: -9px; width: 11px; height: 11px; border: 2px solid var(--table); border-radius: 50%; background: var(--danger); }
 .news { display: grid; gap: 16px; margin-top: 10px; }
-.news small { display: flex; align-items: center; gap: 8px; color: var(--soft); font-size: 15px; font-weight: 800; }
-.news b { padding: 1px 8px; border-radius: 8px; background: var(--highlight); color: var(--dark); }
+.news b { display: inline-block; margin-bottom: 2px; padding: 1px 8px; border-radius: 8px; background: var(--highlight); color: var(--dark); font-size: 15px; font-weight: 800; }
 .news strong { display: block; font: 400 20px/1.15 var(--title); }
 .news p { margin-top: 2px; line-height: 1.35; }
 

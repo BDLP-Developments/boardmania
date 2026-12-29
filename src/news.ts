@@ -1,8 +1,5 @@
 // What's new in Boardmania, for the people who play. The newest is first, and new ones go at the top.
-//
-// Every entry is a version, and nobody has to pick its number. Something new makes 1.4 into 1.5, and a `fix` makes it
-// 1.4.1. `big` makes it 2.0, for a moment worth celebrating. So never remove an entry or put one in between, because
-// then the numbers after it change. Rewording one is fine.
+// AGENTS.md says what gets an entry, and how to write one.
 
 import type { Day } from './types.ts';
 
@@ -13,29 +10,24 @@ export interface News {
   title: string;
   /** What someone can do now and where, in a sentence or two, without technical words. */
   text: string;
-  size?: 'fix' | 'big';
 }
 
-export interface Version extends News {
-  version: string;
-}
-
-const NEWS: News[] = [
+export const news: News[] = [
   { date: '2026-12-29', title: 'Dark mode', text: 'When your phone or computer is set to dark, Boardmania is too.' },
   { date: '2026-12-29', title: 'Help when you want it', text: 'Some explanations now stay out of the way. Tap the i next to a title, like in Rivals, to read one.' },
   { date: '2026-12-29', title: 'Play again', text: 'Playing another round? Tap Play again after you log a game, or on one from tonight. The game and players are already filled in.' },
   { date: '2026-12-29', title: 'Who goes first?', text: 'In Pick a game, let the die choose who starts.' },
   { date: '2026-12-29', title: 'An icon for your Home Screen', text: 'Add Boardmania to the Home Screen on your iPhone, and it gets its own icon and name.' },
   { date: '2026-12-29', title: 'What’s new', text: 'This list. A dot at the top of your group says when there’s something you haven’t seen.' },
-  { date: '2026-12-29', title: 'Clearer picks in Pick a game', text: 'It’s easier to see at a glance which games are picked.', size: 'fix' },
+  { date: '2026-12-29', title: 'Clearer picks in Pick a game', text: 'It’s easier to see at a glance which games are picked.' },
   { date: '2026-12-28', title: 'Share the recap as a picture', text: 'Sharing a recap now sends a picture your friends can look at right in the chat.' },
-  { date: '2026-12-28', title: 'Everyone fits on the Winner step', text: 'On a computer, the last question when you log a game fits better, and a soft fade shows when there’s more below.', size: 'fix' },
-  { date: '2026-12-28', title: 'Long names stay whole', text: 'Long player names no longer break in the middle of a word.', size: 'fix' },
-  { date: '2026-12-28', title: 'Small fixes on phones', text: 'Save stays in view while you write what happened, and Pick a game notices when a friend renames a game.', size: 'fix' },
+  { date: '2026-12-28', title: 'Everyone fits on the Winner step', text: 'On a computer, the last question when you log a game fits better, and a soft fade shows when there’s more below.' },
+  { date: '2026-12-28', title: 'Long names stay whole', text: 'Long player names no longer break in the middle of a word.' },
+  { date: '2026-12-28', title: 'Small fixes on phones', text: 'Save stays in view while you write what happened, and Pick a game notices when a friend renames a game.' },
   { date: '2026-12-28', title: 'Season trophies', text: 'Whoever has the most wins when a season ends gets a trophy next to their name. It takes a season of at least five games.' },
   { date: '2026-12-28', title: 'Race in seasons', text: 'Start fresh every three months, six months or year. Choose “seasons” in the menu next to the race.' },
-  { date: '2026-12-28', title: 'Renaming a game works again', text: 'It saved the new name, but showed an error.', size: 'fix' },
-  { date: '2026-12-28', title: 'Photos open cleanly', text: 'A large photo no longer has a yellow outline on iPhones.', size: 'fix' },
+  { date: '2026-12-28', title: 'Renaming a game works again', text: 'It saved the new name, but showed an error.' },
+  { date: '2026-12-28', title: 'Photos open cleanly', text: 'A large photo no longer has a yellow outline on iPhones.' },
   { date: '2026-12-28', title: 'One X to go back', text: 'The X in the corner always takes you back one step, wherever you are.' },
   { date: '2026-12-28', title: 'Recap tonight', text: 'After a game night, Recap opens on tonight: who won, what you played and which titles changed hands.' },
   { date: '2026-12-28', title: 'Vote on tonight’s game', text: 'In Pick a game, everyone can vote Want, OK or Pass from their own phone.' },
@@ -47,29 +39,29 @@ const NEWS: News[] = [
   { date: '2026-12-28', title: 'Edit a game in one place', text: 'A game’s name, types and owners are all under Edit, and you can fill them in when you add one too.' },
   { date: '2026-12-28', title: 'What a win changed', text: 'After you log a game, see the biggest thing it changed, like whose streak it ended.' },
   { date: '2026-12-28', title: 'Team wins', text: 'When several people win, say whether they tied or won as a team.' },
-  { date: '2026-12-27', title: 'Pop-ups stay above the keyboard', text: 'On iPhones, the box you’re typing in no longer slides out of sight.', size: 'fix' },
+  { date: '2026-12-27', title: 'Pop-ups stay above the keyboard', text: 'On iPhones, the box you’re typing in no longer slides out of sight.' },
   { date: '2026-12-27', title: 'Edit a player in one place', text: 'A player’s name and piece are both under Edit on their page.' },
   { date: '2026-12-27', title: 'Add players early', text: 'Add friends under Players before their first game, so they’re ready to pick.' },
   { date: '2026-12-27', title: 'Rename your group', text: 'Tap the pencil next to the group’s name. Your links keep working.' },
-  { date: '2026-12-27', title: 'Rivals fits on phones', text: 'The table of who beats who no longer runs off the screen.', size: 'fix' },
+  { date: '2026-12-27', title: 'Rivals fits on phones', text: 'The table of who beats who no longer runs off the screen.' },
   { date: '2026-12-27', title: 'Places from points', text: 'Fill in everyone’s points, and it works out who came 2nd and 3rd.' },
   { date: '2026-12-27', title: 'A check on the winner', text: 'If the winner doesn’t have the best score, it asks you to have another look.' },
   { date: '2026-12-27', title: 'Rename a game', text: 'A new name reaches every time you played it.' },
-  { date: '2026-12-27', title: 'Add games faster', text: 'The keyboard stays open, so you can add one game after another.', size: 'fix' },
+  { date: '2026-12-27', title: 'Add games faster', text: 'The keyboard stays open, so you can add one game after another.' },
   { date: '2026-12-27', title: 'See one game only', text: 'Choose a game above the race to see who’s ahead in it.' },
   { date: '2026-12-27', title: 'Who owns what', text: 'Say who has a copy of each game, so you know who to ask to bring it.' },
   { date: '2026-12-27', title: 'Games you haven’t played yet', text: 'Add them under Games, and Pick a game can choose them too.' },
-  { date: '2026-12-27', title: 'A better fit on iPhones', text: 'Dates fit the screen, and the buttons stay above the keyboard while you log a game.', size: 'fix' },
-  { date: '2026-12-27', title: 'Every game under “Getting better?”', text: 'The menu left some games out. Now they’re all there, and say what to add to see a graph.', size: 'fix' },
+  { date: '2026-12-27', title: 'A better fit on iPhones', text: 'Dates fit the screen, and the buttons stay above the keyboard while you log a game.' },
+  { date: '2026-12-27', title: 'Every game under “Getting better?”', text: 'The menu left some games out. Now they’re all there, and say what to add to see a graph.' },
   { date: '2026-12-27', title: 'Buttons at the top', text: 'Players, Games, Rivals, Pick a game and Recap moved up, right under the group’s name.' },
-  { date: '2026-12-27', title: 'Lots of little things', text: 'Small fixes all over, after a first look at the live app.', size: 'fix' },
+  { date: '2026-12-27', title: 'Lots of little things', text: 'Small fixes all over, after a first look at the live app.' },
   { date: '2026-12-27', title: 'An X on every pop-up', text: 'It closes them, and it’s always in the same corner.' },
   { date: '2026-12-27', title: 'A link just to watch', text: 'Under Invite friends, share a link that can see everything and change nothing.' },
   { date: '2026-12-27', title: 'Recap', text: 'A few awards for any stretch of time, to send to your friends.' },
   { date: '2026-12-27', title: 'Champions', text: 'The last to win a game holds its title, until someone takes it.' },
   { date: '2026-12-27', title: 'Who logged it', text: 'Tap a past game to see who logged or changed it.' },
   { date: '2026-12-27', title: 'Rate games', text: 'Give a game up to five stars, and see what everyone else gave it.' },
-  { date: '2026-12-27', title: 'A stray tap in Rivals', text: 'Tapping a square no longer opens a list of players as well.', size: 'fix' },
+  { date: '2026-12-27', title: 'A stray tap in Rivals', text: 'Tapping a square no longer opens a list of players as well.' },
   { date: '2026-12-27', title: 'Choose your piece', text: 'Pick a color and a shape on your page under Players.' },
   { date: '2026-12-27', title: 'Write what happened', text: 'Add a note to a game, for the stories worth keeping.' },
   { date: '2026-12-27', title: 'Rivals', text: 'Compare two players, or see how often everyone beats everyone else.' },
@@ -88,18 +80,12 @@ const NEWS: News[] = [
   { date: '2026-12-26', title: 'The very first version', text: 'Start a group, share its link, and log what you played, who was there and who won.' },
 ];
 
-/** The same list with a version for each entry, counted from the oldest. */
-export function versionsOf(news: News[]): Version[] {
-  let [big, small, fix] = [1, -1, 0];
-  return [...news].reverse().map(entry => {
-    if (entry.size === 'big') [big, small, fix] = [big + 1, 0, 0];
-    else if (entry.size === 'fix') fix += 1;
-    else [small, fix] = [small + 1, 0];
-    return { ...entry, version: `${big}.${small}${fix ? `.${fix}` : ''}` };
-  }).reverse();
+/**
+ * How many entries this phone has seen. A phone from before they were counted has saved the version it saw instead,
+ * 1.46 to 1.51, and 1.46 was the 60th entry. To someone's first visit everything is new, so nothing counts as unseen.
+ */
+export function seenCount(saved: string | null, oldVersion: string | null, all = news.length): number {
+  if (saved && /^\d+$/.test(saved)) return Number(saved);
+  const [, old] = oldVersion?.match(/^1\.(\d+)$/) ?? [];
+  return old ? Number(old) + 14 : all;
 }
-
-export const versions = versionsOf(NEWS);
-
-/** How many came after the version someone saw last. None if this page doesn't know it, because then it's an older page. */
-export const newsSince = (seen: string, all = versions) => Math.max(0, all.findIndex(({ version }) => version === seen));

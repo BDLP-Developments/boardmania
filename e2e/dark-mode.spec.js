@@ -257,7 +257,7 @@ test('just-watch links get dark mode too', async ({ page, newGroup }) => {
 test('What’s new keeps its highlight and stays readable in dark mode', async ({ page, newGroup }) => {
   await page.emulateMedia({ colorScheme: 'dark' });
   await open(page, await newGroup({ plays: GAMES }));
-  await page.evaluate(() => localStorage.setItem('boardmania.news.seen', '1.45'));
+  await page.evaluate(() => localStorage.setItem('boardmania.news.count', '1'));
   await page.reload();
   const colors = selector => page.locator(selector).first().evaluate(el => {
     const { color, backgroundColor } = getComputedStyle(el);
@@ -271,5 +271,5 @@ test('What’s new keeps its highlight and stays readable in dark mode', async (
   const badge = await colors('.news b');
   expect(contrastRatio(badge.backgroundColor, card)).toBeGreaterThanOrEqual(3);
   expect(contrastRatio(badge.color, badge.backgroundColor)).toBeGreaterThanOrEqual(4.5);
-  for (const selector of ['.news small', '.news strong', '.news p']) expect(contrastRatio((await colors(selector)).color, card), selector).toBeGreaterThanOrEqual(4.5);
+  for (const selector of ['.news strong', '.news p']) expect(contrastRatio((await colors(selector)).color, card), selector).toBeGreaterThanOrEqual(4.5);
 });
