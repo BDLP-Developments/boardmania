@@ -289,6 +289,63 @@ test('a win says the one biggest thing it changed, and only what’s still true'
   assert.equal(said(streak.slice(0, 2), on(5, ['Sam', 'Priya'])), 'and takes the title from Priya'); // Two isn't a streak yet.
 });
 
+test('a win by exactly one point or on a tiebreaker is a close finish', () => {
+  const close = (scores, { winners = ['Sam'], players = ['Sam', 'Kim', 'Alex'].slice(0, scores.length), lowest, ...more } = {}) => (
+    stats.closeFinish(play('Azul', players, 0, { scores, winners, ...more }), lowest)
+  );
+  const [point, tiebreaker] = ['by a single point', 'on a tiebreaker'];
+
+  // One winner, one point better than the next player
+  assert.equal(close([71, 60, 70]), point);
+  assert.equal(close([60, 71, 70], { winners: ['Kim'] }), point); // Whoever is nearest, wherever they sat.
+  assert.equal(close([0, -1]), point);
+  assert.equal(close([71, 70], { winners: ['sam'] }), point);
+  assert.equal(close([72, 70]), '');
+
+  // One winner, same points as the next player
+  assert.equal(close([71, 71, 70]), tiebreaker);
+  assert.equal(close([0, 0]), tiebreaker);
+
+  // Points with decimals
+  assert.equal(close([2.5, 2]), '');
+  assert.equal(close([3.5, 2]), '');
+  assert.equal(close([2.3, 1.3]), point); // 0.9999999999999998 to a computer.
+  assert.equal(close([1.1, 0.1]), point);
+  assert.equal(close([999999999.3, 999999998.3]), point);
+  assert.equal(close([2.01, 1]), '');
+  assert.equal(close([1.99, 1]), '');
+  assert.equal(close([2.01, 2]), '');
+
+  // Several winners who tied, a team, everyone against the game, nobody, and playing alone
+  assert.equal(close([71, 71, 70], { winners: ['Sam', 'Kim'] }), '');
+  assert.equal(close([71, 71, 70], { winners: ['Sam', 'Kim'], team: 'side' }), '');
+  assert.equal(close([71, 70], { team: 'side' }), '');
+  assert.equal(close([71, 70], { winners: ['Sam', 'Kim'], team: 'won' }), '');
+  assert.equal(close([71, 70], { winners: [], team: 'lost' }), '');
+  assert.equal(close([71, 70], { winners: [] }), '');
+  assert.equal(close([71]), '');
+  assert.equal(close([1], { team: 'won' }), '');
+
+  // Without everyone's points
+  assert.equal(close([], { players: ['Sam', 'Kim'] }), '');
+  assert.equal(close([71, 70, null]), '');
+  assert.equal(close([null, 70, 71]), '');
+  assert.equal(close([1, null]), ''); // No points isn't zero points.
+});
+
+test('a close finish goes by the lowest score where that wins, and says nothing if the winner was beaten', () => {
+  const close = (scores, lowest) => stats.closeFinish(play('Golf', ['Sam', 'Kim', 'Alex'].slice(0, scores.length), 1, { scores }), lowest);
+  assert.equal(close([70, 90, 71], true), 'by a single point');
+  assert.equal(close([1.3, 2.3], true), 'by a single point');
+  assert.equal(close([70, 70, 90], true), 'on a tiebreaker');
+  assert.equal(close([70, 72], true), '');
+
+  assert.equal(close([71, 70], true), '');
+  assert.equal(close([70, 71], false), '');
+  assert.equal(close([70, 69, 71], false), ''); // One better than Kim, but Alex had more.
+  assert.equal(close([70, 70, 71], false), '');
+});
+
 test('a recap only gives awards somebody earned', () => {
   const group = { ratings: [{ game: 'azul', player: 'sam', stars: 5 }, { game: 'azul', player: 'kim', stars: 4 }] };
   const on = (day, players, more = {}) => play('Azul', players, 1, { date: `2026-01-0${day}`, places: [1, 2, 3], note: '', ...more });

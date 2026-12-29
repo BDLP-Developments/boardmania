@@ -10,7 +10,7 @@ import { dealToNewNames, Piece } from '../parts/pieces.tsx';
 import { CloseButton, Icon, Popup } from '../parts/Popup.tsx';
 import { MOST_PHOTOS, photosOf, photoUrl, savePhoto, shrinkPhoto } from '../photos.ts';
 import { busy, closePopup, drawNow, focusOn, isOnScreen, isRunning, lastScreen, markSaved, openPopup, release, setProblem, setRules } from '../popups.ts';
-import { eveningAt, eveningOf, gamesOf, localDate, matchingGames, same, tagsInUse, tagsOf, whatChanged } from '../stats.ts';
+import { closeFinish, eveningAt, eveningOf, gamesOf, localDate, lowestWins, matchingGames, same, tagsInUse, tagsOf, whatChanged } from '../stats.ts';
 import { createStore } from '../store.ts';
 import { toast } from '../toast.ts';
 import type { Day, Group, Play, SavedPlay } from '../types.ts';
@@ -366,11 +366,12 @@ async function sendPhotos(group: string, { form, id, photos, removed }: LogDraft
   }
 }
 
-/** What to say after a game: who won, and the biggest thing that changed. */
+/** What to say after a game: who won, and the biggest thing that changed. If nothing did, how close it was. */
 function cheer(play: Play): string {
   const words = result(play);
-  const changed = play.winners.length > 3 ? '' : whatChanged(theGroup().plays, play);
-  return changed ? `${words.slice(0, -1)} ${changed}!` : words;
+  const group = theGroup();
+  const more = play.winners.length > 3 ? '' : whatChanged(group.plays, play) || closeFinish(play, lowestWins(group, play.game));
+  return more ? `${words.slice(0, -1)} ${more}!` : words;
 }
 
 function result({ game, players, winners, team }: Play): string {
