@@ -1,39 +1,26 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { newsSince, versions, versionsOf } = require('../src/news.ts');
-const { unreleased } = require('../scripts/release.js');
+const { news, seenCount } = require('../src/news.ts');
 
-const numbers = (...sizes) => versionsOf(sizes.map(size => ({ size })).toReversed()).map(({ version }) => version).toReversed();
-
-test('something new, a fix and a big moment each count in their own place', () => {
-  assert.deepEqual(numbers(undefined, undefined, 'fix', 'fix', undefined, 'big', 'fix', undefined), ['1.0', '1.1', '1.1.1', '1.1.2', '1.2', '2.0', '2.0.1', '2.1']);
-});
-
-test('the versions people have seen keep their numbers', () => {
-  assert.equal(versions.at(-1).version, '1.0');
-  assert.equal(versions.find(({ title }) => title === 'What’s new').version, '1.46');
-  assert.equal(versions.find(({ title }) => title === 'Help when you want it').version, '1.50');
-  assert.equal(versions.find(({ title }) => title === 'Dark mode').version, '1.51');
-  assert.equal(new Set(versions.map(({ version }) => version)).size, versions.length);
-});
-
-test('the newest is first, and every entry says something', () => {
-  for (const [at, { date, title, text }] of versions.entries()) {
-    assert.ok(!Number.isNaN(Date.parse(date)) && title && text, title);
-    if (at) assert.ok(date <= versions[at - 1].date, `${title} is above something newer`);
+test('the newest is first, and every entry has a real date and says something', () => {
+  for (const [at, { date, title, text }] of news.entries()) {
+    assert.match(date, /^\d{4}-\d\d-\d\d$/, title);
+    const day = new Date(`${date}T00:00:00Z`);
+    assert.ok(!Number.isNaN(day.getTime()) && day.toISOString().startsWith(date), `${title}: ${date} isn’t a day`);
+    assert.ok(title.trim() && text.trim(), `the entry of ${date} needs a title and a text`);
+    if (at) assert.ok(date <= news[at - 1].date, `${title} is above something newer`);
   }
 });
 
-test('counts what someone hasn’t seen', () => {
-  const all = versionsOf([{}, { size: 'fix' }, {}]); // 1.1, 1.0.1, 1.0
-  assert.deepEqual(['1.1', '1.0.1', '1.0', '1.2'].map(seen => newsSince(seen, all)), [0, 1, 2, 0]);
+test('remembers how many someone has seen, also if a newer page showed them more', () => {
+  assert.deepEqual(['0', '7', '10', '12'].map(saved => seenCount(saved, '1.46', 10)), [0, 7, 10, 12]);
 });
 
-test('releases what went live without one, oldest first, and nothing from before there were tags', () => {
-  const all = ['1.48', '1.47', '1.46.1', '1.46', '1.45'].map(version => ({ version }));
-  const left = tags => unreleased(all, tags).map(({ version }) => version);
-  assert.deepEqual(left([]), ['1.46', '1.46.1', '1.47', '1.48']);
-  assert.deepEqual(left(['v1.46', 'v1.46.1']), ['1.47', '1.48']);
-  assert.deepEqual(left(['v1.46', 'v1.46.1', 'v1.47', 'v1.48']), []);
-  assert.equal(unreleased(versions, []).at(0).version, '1.46');
+test('starts at the whole list on a first visit, or if what was saved makes no sense', () => {
+  for (const saved of [null, '', 'lots', 'NaN', '-3', '2.5']) assert.equal(seenCount(saved, null, 70), 70, String(saved));
+  for (const old of ['', 'lots', '99.0', '1.46.1']) assert.equal(seenCount(null, old, 70), 70, old);
+});
+
+test('a phone that saved a version has seen everything up to that one', () => {
+  assert.deepEqual(['1.46', '1.50', '1.51'].map(old => seenCount(null, old, 70)), [60, 64, 65]);
 });

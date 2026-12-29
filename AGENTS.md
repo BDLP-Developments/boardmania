@@ -55,5 +55,21 @@ Pull requests run `check`, `test` and `test:screens`. Run all three before openi
 - Work is tracked in [issues](https://github.com/donpuz/boardmania/issues), labelled `now`, `next` or `later`. Build only what you were asked to: a feature request on its own means writing an issue, using the story template.
 - Under "Still to decide" in a story, go with the suggestion unless someone objects.
 - Keep a pull request to one story, fill in the template, and write "Closes #…" for the story it finishes.
-- If players would notice the change, add an entry at the top of the list in `src/news.ts`. Never remove one or add one further down, because the version numbers follow from the list. The README explains this under "Versions".
+- If players would notice the change, tell them: see [What's new](#whats-new).
 - When reviewing, post each finding as a comment on the pull request, and resolve it once it's fixed.
+
+## What's new
+
+The list in `src/news.ts` is what players read under What's new.
+
+- **Every main feature players would notice gets an entry.** That's the part not to miss.
+- **It's not one entry per pull request.** Related changes share one. If the feature already has an entry from the last few days, improve that one instead of adding another.
+- **Keep bug fixes minimal.** Only ones players would have noticed, in one short line, with several grouped together, such as "Small fixes". Skip the rest.
+- **Nothing for** refactors, tests, docs, tooling or small wording changes.
+- **Add it at the top,** with the date it goes live, a short title, and one or two everyday sentences about what someone can do:
+
+  ```ts
+  { date: '2026-12-28', title: 'Photos of game night', text: 'Add up to six photos to a game, while you log it or later.' },
+  ```
+
+- **A new entry brings the dot back.** Editing the words of one doesn't. Don't remove old ones: phones remember how many they've seen, so the next new entry would get no dot.
