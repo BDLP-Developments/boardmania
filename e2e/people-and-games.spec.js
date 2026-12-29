@@ -67,6 +67,125 @@ test('a player’s page, with how they do by type and over time', async ({ page,
   await expect(sam).toBeHidden();
 });
 
+// Alex beats Sam 3 times and loses once, but Kim leads this month and in Uno.
+const RIVALS = [
+  ...['2024-03-01', '2024-03-08', '2024-03-15'].map(date => ({ game: 'Azul', date, players: ['Alex', 'Sam'], winners: ['Alex'], scores: [60, 50], tags: ['Strategy'] })),
+  { game: 'Azul', date: '2024-03-22', players: ['Alex', 'Sam'], winners: ['Sam'], scores: [40, 50] },
+  ...['2025-12-05', '2025-12-12'].map(date => ({ game: 'Uno', date, players: ['Kim', 'Sam'], winners: ['Kim'], tags: ['Cards'] })),
+];
+const openPlayer = async (page, name) => {
+  await page.getByRole('button', { name: 'Players', exact: true }).click();
+  await page.locator('#player-list button').filter({ hasText: name }).click();
+  return popup(page, name);
+};
+const refresh = page => page.evaluate(() => window.dispatchEvent(new Event('online')));
+
+test('a player’s nemesis, and going to Rivals and back', async ({ page, newGroup }) => {
+  await open(page, await newGroup({ plays: RIVALS }));
+  // Everything they can pick for the race, none of which has a game of Alex's in it.
+  await page.getByLabel('Type of game').selectOption('Cards');
+  await page.getByLabel('Game', { exact: true }).selectOption('Uno');
+  await page.getByLabel('Count wins from').selectOption('pick dates');
+  await page.getByLabel('From', { exact: true }).fill('2025-12-01');
+  await page.getByLabel('To', { exact: true }).fill('2025-12-20');
+  const race = page.locator('#race');
+  await expect(race.getByRole('listitem')).toHaveCount(2);
+  // They like to compare by place.
+  await page.getByRole('button', { name: 'Rivals' }).click();
+  const rivals = popup(page, 'Rivals');
+  await rivals.getByLabel('Compare').selectOption('by place');
+  await rivals.getByRole('button', { name: 'Close' }).click();
+
+  const sam = await openPlayer(page, 'Sam');
+  await expect(sam.locator('#player-nemesis')).toHaveText('Nemesis: Alex, who leads 3–1');
+  await sam.getByRole('button', { name: 'Alex' }).click();
+  await expect(sam).toBeHidden();
+  await expect(rivals.getByRole('heading', { name: 'Rivals' })).toBeFocused(); // Not a picker: iPhones open one that gets the focus.
+  await expect(rivals.locator('#rivals-period')).toHaveText('All time');
+  await expect(rivals.getByLabel('First player')).toHaveValue('Alex');
+  await expect(rivals.getByLabel('Second player')).toHaveValue('Sam');
+  await expect(rivals.locator('#duel-score')).toHaveText('3 – 1');
+  await expect(rivals.getByLabel('Compare')).toHaveValue('wins');
+
+  await rivals.getByRole('button', { name: 'Back' }).click();
+  await expect(rivals).toBeHidden();
+  await expect(sam.getByRole('heading', { name: 'Sam' })).toBeFocused();
+  await sam.getByRole('button', { name: 'Back' }).click(); // To the list they came from.
+  await popup(page, 'Players').getByRole('button', { name: 'Close' }).click();
+  await expect(page.getByLabel('Count wins from')).toHaveValue('custom');
+  await expect(page.getByLabel('From', { exact: true })).toHaveValue('2025-12-01');
+  await expect(page.getByLabel('To', { exact: true })).toHaveValue('2025-12-20');
+  await expect(page.getByLabel('Type of game')).toHaveValue('Cards');
+  await expect(page.getByLabel('Game', { exact: true })).toHaveValue('Uno');
+  await expect(race.getByRole('listitem')).toHaveCount(2);
+  // Opened from the group, it follows the race again.
+  await page.getByRole('button', { name: 'Rivals' }).click();
+  await expect(rivals.locator('#rivals-period')).toContainText('Uno');
+  await expect(rivals.getByLabel('Compare')).toHaveValue('place');
+  await expect(rivals.getByLabel('First player')).toHaveValue('Kim');
+});
+
+test('a friend’s games change the nemesis while the page is open', async ({ page, newGroup }) => {
+  const group = await newGroup({ plays: RIVALS });
+  await open(page, group);
+  const sam = await openPlayer(page, 'Sam');
+  const line = sam.locator('#player-nemesis');
+  await expect(line).toHaveText('Nemesis: Alex, who leads 3–1');
+  const log = (winner, loser) => group.send('POST', 'plays', { game: 'Uno', date: '2025-12-29', players: [winner, loser], winners: [winner] });
+  await log('Kim', 'Sam');
+  await refresh(page);
+  await expect(line).toHaveText('Nemesis: Kim, who leads 3–0'); // As many losses, but Sam never beat Kim.
+  await log('Sam', 'Kim');
+  await refresh(page);
+  await expect(line).toHaveText(/^Nemeses: (Alex and Kim|Kim and Alex), who each lead 3–1$/);
+  await sam.getByRole('button', { name: 'Kim' }).click();
+  const rivals = popup(page, 'Rivals');
+  await expect(rivals.locator('#duel-score')).toHaveText('3 – 1');
+  await log('Sam', 'Kim');
+  await log('Sam', 'Kim');
+  await log('Sam', 'Alex');
+  await log('Sam', 'Alex');
+  await refresh(page);
+  await expect(rivals.locator('#duel-score')).toHaveText('3 – 3');
+  await page.keyboard.press('Escape');
+  await expect(sam.getByRole('heading', { name: 'Sam' })).toBeFocused();
+  await expect(line).toHaveCount(0); // Nobody leads any more.
+});
+
+test('a just-watch link sees the nemesis and can tap it', async ({ page, newGroup }) => {
+  const { viewKey } = await newGroup({ plays: RIVALS });
+  await open(page, viewKey);
+  const alex = await openPlayer(page, 'Alex');
+  await expect(alex.locator('#player-wins')).toBeVisible();
+  await expect(alex.locator('#player-nemesis')).toHaveCount(0);
+  await alex.getByRole('button', { name: 'Back' }).click();
+  await popup(page, 'Players').getByRole('button', { name: 'Close' }).click();
+  const sam = await openPlayer(page, 'Sam');
+  await sam.getByRole('button', { name: 'Alex' }).click();
+  await expect(popup(page, 'Rivals').locator('#duel-score')).toHaveText('3 – 1');
+});
+
+test('on a narrow phone, a tap at the edge of one of three nemeses opens that one', async ({ page, newGroup }) => {
+  await page.setViewportSize({ width: 320, height: 844 });
+  const names = ['Alexandra', 'Charlotte', 'Theodore'];
+  await open(page, await newGroup({ plays: names.flatMap(name => Array.from({ length: 3 }, () => ({ game: 'Azul', date: '2025-12-01', players: [name, 'Sam'], winners: [name] }))) }));
+  const sam = await openPlayer(page, 'Sam');
+  const rivals = popup(page, 'Rivals');
+  const tops = new Set();
+  for (const name of names) {
+    for (const [across, down] of [0.05, 0.5, 0.95].flatMap(part => [[part, 'top'], [part, 'bottom']])) {
+      const { x, y, width, height } = await sam.getByRole('button', { name }).boundingBox();
+      tops.add(y);
+      expect(height).toBeGreaterThanOrEqual(32);
+      await page.mouse.click(x + width * across, down === 'top' ? y + 2 : y + height - 2);
+      await expect(rivals.getByLabel('First player')).toHaveValue(name);
+      await rivals.getByRole('button', { name: 'Back' }).click();
+      await expect(rivals).toBeHidden();
+    }
+  }
+  expect(tops.size).toBeGreaterThan(1); // They only get in each other's way on lines of their own.
+});
+
 test('adding a game, giving it stars, and editing it', async ({ page, newGroup }) => {
   const group = await newGroup({ plays: GAMES });
   await open(page, group);

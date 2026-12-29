@@ -51,6 +51,22 @@ test('filters, players and Rivals while the browser translates the page', async 
   await expect(page.getByRole('dialog')).toContainText('2 wins in 4 games');
 });
 
+test('a nemesis changes while the browser translates the page', async ({ page, newGroup }) => {
+  const beats = (winner, loser) => ({ game: 'Azul', date: '2025-12-01', players: [winner, loser], winners: [winner] });
+  const group = await newGroup({ plays: [beats('Kim', 'Sam'), beats('Kim', 'Sam'), beats('Kim', 'Sam'), beats('Alex', 'Sam'), beats('Alex', 'Sam')] });
+  await open(page, group);
+  await translate(page);
+  await page.locator('#race button').filter({ hasText: 'Sam' }).click();
+  const line = page.locator('#player-nemesis');
+  await expect(line).toHaveText('Nemesis: Kim, who leads 3–0');
+  await group.send('POST', 'plays', beats('Alex', 'Sam'));
+  await page.evaluate(() => window.dispatchEvent(new Event('online')));
+  await expect(line).toHaveText(/^Nemeses: (Alex and Kim|Kim and Alex), who each lead 3–0$/);
+  await group.send('POST', 'plays', beats('Alex', 'Sam'));
+  await page.evaluate(() => window.dispatchEvent(new Event('online')));
+  await expect(line).toHaveText('Nemesis: Alex, who leads 4–0');
+});
+
 test('an old tab doesn’t change who this phone belongs to', async ({ page, newGroup, ignore }) => {
   ignore.push(/404/); // The old tab asks for a group that has moved, and then follows it.
   const group = await newGroup({ plays: GAMES });

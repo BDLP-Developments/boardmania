@@ -35,7 +35,7 @@ export function GroupPage() {
         <nav className="more" aria-label="More about this group">
           <button id="open-players" className="link" type="button" onClick={showPlayers}>Players</button>
           <button id="open-games" className="link" type="button" onClick={showGames}>Games</button>
-          <button id="open-rivals" className="link" type="button" hidden={standings(group.plays).length < 2} onClick={showRivals}>Rivals</button>
+          <button id="open-rivals" className="link" type="button" hidden={standings(group.plays).length < 2} onClick={() => showRivals()}>Rivals</button>
           <button id="open-picker" className="link" type="button" onClick={openPicker}>Pick a game</button>
           <button id="open-recap" className="link" type="button" onClick={() => openRecap()}>Recap</button>
         </nav>

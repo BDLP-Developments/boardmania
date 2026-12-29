@@ -194,6 +194,40 @@ test('head-to-head counts games one of them won, or who finished higher', () => 
   assert.equal(stats.biggestRivalry([play('Solo', ['Sam'])]), null);
 });
 
+test('a nemesis has beaten someone at least three times, and more often than the other way around', () => {
+  const beats = (winner, loser, number) => Array.from({ length: number }, () => play('Azul', [winner, loser]));
+  const nemeses = (...plays) => stats.nemesesOf(plays.flat(), 'Sam').map(({ name, wins }) => [name, ...wins]);
+  assert.deepEqual(nemeses(), []);
+  assert.deepEqual(nemeses(beats('Kim', 'Sam', 2)), []); // Too few.
+  assert.deepEqual(nemeses(beats('Kim', 'Sam', 3)), [['Kim', 3, 0]]);
+  assert.deepEqual(nemeses(beats('Kim', 'Sam', 3), beats('Sam', 'Kim', 3)), []); // Even.
+  assert.deepEqual(nemeses(beats('Kim', 'Sam', 5), beats('Sam', 'Kim', 2)), [['Kim', 5, 2]]);
+  assert.deepEqual(nemeses(beats('Kim', 'Sam', 6), beats('Sam', 'Kim', 7), beats('Lee', 'Sam', 3)), [['Lee', 3, 0]]); // Kim has more, but doesn't lead.
+  assert.deepEqual(stats.nemesesOf(beats('Kim', 'Sam', 3), 'Kim'), []); // The one who wins has none.
+  assert.equal(stats.nemesesOf(beats('Kim', 'Sam', 3), 'sam')[0].name, 'Kim'); // Names match in any case.
+});
+
+test('equal nemeses: the most losses, then the fewest wins, then up to three are named', () => {
+  const record = (rival, lost, won) => [...Array.from({ length: lost }, () => play('Azul', [rival, 'Sam'])), ...Array.from({ length: won }, () => play('Azul', ['Sam', rival]))];
+  const names = (...plays) => stats.nemesesOf(plays.flat(), 'Sam').map(({ name }) => name).sort();
+  assert.deepEqual(names(record('Kim', 5, 4), record('Lee', 4, 0)), ['Kim']);
+  assert.deepEqual(names(record('Kim', 4, 2), record('Lee', 4, 1)), ['Lee']);
+  assert.deepEqual(names(record('Kim', 4, 1), record('Lee', 4, 1), record('Alex', 4, 2)), ['Kim', 'Lee']);
+  const three = [record('Kim', 3, 1), record('Lee', 3, 1), record('Alex', 3, 1)];
+  assert.deepEqual(names(...three), ['Alex', 'Kim', 'Lee']);
+  assert.deepEqual(names(...three, record('Robyn', 3, 1)), []); // Too many to name.
+  assert.deepEqual(names(...three, record('Robyn', 4, 1)), ['Robyn']);
+});
+
+test('a nemesis counts teams, but not games they won or lost together', () => {
+  const three = more => Array.from({ length: 3 }, () => play('Codenames', ['Kim', 'Lee', 'Sam', 'Alex'], 2, more));
+  assert.deepEqual(stats.nemesesOf(three({ team: 'side' }), 'Sam').map(({ name }) => name).sort(), ['Kim', 'Lee']);
+  assert.deepEqual(stats.nemesesOf(three({ team: 'side' }), 'Kim'), []);
+  assert.deepEqual(stats.nemesesOf(three({ team: 'won', winners: ['Kim', 'Lee', 'Sam', 'Alex'] }), 'Sam'), []);
+  assert.deepEqual(stats.nemesesOf(three({ team: 'lost', winners: [] }), 'Sam'), []);
+  assert.deepEqual(stats.nemesesOf(three({ winners: ['Kim', 'Sam'] }), 'Sam'), []); // A tie is a win for both.
+});
+
 test('everyone gets a different piece, and choosing one moves as few others as possible', () => {
   const names = ['sam', 'kim', 'lee', 'alexandria', 'jo'];
   const automatic = stats.dealPieces(names, []);
