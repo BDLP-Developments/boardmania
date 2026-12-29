@@ -11,7 +11,7 @@ import { onNoVote, pollVote, showVote, tonightsVote, VoteForm, VoteResult, VoteW
 
 const show = (screen: string, title: string, again: () => void, more?: Partial<Screen>) => showScreen({ popup: 'picker', screen, title, show: again, ...more });
 
-const TITLES = { here: 'here-title', games: 'picker-title', 'vote-form': 'vote-form-title', 'vote-wait': 'vote-wait-title', 'vote-result': 'vote-result-title', picked: 'picked-game' };
+const TITLES = { here: 'here-title', games: 'picker-title', 'vote-form': 'vote-form-title', 'vote-wait': 'vote-wait-title', 'vote-result': 'vote-result-title', picked: 'picked-game', 'first-here': 'first-here-title', first: 'first-player' };
 
 export function Picker() {
   return (
@@ -22,7 +22,9 @@ export function Picker() {
           case 'games': return <GamesToPick />;
           case 'vote-form': return <VoteForm />;
           case 'vote-wait': return <VoteWait />;
-          case 'vote-result': return <VoteResult onAgain={startPicking} />;
+          case 'vote-result': return <VoteResult onAgain={startPicking} onFirst={rollForPlayer} />;
+          case 'first-here': return <FirstWhosHere />;
+          case 'first': return <FirstPlayer />;
           default: return <Picked />;
         }
       }}
@@ -38,6 +40,7 @@ export function openPicker() {
     // What they said last counts until another game is logged. Then its players are the ones who are here.
     here: (saved.here.length && saved.last === lastPlay() ? saved.here : tonight()).filter(playerCalled),
     picked: '',
+    first: '',
     typed: '',
   });
   setProblem('picker-error');
@@ -131,13 +134,15 @@ function addToTable(): boolean {
   return true;
 }
 
+const showPicked = () => show('picked', 'picked-game', showPicked);
+
 function rollForGame() {
   addToTable();
   const { games, picked } = table.get();
   if (games.length < 2) return setProblem('picker-error', 'Pick at least two games to choose from.');
   const choices = games.filter(game => game !== picked); // Rolling again always gives another game.
   table.set({ picked: choices[Math.floor(Math.random() * choices.length)] });
-  show('picked', 'picked-game', rollForGame);
+  showPicked();
 }
 
 async function startVote() {
@@ -192,12 +197,14 @@ function GamesToPick() {
       <div className="actions">
         <button className="button" type="submit">Roll the die</button>
         <TaskButton id="picker-vote" task="picker/vote" className="button second edits" onClick={() => busy('picker/vote', startVote, problemIn('picker-error'))}>Let everyone vote</TaskButton>
+        {regulars().length >= 2 && <button id="picker-first" className="link" type="button" onClick={rollForPlayer}>Who goes first?</button>}
       </div>
     </form>
   );
 }
 
 function Picked() {
+  useGroup();
   const { picked, here } = table.use();
   return (
     <div id="picked" className="picked">
@@ -206,7 +213,69 @@ function Picked() {
       <h2 id="picked-game" tabIndex={-1} aria-live="polite">{picked}</h2>
       <div className="actions">
         <button id="picked-play" className="button edits" type="button" onClick={() => { closePopup('picker'); startLog(picked, here); }}>Log this game</button>
+        {regulars().length >= 2 && <button id="picked-first" className="link" type="button" onClick={rollForPlayer}>Who goes first?</button>}
         <button id="picked-again" className="link" type="button" onClick={rollForGame}>Roll again</button>
+      </div>
+    </div>
+  );
+}
+
+// ---------- Who goes first ----------
+
+const peopleHere = () => table.get().here.map(playerCalled).filter(Boolean);
+const showFirst = () => show('first', 'first-player', showFirst);
+
+function askWhoPlaysFirst() {
+  setProblem('first-here-error');
+  show('first-here', 'first-here-title', askWhoPlaysFirst);
+}
+
+function rollForPlayer() {
+  const people = peopleHere();
+  if (people.length < 2) {
+    if (regulars().length < 2) return;
+    return askWhoPlaysFirst();
+  }
+  table.set({ first: people[Math.floor(Math.random() * people.length)] });
+  showFirst();
+}
+
+function confirmFirstPlayers() {
+  if (peopleHere().length < 2) return setProblem('first-here-error', 'Pick at least two people to roll for.');
+  rollForPlayer();
+}
+
+function FirstWhosHere() {
+  page.use();
+  const { here } = table.use();
+  const tick = (name: string, checked: boolean) => {
+    const others = table.get().here.filter(other => other !== same(name));
+    table.set({ here: checked ? [...others, same(name)] : others });
+    setProblem('first-here-error');
+  };
+  return (
+    <form id="first-here-form" noValidate onSubmit={onSubmit(confirmFirstPlayers)}>
+      <h2 id="first-here-title" tabIndex={-1}>Who’s here?</h2>
+      <p>Pick who’s playing and the die will choose who goes first.</p>
+      <div id="first-here-tiles" className="tiles" data-kept role="group" aria-labelledby="first-here-title">
+        {regulars().map(name => <Tile key={same(name)} name={name} checked={here.includes(same(name))} onChange={checked => tick(name, checked)}><Piece name={name} /></Tile>)}
+      </div>
+      <Problem id="first-here-error" />
+      <div className="actions"><button className="button" type="submit">Roll the die</button></div>
+    </form>
+  );
+}
+
+function FirstPlayer() {
+  const { first } = table.use();
+  return (
+    <div id="first" className="picked">
+      <div id="first-die"><Die rolling /></div>
+      <p>Goes first</p>
+      <div className="picked-piece"><Piece name={first} /></div>
+      <h2 id="first-player" tabIndex={-1} aria-live="polite">{first}</h2>
+      <div className="actions">
+        <button id="first-again" className="button" type="button" onClick={rollForPlayer}>Roll again</button>
       </div>
     </div>
   );

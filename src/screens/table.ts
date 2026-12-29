@@ -15,10 +15,12 @@ interface Table {
   known: KnownGame[] | null;
   /** The one the die chose. */
   picked: string;
+  /** Who goes first, as their name is written. */
+  first: string;
   typed: string;
 }
 
-export const table = createStore<Table>({ here: [], games: [], broughtBy: [], known: null, picked: '', typed: '' });
+export const table = createStore<Table>({ here: [], games: [], broughtBy: [], known: null, picked: '', first: '', typed: '' });
 
 export const lastPlay = () => theGroup().plays.at(-1)?.id ?? '';
 
