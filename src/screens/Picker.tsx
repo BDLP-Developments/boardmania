@@ -165,7 +165,7 @@ function GamesToPick() {
     setProblem('picker-error');
   };
   const words = here.some(name => ownedGames(group, name).length) ? 'These are the games you own between you. Tap to add or take off any.'
-    : here.length ? 'Nobody here has a game to their name yet, so tap the ones you have with you.'
+    : here.length ? 'We don’t know who owns which games yet. Tap the ones you have with you.'
       : 'Tap the games you have with you and let the die choose.';
   return (
     <form id="picker-form" noValidate onSubmit={onSubmit(rollForGame)}>
