@@ -1,7 +1,7 @@
 import { Popup } from '../parts/Popup.tsx';
 import { news, seenCount, type News as Entry } from '../news.ts';
 import { keep, read } from '../phone.ts';
-import { showScreen } from '../popups.ts';
+import { closePopup, showScreen } from '../popups.ts';
 import { createStore } from '../store.ts';
 import type { Day } from '../types.ts';
 import { dayName } from '../words.ts';
@@ -21,15 +21,19 @@ function openNews() {
   const waiting = unseen(); // Another tab may have shown them.
   dot.set({ marked: waiting, waiting: 0 });
   if (waiting) keep('news', 'count', String(news.length));
-  showScreen({ popup: 'news', title: 'news-title', show: openNews, first: true });
+  closePopup('settings'); // The X goes back to it.
+  showScreen({ popup: 'news', title: 'news-title', show: openNews });
 }
+
+/** Whether there's something in the list they haven't seen. */
+export const useUnseen = () => dot.use().waiting > 0;
 
 /** Opens the list, with a dot if there's something in it they haven't seen. */
 export function NewsLink() {
-  const { waiting } = dot.use();
+  const unseen = useUnseen();
   return (
-    <button id="open-news" className="link" type="button" aria-label={waiting ? 'What’s new, with something you haven’t seen' : undefined} onClick={openNews}>
-      What’s new{waiting > 0 && <i className="dot" />}
+    <button id="open-news" type="button" aria-label={unseen ? 'What’s new, with something you haven’t seen' : undefined} onClick={openNews}>
+      What’s new{unseen && <i className="dot" />}
     </button>
   );
 }

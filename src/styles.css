@@ -1,8 +1,9 @@
 @font-face { font-family: 'Lilita One'; src: url('/fonts/lilita-one.woff2') format('woff2'); font-display: swap; }
 @font-face { font-family: 'Nunito'; src: url('/fonts/nunito.woff2') format('woff2'); font-weight: 200 1000; font-display: swap; }
 
-:root {
-  color-scheme: light dark;
+/* public/theme.js says on the page itself which of the two lists of colors it has. The little pictures in Settings say it too. */
+:root, [data-theme='light'] {
+  color-scheme: only light; /* Browsers that darken pages themselves leave it alone. */
   --table: #ffd02e; --table-fade: #ffd02e00; --table-dark: #eeb400;
   --highlight: #ffd02e; --highlight-dark: #c79400;
   --ink: #2b1740; --dark: #2b1740; --soft: #6a5a7c; --hint: #5a4300; --placeholder: #82758f;
@@ -14,10 +15,12 @@
   --danger: #c4203a; --danger-dark: #83101f; --error: #9c1027;
   --gold: #ffc61a; --race-cup: #fff;
   --die-face: #fff; --die-side: #c9b8f5; --die-tinted: #e6dcff;
-  --toast-bg: #2b1740; --backdrop: #2b1740b3; --scrim-light: #ffffff2e;
+  --toast-bg: #2b1740; --backdrop: #2b1740b3; --scrim-light: #ffffff2e; --dot: #ea3546;
   --photo-bg: #160a23; --photo-btn: #160a23b3;
   --chevron: url("/chevron.svg"); --calendar: url("/calendar.svg");
   --title: 'Lilita One', 'Arial Rounded MT Bold', 'Arial Black', sans-serif;
+}
+:root {
   font: 600 17px/1.45 Nunito, system-ui, sans-serif;
   color: var(--ink); background: var(--table); -webkit-text-size-adjust: 100%;
 }
@@ -30,21 +33,20 @@
 .c5 { --p: #ff6fb0; --s: #cc3a7f; --t: #2b1740; }
 .c6 { --p: #1cc2c9; --s: #0a8389; --t: #2b1740; }
 .c7 { --p: #4b4260; --s: #261f35; --t: #fff; }
-@media (prefers-color-scheme: dark) {
-  :root {
-    --table: #1b1029; --table-fade: #1b102900; --table-dark: #0f0818;
-    --ink: #f6f0ff; --soft: #bbadd0; --hint: #bbadd0; --placeholder: #a899c2;
-    --accent: #a98bff;
-    --home-art: #2e1952; --log-bg: #1b1029; --log-fade: #1b102900; --log-shadow: #0f0818;
-    --lilac: #432f61; --lilac-dark: #2a1c40;
-    --paper: #291a3d; --paper-fade: #291a3d00; --pale: #33224b; --empty-cell: #221534; --line: #503a73;
-    --select-table: #291a3d; --title-pill: #432f61; --logo-ring: #432f61;
-    --error: #ff9aaa; --race-cup: #ffc61a;
-    --toast-bg: #0f0818; --backdrop: #0a0412cc;
-    --chevron: url("/chevron-dark.svg"); --calendar: url("/calendar-dark.svg");
-  }
-  .c7 { --p: #7a6d96; --s: #51466b; }
+[data-theme='dark'] {
+  color-scheme: dark;
+  --table: #1b1029; --table-fade: #1b102900; --table-dark: #0f0818;
+  --ink: #f6f0ff; --soft: #bbadd0; --hint: #bbadd0; --placeholder: #a899c2;
+  --accent: #a98bff;
+  --home-art: #2e1952; --log-bg: #1b1029; --log-fade: #1b102900; --log-shadow: #0f0818;
+  --lilac: #432f61; --lilac-dark: #2a1c40;
+  --paper: #291a3d; --paper-fade: #291a3d00; --pale: #33224b; --empty-cell: #221534; --line: #503a73;
+  --select-table: #291a3d; --title-pill: #432f61; --logo-ring: #432f61;
+  --error: #ff9aaa; --race-cup: #ffc61a;
+  --toast-bg: #0f0818; --backdrop: #0a0412cc;
+  --chevron: url("/chevron-dark.svg"); --calendar: url("/calendar-dark.svg");
 }
+:where([data-theme='dark']) .c7 { --p: #7a6d96; --s: #51466b; }
 
 * { box-sizing: border-box; min-width: 0; touch-action: manipulation; } /* Quick taps don't zoom the page. */
 [hidden] { display: none !important; }
@@ -102,7 +104,7 @@ label { display: block; font-weight: 800; }
 @keyframes appear { from { opacity: 0; } }
 
 /* Start page */
-.home { min-height: 100vh; min-height: 100dvh; }
+.home { position: relative; min-height: 100vh; min-height: 100dvh; }
 .home-art { background: var(--home-art); padding-top: 20px; }
 .home-art svg { display: block; width: 100%; max-width: 430px; height: auto; margin: 0 auto; overflow: visible; }
 .home-art .table { fill: var(--table); }
@@ -127,7 +129,7 @@ label { display: block; font-weight: 800; }
 .more { display: flex; flex-wrap: wrap; gap: 0 clamp(10px, 3.4vw, 22px); margin-top: 8px; }
 .more .link { padding: 0; font-size: 16px; }
 .race-side header { display: flex; align-items: center; justify-content: space-between; }
-.race-side header .link { margin-left: auto; margin-right: clamp(8px, 3.4vw, 18px); padding: 0; font-size: 16px; }
+#open-invite { margin-left: auto; margin-right: 10px; }
 .logo { display: grid; place-items: center; width: 44px; height: 44px; margin-left: -4px; border-radius: 12px; }
 .logo img { border-radius: 9px; box-shadow: 0 0 0 2px var(--logo-ring); }
 .group-name { display: flex; align-items: flex-start; gap: 6px; margin-top: 20px; }
@@ -441,11 +443,22 @@ dialog::backdrop { background: var(--backdrop); }
 #recap-period { margin: 12px 0; }
 .recap .custom-period { margin: 0 0 12px; }
 .recap .custom-period label { margin-top: 0; }
+/* Settings */
+#open-settings { position: relative; flex: none; width: 44px; padding: 0; }
+#open-settings svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.home #open-settings { position: absolute; z-index: 1; top: 14px; right: 20px; box-shadow: 0 4px 0 var(--log-shadow); } /* On top of the drawing. */
+.dot { flex: none; width: 11px; height: 11px; border-radius: 50%; background: var(--dot); }
+#open-settings .dot { position: absolute; top: -4px; right: -4px; width: 16px; height: 16px; border: 2px solid var(--paper); }
+.themes { display: grid; margin-top: 10px; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.themes .piece-choice { align-content: start; gap: 8px; padding: 8px 6px 10px; font-size: 15px; line-height: 1.2; text-align: center; }
+.theme-picture { position: relative; display: block; width: 100%; height: 72px; overflow: hidden; border-radius: 9px; }
+.theme-picture i { position: absolute; inset: 0; background: linear-gradient(var(--table) 62%, var(--paper) 62%); }
+.theme-picture i + i { clip-path: polygon(62% 0, 100% 0, 100% 100%, 38% 100%); }
+.theme-picture .piece { position: absolute; bottom: 14px; left: calc(50% - 14px); width: 28px; height: 49px; margin: 0; }
+#open-news { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 52px; margin-top: 18px; padding: 8px 0 0; border: 0; border-top: 2px solid var(--pale); background: none; font-weight: 800; text-align: left; }
+#open-news::after { content: ''; flex: none; width: 10px; height: 10px; margin: 0 4px 0 auto; border: solid var(--accent); border-width: 4px 4px 0 0; border-radius: 2px; transform: rotate(45deg); }
+
 /* What's new */
-#open-news { position: relative; }
-.home #open-news { margin-top: 14px; padding: 0; }
-@media (max-width: 359px) { .race-side header .link { font-size: 15px; } }
-.dot { position: absolute; top: 6px; right: -9px; width: 11px; height: 11px; border: 2px solid var(--table); border-radius: 50%; background: var(--danger); }
 .news { display: grid; gap: 16px; margin-top: 10px; }
 .news b { display: inline-block; margin-bottom: 2px; padding: 1px 8px; border-radius: 8px; background: var(--highlight); color: var(--dark); font-size: 15px; font-weight: 800; }
 .news strong { display: block; font: 400 20px/1.15 var(--title); }

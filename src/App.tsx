@@ -16,6 +16,7 @@ import { Recap } from './screens/Recap.tsx';
 import { RenameGroup } from './screens/RenameGroup.tsx';
 import { Rivals } from './screens/Rivals.tsx';
 import { SeasonOver, Seasons } from './screens/Seasons.tsx';
+import { Settings } from './screens/Settings.tsx';
 
 export function App() {
   return (
@@ -34,6 +35,7 @@ export function App() {
       <SeasonOver />
       <RenameGroup />
       <Invite />
+      <Settings />
       <News />
       <Leave />
     </>

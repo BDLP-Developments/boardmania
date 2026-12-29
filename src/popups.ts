@@ -4,7 +4,7 @@ import { flushSync } from 'react-dom';
 import { createStore } from './store.ts';
 import { toast } from './toast.ts';
 
-export type PopupId = 'log' | 'play' | 'photo' | 'players' | 'games' | 'rivals' | 'picker' | 'me' | 'recap' | 'seasons' | 'season-over' | 'rename-group' | 'invite' | 'news' | 'leave';
+export type PopupId = 'log' | 'play' | 'photo' | 'players' | 'games' | 'rivals' | 'picker' | 'me' | 'recap' | 'seasons' | 'season-over' | 'rename-group' | 'invite' | 'settings' | 'news' | 'leave';
 
 /** A button that's waiting for something, such as "log/next". It starts with where the button is. */
 export type Task = `${PopupId | 'home'}/${string}`;

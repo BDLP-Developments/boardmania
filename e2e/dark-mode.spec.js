@@ -1,4 +1,4 @@
-const { test, expect, GAMES, open, popup } = require('./app');
+const { test, expect, GAMES, open, popup, gear, openNews } = require('./app');
 
 // WCAG 2.1 contrast ratio between two computed rgb(r, g, b) strings.
 function contrastRatio(fg, bg) {
@@ -14,14 +14,18 @@ function contrastRatio(fg, bg) {
   return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
 }
 
+/** What the browser draws its own parts in, and the bar around the page. */
+const browserParts = page => page.evaluate(() => ({
+  scheme: getComputedStyle(document.documentElement).colorScheme,
+  bars: [...document.querySelectorAll('meta[name="theme-color"]')].filter(bar => matchMedia(bar.media).matches).map(bar => bar.content),
+}));
+
 test('start page, error screen, and browser meta tags follow dark mode', async ({ page, ignore }) => {
   await page.emulateMedia({ colorScheme: 'dark' });
   await page.goto('/');
   await expect(page.getByRole('heading', { level: 1, name: 'Boardmania' })).toBeVisible();
 
-  await expect(page.locator('meta[name="color-scheme"]')).toHaveAttribute('content', 'light dark');
-  await expect(page.locator('meta[name="theme-color"][media="(prefers-color-scheme: light)"]')).toHaveAttribute('content', '#ffd02e');
-  await expect(page.locator('meta[name="theme-color"][media="(prefers-color-scheme: dark)"]')).toHaveAttribute('content', '#1b1029');
+  expect(await browserParts(page)).toEqual({ scheme: 'dark', bars: ['#1b1029'] });
 
   const home = await page.evaluate(() => {
     const html = getComputedStyle(document.documentElement);
@@ -37,7 +41,7 @@ test('start page, error screen, and browser meta tags follow dark mode', async (
       hintColor: hint.color,
     };
   });
-  expect(home.colorScheme).toBe('light dark');
+  expect(home.colorScheme).toBe('dark');
   expect(home.bg).toBe('rgb(27, 16, 41)');
   expect(home.color).toBe('rgb(246, 240, 255)');
   expect(home.artBg).toBe('rgb(46, 25, 82)');
@@ -223,6 +227,7 @@ test('switching between light and dark updates live without reloading, and light
 
   // Switch to dark without reloading.
   await page.emulateMedia({ colorScheme: 'dark' });
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
   const dark = await readColors();
   expect(dark.bg).toBe('rgb(27, 16, 41)');
   expect(dark.color).toBe('rgb(246, 240, 255)');
@@ -234,6 +239,7 @@ test('switching between light and dark updates live without reloading, and light
 
   // Switch back to light without reloading.
   await page.emulateMedia({ colorScheme: 'light' });
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
   expect(await readColors()).toEqual(light);
 });
 
@@ -263,9 +269,12 @@ test('What’s new keeps its highlight and stays readable in dark mode', async (
     const { color, backgroundColor } = getComputedStyle(el);
     return { color, backgroundColor };
   });
-  const dot = await colors('#open-news .dot');
-  expect(contrastRatio(dot.backgroundColor, 'rgb(27, 16, 41)')).toBeGreaterThanOrEqual(3);
-  await page.getByRole('button', { name: /^What’s new/ }).click();
+  const button = await colors('#open-settings');
+  expect(contrastRatio((await colors('#open-settings .dot')).backgroundColor, button.backgroundColor)).toBeGreaterThanOrEqual(3);
+  await gear(page).click();
+  expect(contrastRatio((await colors('#open-news .dot')).backgroundColor, (await colors('#settings')).backgroundColor)).toBeGreaterThanOrEqual(3);
+  await page.keyboard.press('Escape');
+  await openNews(page);
   await expect(popup(page, 'What’s new')).toBeVisible();
   const card = (await colors('#news')).backgroundColor;
   const badge = await colors('.news b');

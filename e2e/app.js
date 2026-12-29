@@ -75,4 +75,11 @@ const said = (page, words) => expect(page.getByRole('status')).toHaveText(words)
 // Boxes to tick are drawn as tiles, with the real one hidden in them, so people tap the label around it.
 const tapTile = (place, name) => place.getByRole('checkbox', { name, exact: true }).or(place.getByRole('radio', { name, exact: true })).locator('..').click();
 
-module.exports = { test, expect, GAMES, open, popup, said, tapTile };
+// The gear at the top. It says so when there's something under What's new they haven't seen.
+const gear = page => page.getByRole('button', { name: /^Settings/ });
+async function openNews(page) {
+  await gear(page).click();
+  await popup(page, 'Settings').getByRole('button', { name: /^What’s new/ }).click();
+}
+
+module.exports = { test, expect, GAMES, open, popup, said, tapTile, gear, openNews };

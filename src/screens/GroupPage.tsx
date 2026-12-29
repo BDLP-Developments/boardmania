@@ -6,7 +6,6 @@ import { count } from '../words.ts';
 import { showGames } from './Games.tsx';
 import { openInvite } from './Invite.tsx';
 import { startLog } from './Log.tsx';
-import { NewsLink } from './News.tsx';
 import { Nights } from './Nights.tsx';
 import { openPicker } from './Picker.tsx';
 import { showPlayers } from './Players.tsx';
@@ -14,6 +13,7 @@ import { Race } from './Race.tsx';
 import { openRecap } from './Recap.tsx';
 import { editGroupName } from './RenameGroup.tsx';
 import { showRivals } from './Rivals.tsx';
+import { SettingsButton } from './Settings.tsx';
 import { myBallot, tonightsVote } from './Vote.tsx';
 
 export function GroupPage() {
@@ -23,8 +23,8 @@ export function GroupPage() {
       <section className="race-side" aria-labelledby="group-title">
         <header>
           <Link className="logo" label="Boardmania, your groups"><img src="/icon.svg" alt="" width="36" height="36" /></Link>
-          <NewsLink />
           <button id="open-invite" className="button quiet" type="button" onClick={openInvite}>Invite friends</button>
+          <SettingsButton />
         </header>
         <div className="group-name">
           <h1 id="group-title">{group.name}</h1>
