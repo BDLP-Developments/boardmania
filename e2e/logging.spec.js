@@ -263,3 +263,124 @@ test('adding photos to a game, and looking at them', async ({ page, newGroup }) 
   await popup(page, 'Chess').getByRole('button', { name: 'Close' }).click();
   expect((await group.read()).photos).toHaveLength(2);
 });
+
+test('playing again in one tap from the toast and from tonight’s games', async ({ page, newGroup }) => {
+  test.slow();
+  const group = await newGroup({ plays: GAMES });
+  await open(page, group);
+
+  // Round 1: lowest-score-wins game with a first-time player, scores, note and a photo.
+  await upToWinner(page, 'Golf', ['Sam', 'Kim', 'Zoe']);
+  await tap(page, 'Kim');
+  await page.getByRole('button', { name: 'Add scores' }).click();
+  const scores = page.getByRole('group', { name: 'Scores' });
+  await scores.getByLabel('Sam').fill('80');
+  await scores.getByLabel('Kim').fill('70');
+  await scores.getByLabel('Zoe').fill('90');
+  await scores.getByRole('button', { name: 'Fewest points' }).click();
+  await page.getByRole('button', { name: 'Add a note' }).click();
+  await popup(page, /^Who won/).getByLabel('What happened?').fill('Round 1 note');
+  await page.locator('input[type=file]').setInputFiles([await picture(page, 'red')]);
+  await save(page);
+  await popup(page, 'Who are you?').getByRole('button', { name: 'Sam' }).click();
+  await said(page, 'Kim wins Golf!');
+
+  // Play again from the post-save toast opens step 3 cleanly and closes without a prompt if untouched.
+  const again = page.getByRole('button', { name: 'Play again' });
+  await expect(again).toBeVisible();
+  await again.focus();
+  await page.keyboard.press('Enter');
+  const form = popup(page, 'Who won Golf?');
+  await expect(form).toBeVisible();
+  for (const name of ['Sam', 'Kim', 'Zoe']) await expect(form.getByRole('checkbox', { name, exact: true })).not.toBeChecked();
+  await expect(form.getByRole('button', { name: 'Add scores' })).toBeVisible();
+  await expect(form.getByRole('button', { name: 'Add a note' })).toBeVisible();
+  await expect(form.getByRole('img', { name: /^Photo/ })).toHaveCount(0);
+  await expect(form.getByLabel('Played on')).toHaveValue('2025-12-30');
+  await form.getByRole('button', { name: 'Close' }).click();
+  await expect(form).toBeHidden();
+  await expect(popup(page, 'Leave without saving?')).toBeHidden();
+
+  // Round 2: open Round 1 from Game nights (logged this evening) and tap Play again.
+  await page.getByRole('button', { name: /^Golf/ }).first().click();
+  const play = popup(page, 'Golf');
+  await expect(play.getByRole('button', { name: 'Play again' })).toBeVisible();
+  await play.getByRole('button', { name: 'Play again' }).click();
+  await expect(form).toBeVisible();
+  await form.getByRole('button', { name: 'Add scores' }).click();
+  await expect(form.getByRole('button', { name: 'Fewest points' })).toHaveAttribute('aria-pressed', 'true');
+  await form.getByRole('group', { name: 'Scores' }).getByLabel('Sam').fill('65');
+  await form.getByRole('group', { name: 'Scores' }).getByLabel('Kim').fill('75');
+  await form.getByRole('group', { name: 'Scores' }).getByLabel('Zoe').fill('85');
+  await tap(page, 'Sam');
+  await form.getByRole('button', { name: 'Not you?' }).click();
+  await popup(page, 'Who are you?').getByRole('button', { name: 'Kim' }).click();
+  await save(page);
+  await said(page, /^Sam wins Golf/);
+
+  // Round 3: tap Play again in the toast, step back to verify Game and Players can still be changed, then save.
+  await page.getByRole('button', { name: 'Play again' }).click();
+  await expect(form).toBeVisible();
+  await form.getByRole('button', { name: 'Players' }).click();
+  await expect(popup(page, 'Who played Golf?')).toBeVisible();
+  await popup(page, 'Who played Golf?').getByRole('button', { name: 'Game' }).click();
+  await expect(popup(page, 'What did you play?')).toBeVisible();
+  await next(page);
+  await next(page);
+  await tap(page, 'Zoe');
+  await save(page);
+  await said(page, /^Zoe wins Golf/);
+
+  await expect(page.getByRole('button', { name: /^Golf/ })).toHaveCount(3);
+  const saved = await group.read();
+  const golfs = saved.plays.filter(({ game }) => game === 'Golf');
+  expect(golfs).toHaveLength(3);
+  expect(new Set(golfs.map(({ id }) => id)).size).toBe(3);
+  expect(golfs.map(({ winners }) => winners)).toEqual([['Kim'], ['Sam'], ['Zoe']]);
+  expect(golfs[1].note).toBe('');
+  expect(golfs[2].scores).toEqual([]);
+  const logged = saved.changes.filter(change => change.kind === 'logged' && golfs.some(({ id }) => id === change.play));
+  expect(logged.map(({ name }) => name)).toEqual(['Sam', 'Kim', 'Kim']);
+});
+
+test('Play again works for team wins, skips edited and old games, and hides on just-watch links', async ({ page, newGroup }) => {
+  const group = await newGroup({ plays: GAMES });
+  await open(page, group);
+
+  // Team win -> Play again starts empty and remembers team mode on the next round.
+  await upToWinner(page, 'Codenames', ['Sam', 'Kim', 'Alex']);
+  await tap(page, 'Sam');
+  await tap(page, 'Alex');
+  await tap(page, 'They won as a team');
+  await save(page);
+  await notNow(page);
+  await said(page, /^Sam and Alex win Codenames as a team/);
+  await page.getByRole('button', { name: 'Play again' }).click();
+  const form = popup(page, 'Who won Codenames?');
+  await expect(form).toBeVisible();
+  await expect(form.getByRole('checkbox', { name: 'Sam', exact: true })).not.toBeChecked();
+  await tap(page, 'Kim');
+  await tap(page, 'Alex');
+  await expect(form.getByRole('radio', { name: 'They won as a team' })).toBeChecked();
+  await save(page);
+  await said(page, /^Alex and Kim win Codenames as a team/);
+
+  // Old game does not offer Play again on its popup or after editing.
+  await page.getByRole('button', { name: /^Uno.*Sam beat Alex/ }).click();
+  const old = popup(page, 'Uno');
+  await expect(old.getByRole('button', { name: 'Play again' })).toBeHidden();
+  await old.getByRole('button', { name: 'Change this game' }).click();
+  await next(page);
+  await next(page);
+  await page.getByRole('button', { name: 'Save changes' }).click();
+  await said(page, 'Uno is updated.');
+  await expect(page.getByRole('button', { name: 'Play again' })).toBeHidden();
+
+  // Just-watch link hides Play again even on a game logged this evening.
+  await open(page, group.viewKey);
+  await page.getByRole('button', { name: /^Codenames/ }).first().click();
+  const watchPlay = popup(page, 'Codenames');
+  await expect(watchPlay).toBeVisible();
+  await expect(watchPlay.getByRole('button', { name: 'Play again' })).toBeHidden();
+});
+
