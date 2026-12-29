@@ -21,6 +21,7 @@ export interface Version extends News {
 }
 
 const NEWS: News[] = [
+  { date: '2026-12-29', title: 'Dark mode', text: 'When your phone or computer is set to dark, Boardmania is too.' },
   { date: '2026-12-29', title: 'Help when you want it', text: 'Some explanations now stay out of the way. Tap the i next to a title, like in Rivals, to read one.' },
   { date: '2026-12-29', title: 'Play again', text: 'Playing another round? Tap Play again after you log a game, or on one from tonight. The game and players are already filled in.' },
   { date: '2026-12-29', title: 'Who goes first?', text: 'In Pick a game, let the die choose who starts.' },
