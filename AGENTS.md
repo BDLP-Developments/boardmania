@@ -58,6 +58,26 @@ Pull requests run `check`, `test` and `test:screens`. Run all three before openi
 - If players would notice the change, tell them: see [What's new](#whats-new).
 - When reviewing, post each finding as a comment on the pull request, and resolve it once it's fixed.
 
+## Titles and commits
+
+Pull request titles follow [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/): `type: what changes`, such as `feat: put adding below the list on Players and Games`.
+
+| Type | When to use it |
+|---|---|
+| `feat` | Players can do something new, or something works or looks different |
+| `fix` | Something was broken and now works |
+| `docs` | Only the guides, the README or this file |
+| `refactor` | The code is tidier and the app does the same |
+| `test` | Only tests |
+| `ci` | The workflows in `.github` |
+| `chore` | Upkeep that fits nowhere else, such as updating packages |
+
+- **`style`, `perf`, `build` and `revert` work too.** `style` is for how the code is laid out, not how the app looks.
+- **A part of the app can go in brackets,** as in `fix(games): …`. Put a `!` before the colon if something stops working as it did.
+- **Commits in a branch follow this too.** Only the title is checked, because it becomes the commit on `main`.
+- **The issue goes in the description,** as "Closes #…", not in the title.
+- **A type doesn't decide what goes into What's new.** The rules below do.
+
 ## What's new
 
 The list in `src/news.ts` is what players read under What's new.

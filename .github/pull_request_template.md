@@ -1,3 +1,4 @@
+<!-- Title: "type: what changes", such as "feat: put adding below the list on Players and Games". AGENTS.md lists the types. -->
 <!-- What changes for the people who play, and which story it closes: "Closes #…". -->
 
 ## How to check it

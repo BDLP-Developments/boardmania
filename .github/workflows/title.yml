@@ -1,0 +1,35 @@
+name: Title
+
+# Checks the pull request's title, which becomes the commit on main. AGENTS.md says how to write one.
+# It's apart from test.yml so that changing a title doesn't run the slow tests again.
+on:
+  pull_request:
+    types: [opened, edited, reopened, synchronize]
+
+permissions: {}
+
+jobs:
+  title:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check the title
+        # Anyone can write a title. Keep it in env, out of the script, and never print it:
+        # GitHub would follow a command hidden in it.
+        env:
+          TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          pattern='^(feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert)(\([^()[:space:]]+\))?!?: [^[:space:]]'
+          if [[ $TITLE =~ $pattern ]]; then
+            echo "The title is fine."
+            exit
+          fi
+          if [[ $TITLE == 'Revert "'* ]]; then
+            echo '::error title=Change the pull request title::GitHub wrote this title. Start it with "revert: " instead, and say what you are taking back. For example: revert: put adding below the list on Players and Games'
+          else
+            echo '::error title=Change the pull request title::It has to start with a type in lowercase, a colon and a space, and then say what changes. For example: feat: put adding below the list on Players and Games'
+          fi
+          echo 'Types: feat, fix, docs, style, refactor, perf, test, build, ci, chore, revert.'
+          echo 'You can add a part of the app, as in "fix(games): ...", and a ! before the colon if something stops working as it did.'
+          echo 'Edit the title on the pull request and this check runs again. AGENTS.md says which type to use.'
+          exit 1
