@@ -1,0 +1,59 @@
+# Working on Boardmania
+
+Instructions for coding agents. The [README](README.md) says what the app does and how it runs, and [How to write a screen](docs/screens.md) how the page is put together. Read that guide before changing anything in `src`.
+
+## Never
+
+- **Never merge, deploy or push to `main` unless a maintainer asks.** Every merge puts the change live within minutes.
+- **Never test on the live app or its database.** It holds real games. `npm start` and the tests have databases of their own.
+- **Never put the live address, group links, backups or anything about real groups in this repository,** its issues or its pull requests. They're public, and a group's play-along link is all it takes to change its records.
+- **Never go back to an older version of the live app.** Old code can bring replaced links back to life. Repair it with a new change.
+
+## Commands
+
+Needs Node.js 22.19 or newer. Run `npm ci` first.
+
+| Command | What it does |
+|---|---|
+| `npm start` | Runs the app on http://localhost:3000 |
+| `npm run check` | Looks for type mistakes in `src` |
+| `npm test` | Builds the page, then tests the rules and the API |
+| `node --test test/stats.test.js` | Runs one file. `test/server.test.js` needs `npm run build` first. |
+| `npx playwright install chromium webkit` | Gets the browsers for the screen tests, once |
+| `npm run test:screens` | Builds the page, then tests the screens in both browsers |
+| `npm run test:screens -- --project chromium -g "vote"` | Runs the matching screen tests in one browser |
+
+Pull requests run `check`, `test` and `test:screens`. Run all three before opening one. There's no linter or formatter, so match the code around yours.
+
+## Where things go
+
+- `server.js`: the API, a Cloudflare Worker in plain JavaScript.
+- `migrations`: the database's tables. To change one, add the next numbered file and never edit an old one.
+- `src/screens` and `src/parts`: what's on the page, in React and TypeScript.
+- `src/stats.ts` and `src/draft.ts`: working things out. They never touch the page.
+- `test`: tests for the rules and the API. `e2e`: what a player does, in a real browser.
+
+## Easy to break
+
+- **Pages stay open during a deploy.** The server has to accept what an older page sends, and a new page has to cope with fields an older server leaves out.
+- **Old games have to keep working.** They were saved with fewer fields: `upgradePlay` in `server.js` fills them in.
+- **Don't rename what `src/phone.ts` saves.** People would lose their groups.
+- **Just-watch links can't change anything.** Refuse the change in `server.js`, and hide the button with the class `edits`.
+- **The security headers refuse inline scripts, inline styles in the HTML, and anything from another site.** Don't loosen `public/_headers` to get around that.
+- **Never focus a `<select>` from code.** Safari on iPhones opens it. Focus the title instead.
+- **Ask before adding a library.** The page has only React, on purpose.
+
+## How it should look and read
+
+- Playful, uncluttered and easy to use, mostly by tapping. It shouldn't look like a business dashboard.
+- One X in the corner goes back one step everywhere, and so does tapping outside a pop-up. No Back links.
+- Everyday words, on the screen and in comments. Say what someone can do, not how it works.
+- Look at every change to the page at 320, 390 and 1280 pixels wide. Say in the pull request whether you also checked Safari on an iPhone or in the Simulator.
+
+## Issues and pull requests
+
+- Work is tracked in [issues](https://github.com/donpuz/boardmania/issues), labelled `now`, `next` or `later`. Build only what you were asked to: a feature request on its own means writing an issue, using the story template.
+- Under "Still to decide" in a story, go with the suggestion unless someone objects.
+- Keep a pull request to one story, fill in the template, and write "Closes #…" for the story it finishes.
+- If players would notice the change, add an entry at the top of the list in `src/news.ts`. Never remove one or add one further down, because the version numbers follow from the list. The README explains this under "Versions".
+- When reviewing, post each finding as a comment on the pull request, and resolve it once it's fixed.
