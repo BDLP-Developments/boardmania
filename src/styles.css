@@ -307,6 +307,10 @@ dialog::backdrop { background: #2b1740b3; }
 .play-note-form { margin-top: 18px; }
 .play-note-form .actions { margin-top: 16px; }
 #picker-chips, #me-chips { margin-top: 18px; }
+/* The games on the table stand up and the others lie flat, so it isn't only the color that tells them apart. */
+#picker-chips { gap: 14px 10px; }
+#picker-chips button { min-height: 46px; padding-inline: 17px; border: 2px dashed #a79db3; background: #f4f2f6; color: var(--soft); }
+#picker-chips button[aria-pressed='true'] { border: 2px solid var(--ink); background: var(--table); box-shadow: 0 4px 0 var(--ink); color: var(--ink); transform: translateY(-2px); }
 .picked { text-align: center; }
 .picked .die { width: 84px; height: 91px; }
 .picked p { margin-top: 12px; }
