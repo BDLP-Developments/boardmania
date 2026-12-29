@@ -4,6 +4,7 @@ import { addressOf, catchUp, isOpen, onGroupChange, openGroup, page, playerCalle
 import { Progress, Web, type ProgressKind } from '../parts/charts.tsx';
 import { Chip, onSubmit, Problem, TaskButton } from '../parts/form.tsx';
 import { at, COLOR_NAMES, DrawnPiece, lookOf, Piece, SHAPE_NAMES, Track } from '../parts/pieces.tsx';
+import { InfoButton, InfoNote, useInfo } from '../parts/Info.tsx';
 import { Popup } from '../parts/Popup.tsx';
 import { busy, dialogOf, drawNow, focusOn, isOnScreen, problemIn, release, setProblem, setRules, showScreen, type Screen } from '../popups.ts';
 import { averagePlace, gamesPlayed, lowestWins, ownedGames, playersOf, resultsIn, same, titlesOf, winsByTag, type Player } from '../stats.ts';
@@ -188,14 +189,20 @@ function PlayerPage() {
 const WEB_SPOKES = 8;
 
 function WinsByType({ group, name }: { group: Group; name: string }) {
+  const info = useInfo('web-rule');
   const all = winsByTag(group, name);
   const types = all.slice(0, WEB_SPOKES).sort((a, b) => a.tag.localeCompare(b.tag));
   if (!types.length) {
     return <div id="web"><p className="web-hint">{watching(group) ? 'Nobody has said what type each game is, so there’s nothing to compare yet.' : `Say what type each game is, under Games, to see what ${name} is good at.`}</p></div>;
   }
+  const more = all.length > WEB_SPOKES;
   return (
     <>
-      <h3 id="web-title">Wins by type of game</h3>
+      <div className="info-head web-head">
+        <h3 id="web-title">Wins by type of game</h3>
+        {more && <InfoButton info={info} label="About wins by type of game" />}
+      </div>
+      {more && <InfoNote info={info}>{`These are the ${WEB_SPOKES} types ${name} plays most.`}</InfoNote>}
       <div id="web">
         {/* Two are too few for a web, so then each type gets a strip of the board. */}
         {types.length < 3 ? types.map(({ tag, plays, wins }) => (
@@ -204,7 +211,6 @@ function WinsByType({ group, name }: { group: Group; name: string }) {
             <Track dots={4}><Piece name={name} style={at(wins / plays)} /></Track>
           </div>
         )) : <Web types={types} color={lookOf(group, name).color} />}
-        {all.length > WEB_SPOKES && <p className="web-hint">{`These are the ${WEB_SPOKES} types ${name} plays most.`}</p>}
       </div>
     </>
   );

@@ -4,6 +4,7 @@ import { currentFilters, filters } from '../filters.ts';
 import { catchUp, isOpen, onGroupChange, page, playerCalled, regulars, saveToGroup, theGroup, theGroupId, useGroup, watching, whoAmI } from '../group.ts';
 import { addTyped, MOST_TAGS, onSubmit, OptionPicker, optionsFrom, Problem, ScoringPicker, TAG_LENGTH, tagOptions, TaskButton, type Options } from '../parts/form.tsx';
 import { Die, Piece, Star } from '../parts/pieces.tsx';
+import { InfoButton, InfoNote, useInfo } from '../parts/Info.tsx';
 import { Popup } from '../parts/Popup.tsx';
 import { busy, dialogOf, drawNow, focusOn, isOnScreen, markSaved, problemIn, release, setProblem, showScreen, type Screen } from '../popups.ts';
 import { averageStars, championsOf, gamesOf, lowestWins, ownersOf, ratingsOf, same, standings, tagsInUse, tagsOf, type GameEntry } from '../stats.ts';
@@ -144,6 +145,7 @@ function GamePage() {
 }
 
 function TheChampion({ game }: { game: string }) {
+  const info = useInfo('champion-rule');
   const champions = championsOf(useGroup().plays, game).map(champion => ({ ...champion, name: playerCalled(champion.name) }));
   if (!champions.length) return null;
   const names = champions.map(({ name }) => name);
@@ -156,9 +158,15 @@ function TheChampion({ game }: { game: string }) {
     <>
       <div id="game-champion" className="champion">
         <span id="champion-pieces">{names.slice(0, 3).map(name => <Piece key={name} name={name} crown="on" />)}</span>
-        <div><h3 id="champion-title">{names.length > 1 ? `${list(names)} share the title` : `${names[0]} is the champion`}</h3><p id="champion-words">{words}</p></div>
+        <div>
+          <div className="info-head">
+            <h3 id="champion-title">{names.length > 1 ? `${list(names)} share the title` : `${names[0]} is the champion`}</h3>
+            <InfoButton info={info} label="About the champion" />
+          </div>
+          <p id="champion-words">{words}</p>
+        </div>
       </div>
-      <p id="champion-rule" className="champion-rule">The last to win holds the title, and a tie shares it. Solo and team games don’t count.</p>
+      <InfoNote info={info}>The last to win holds the title, and a tie shares it. Solo and team games don’t count.</InfoNote>
     </>
   );
 }

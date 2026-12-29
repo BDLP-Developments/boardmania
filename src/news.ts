@@ -21,6 +21,10 @@ export interface Version extends News {
 }
 
 const NEWS: News[] = [
+  { date: '2026-12-29', title: 'Help when you want it', text: 'Some explanations now stay out of the way. Tap the i next to a title, like in Rivals, to read one.' },
+  { date: '2026-12-29', title: 'Play again', text: 'Playing another round? Tap Play again after you log a game, or on one from tonight. The game and players are already filled in.' },
+  { date: '2026-12-29', title: 'Who goes first?', text: 'In Pick a game, let the die choose who starts.' },
+  { date: '2026-12-29', title: 'An icon for your Home Screen', text: 'Add Boardmania to the Home Screen on your iPhone, and it gets its own icon and name.' },
   { date: '2026-12-29', title: 'What’s new', text: 'This list. A dot at the top of your group says when there’s something you haven’t seen.' },
   { date: '2026-12-29', title: 'Clearer picks in Pick a game', text: 'It’s easier to see at a glance which games are picked.', size: 'fix' },
   { date: '2026-12-28', title: 'Share the recap as a picture', text: 'Sharing a recap now sends a picture your friends can look at right in the chat.' },

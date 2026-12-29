@@ -12,6 +12,7 @@ test('something new, a fix and a big moment each count in their own place', () =
 test('the versions people have seen keep their numbers', () => {
   assert.equal(versions.at(-1).version, '1.0');
   assert.equal(versions.find(({ title }) => title === 'What’s new').version, '1.46');
+  assert.equal(versions.find(({ title }) => title === 'Help when you want it').version, '1.50');
   assert.equal(new Set(versions.map(({ version }) => version)).size, versions.length);
 });
 

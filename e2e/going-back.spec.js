@@ -80,3 +80,18 @@ test('asks before leaving something that isn’t saved', async ({ page, newGroup
   await page.keyboard.press('Escape');
   await expect(leave).toBeVisible(); // The name they typed waits behind the piece.
 });
+
+test('a pop-up opened right after another closed has nothing to go back to', async ({ page, newGroup }) => {
+  await open(page, await newGroup({ plays: GAMES }));
+  await page.getByRole('button', { name: 'Players', exact: true }).click();
+  await expect(popup(page, 'Players')).toBeVisible();
+  await page.evaluate(async () => { // Quicker than the browser says that the first one closed.
+    document.getElementById('players-close').click();
+    await null;
+    const period = document.getElementById('period');
+    period.value = 'settings';
+    period.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  await popup(page, 'Race in seasons').getByRole('button', { name: 'Close' }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+});

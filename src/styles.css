@@ -361,6 +361,20 @@ dialog::backdrop { background: #2b1740b3; }
 .piece-choice:has(:checked) { box-shadow: inset 0 0 0 3px var(--ink); }
 .piece-choice:has(:focus-visible) { outline: 3px solid var(--violet); outline-offset: 2px; }
 .card h3 { margin-top: 20px; font-size: 17px; font-weight: 800; }
+.info-head { display: flex; align-items: center; gap: 2px; min-width: 0; }
+.card .info-head h2, .card .info-head h3 { margin: 0; }
+.card-head { padding-right: 46px; } /* Room for the X. */
+.card .card-head h2 { padding-right: 0; }
+.card .card-head + .info-note + p, .card .card-head + p { margin-top: 8px; }
+.web-head { margin-top: 20px; }
+.info-button { display: inline-grid; place-items: center; flex: none; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--ink); }
+.info-button svg { display: block; width: 24px; height: 24px; }
+.info-circle { fill: var(--lilac); transition: fill .15s; }
+.info-mark { fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; }
+.info-dot { fill: currentColor; }
+.info-button[aria-expanded='true'] { color: #fff; }
+.info-button[aria-expanded='true'] .info-circle { fill: var(--violet); }
+.info-note { margin-top: 8px; padding: 10px 14px; border-radius: 13px; background: var(--lilac); color: var(--ink); font-size: 15px; line-height: 1.4; overflow-wrap: anywhere; }
 .web { display: block; width: 100%; height: auto; margin-top: 6px; overflow: visible; }
 .web-ring { fill: none; stroke: #d8c9fb; stroke-width: 1.5; }
 .web-shape { fill: var(--p); fill-opacity: .22; stroke: var(--p); stroke-width: 3; stroke-linejoin: round; }
@@ -384,8 +398,7 @@ dialog::backdrop { background: #2b1740b3; }
 #rivals-by { flex: none; }
 .duel-score strong { font: 400 38px/1 var(--title); white-space: nowrap; }
 .duel-words { margin-top: 14px; }
-.grid-head { display: flex; align-items: end; justify-content: space-between; gap: 12px; margin-top: 24px; }
-.grid-head h3 { margin: 0 0 10px; }
+.grid-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 8px; margin-top: 20px; }
 .grid-scroll { container-type: inline-size; margin: 10px -22px 0; padding: 0 12px 4px 0; overflow-x: auto; }
 /* Names take only the room they need and the squares share the rest. It scrolls sideways only when there are too many people to fit. */
 .rival-grid { --names: clamp(max(78px, min(27px + var(--word), 136px)), 100cqw - var(--people) * 45px, 136px); display: grid; grid-template-columns: fit-content(var(--names)) repeat(var(--people), minmax(max(26px, var(--longest) * 5.8px), 1fr)); gap: 4px 3px; min-width: max-content; }
@@ -399,7 +412,6 @@ dialog::backdrop { background: #2b1740b3; }
 .rival-grid button { display: block; width: 100%; height: 44px; padding: 0; border: 0; border-radius: 10px; background: var(--lilac); font-size: clamp(10px, ((100cqw - var(--names)) / var(--people) - 7px) / var(--longest) / .57, 16px); font-weight: 800; white-space: nowrap; }
 .rival-grid .ahead { background: var(--table); }
 .rival-grid [aria-pressed='true'] { box-shadow: 0 0 0 3px var(--ink); } /* Around the square, so it never covers a number. */
-.grid-hint { margin-top: 8px; color: var(--soft); font-size: 15px; }
 #recap-period { margin: 12px 0; }
 .recap .custom-period { margin: 0 0 12px; }
 .recap .custom-period label { margin-top: 0; }
@@ -437,6 +449,7 @@ dialog::backdrop { background: #2b1740b3; }
 .tags span { padding: 5px 12px; border-radius: 10px; background: var(--lilac); font-weight: 800; }
 .champion { display: flex; align-items: center; gap: 14px; margin-top: 22px; }
 .champion > span { display: flex; flex: none; }
+.champion > div { flex: 1; min-width: 0; }
 .champion .piece { width: 40px; height: 70px; }
 .champion .piece + .piece { margin-left: -10px; }
 .champion p, .player-titles { overflow-wrap: anywhere; }

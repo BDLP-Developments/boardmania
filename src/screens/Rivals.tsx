@@ -3,6 +3,7 @@ import { filters, playsInView, viewInWords } from '../filters.ts';
 import { theGroup, useGroup } from '../group.ts';
 import { widestWord } from '../parts/form.tsx';
 import { Piece } from '../parts/pieces.tsx';
+import { InfoButton, InfoNote, useInfo } from '../parts/Info.tsx';
 import { Popup } from '../parts/Popup.tsx';
 import { dialogOf, focusOn, showScreen } from '../popups.ts';
 import { biggestRivalry, headToHead, same, standings, type Compare, type Pair } from '../stats.ts';
@@ -86,6 +87,7 @@ function Duel({ plays, names, pair, by }: PairProps) {
 }
 
 function Grid({ plays, names, pair: [a, b], by }: PairProps) {
+  const info = useInfo('grid-hint');
   const met = new Map<string, Map<string, Pair>>(names.map(name => [name, new Map()])); // Each pair is worked out once and read both ways.
   names.forEach((row, index) => names.slice(index + 1).forEach(column => {
     const { together, wins: [won, lost] } = headToHead(plays, row, column, by);
@@ -108,12 +110,18 @@ function Grid({ plays, names, pair: [a, b], by }: PairProps) {
   return (
     <>
       <div className="grid-head">
-        <h3 id="grid-title">Who beats who</h3>
+        <div className="info-head">
+          <h3 id="grid-title">Who beats who</h3>
+          <InfoButton info={info} label="About who beats who" />
+        </div>
         <select id="rivals-by" aria-label="Compare" value={by} onChange={event => rivals.set({ by: event.target.value as Compare })}>
           <option value="wins">by wins</option>
           <option value="place">by place</option>
         </select>
       </div>
+      <InfoNote info={info} live>
+        {by === 'place' ? 'Read across. It counts who finished higher by points, or who won if some points are missing.' : 'Read across. It counts games one of them won and the other didn’t.'}
+      </InfoNote>
       <div className="grid-scroll">
         {/* The roles are spelled out because Safari can forget them when a table is laid out as a grid. */}
         <table id="rival-grid" className="rival-grid" role="table" aria-labelledby="grid-title" style={sizes}>
@@ -140,9 +148,6 @@ function Grid({ plays, names, pair: [a, b], by }: PairProps) {
           </tbody>
         </table>
       </div>
-      <p id="grid-hint" className="grid-hint">
-        {by === 'place' ? 'Read across. It counts who finished higher by points, or who won if some points are missing.' : 'Read across. It counts games one of them won and the other didn’t.'}
-      </p>
     </>
   );
 }
