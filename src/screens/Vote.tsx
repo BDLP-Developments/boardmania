@@ -206,7 +206,7 @@ function logVoted() {
   startLog(games[winner!], here.length ? here : voters.filter(playerCalled).map(same));
 }
 
-export function VoteResult({ onAgain }: { onAgain: () => void }) {
+export function VoteResult({ onAgain, onFirst }: { onAgain: () => void; onFirst: () => void }) {
   const group = useGroup();
   const { vote } = useVote();
   if (!vote || vote.winner === null) return null;
@@ -219,7 +219,11 @@ export function VoteResult({ onAgain }: { onAgain: () => void }) {
       <h2 id="vote-result-title" tabIndex={-1}>{game}</h2>
       <p id="result-words">{vote.rolled ? 'It was a tie, so the die decided.' : want ? `${want} wanted it${pass ? `, ${pass} passed` : ''}.` : 'Nobody had a favorite, and this one got the fewest passes.'}</p>
       <p id="result-owners" hidden={!owners.length}>{ownedBy(owners)}.</p>
-      <div className="actions"><button id="result-log" className="button edits" type="button" onClick={logVoted}>Log this game</button><button id="result-again" className="link" type="button" onClick={onAgain}>Pick another game</button></div>
+      <div className="actions">
+        <button id="result-log" className="button edits" type="button" onClick={logVoted}>Log this game</button>
+        {regulars().length >= 2 && <button id="result-first" className="link" type="button" onClick={onFirst}>Who goes first?</button>}
+        <button id="result-again" className="link" type="button" onClick={onAgain}>Pick another game</button>
+      </div>
       <ul id="result-tally" className="tally-list"><Tally vote={vote} /></ul>
     </div>
   );

@@ -24,14 +24,14 @@ test('who’s here, the die, and logging what it chose', async ({ page, newGroup
   await picked.getByRole('button', { name: 'Roll again' }).click();
   await expect(picked).toHaveAccessibleName(second);
   await picked.getByRole('button', { name: 'Back' }).click();
-  await expect(games.getByRole('button', { name: 'Go' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(games.getByRole('button', { name: 'Go', exact: true })).toHaveAttribute('aria-pressed', 'true');
 
   await page.reload(); // It's remembered until tomorrow.
   await page.getByRole('button', { name: 'Pick a game' }).click();
   await expect(here.getByRole('checkbox', { name: 'Kim' })).toBeChecked();
   await here.getByRole('button', { name: 'See the games' }).click();
-  await expect(games.getByRole('button', { name: 'Go' })).toHaveAttribute('aria-pressed', 'true');
-  await games.getByRole('button', { name: 'Go' }).click();
+  await expect(games.getByRole('button', { name: 'Go', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await games.getByRole('button', { name: 'Go', exact: true }).click();
   await games.getByRole('button', { name: 'Root' }).click();
   for (const name of ['Uno', 'Pandemic']) await games.getByRole('button', { name }).click();
   await games.getByRole('button', { name: 'Roll the die' }).click();
@@ -153,4 +153,178 @@ test('asks for news often while it matters, and rarely otherwise', async ({ page
   await page.getByRole('button', { name: 'Let everyone vote' }).click();
   await expect(popup(page, 'What do you want to play?')).toBeVisible();
   expect(await during(8)).toEqual(['/vote', '/vote']);
+});
+
+test('rolling for who goes first from games and after a game roll', async ({ page, newGroup }) => {
+  await open(page, await newGroup({ plays: GAMES, games: SHELF }));
+  await page.getByRole('button', { name: 'Pick a game' }).click();
+  const here = popup(page, 'Who’s here?');
+  for (const name of ['Sam', 'Kim']) await tapTile(here, name);
+  await here.getByRole('button', { name: 'See the games' }).click();
+  const games = popup(page, 'Can’t decide?');
+
+  // Roll from under the list of games.
+  await games.getByRole('button', { name: 'Who goes first?' }).click();
+  const first = page.getByRole('dialog');
+  await expect(first).toHaveAccessibleName(/^(Sam|Kim)$/);
+  await expect(first).toContainText('Goes first');
+  await expect(first.locator('.die.rolling')).toBeVisible();
+  await expect(first.locator('.picked-piece .piece')).toBeVisible();
+  const heading = first.getByRole('heading', { level: 2 });
+  await expect(heading).toHaveAttribute('aria-live', 'polite');
+  await expect(heading).toBeFocused();
+
+  // Same person can come up twice in a row, and everyone has the same chance.
+  await page.evaluate(() => { Math.random = () => 0; });
+  await first.getByRole('button', { name: 'Roll again' }).click();
+  const firstRoll = await heading.textContent();
+  expect(['Sam', 'Kim']).toContain(firstRoll);
+  await first.getByRole('button', { name: 'Roll again' }).click();
+  await expect(heading).toHaveText(firstRoll);
+  await page.evaluate(() => { Math.random = () => 0.99; });
+  await first.getByRole('button', { name: 'Roll again' }).click();
+  const secondRoll = await heading.textContent();
+  expect(['Sam', 'Kim']).toContain(secondRoll);
+  expect(secondRoll).not.toBe(firstRoll);
+
+  // Back returns to the list of games.
+  await first.getByRole('button', { name: 'Back' }).click();
+  await expect(games).toBeVisible();
+
+  // Roll for a game, then roll for who goes first, then Back returns to the same game without re-rolling.
+  await games.getByRole('button', { name: 'Roll the die' }).click();
+  const picked = page.getByRole('dialog');
+  await expect(picked).toHaveAccessibleName(/^(Root|Azul)$/);
+  const chosenGame = await picked.getByRole('heading', { level: 2 }).textContent();
+  await picked.getByRole('button', { name: 'Who goes first?' }).click();
+  await expect(first).toHaveAccessibleName(/^(Sam|Kim)$/);
+  await first.getByRole('button', { name: 'Back' }).click();
+  await expect(picked).toHaveAccessibleName(chosenGame);
+  await expect(picked.getByRole('heading', { level: 2 })).toHaveText(chosenGame);
+});
+
+test('rolling for who goes first asks who’s here when skipped or fewer than two ticked, and works after a vote', async ({ page, newGroup }) => {
+  const group = await newGroup({ plays: GAMES, games: SHELF });
+  await open(page, group);
+  await page.getByRole('button', { name: 'Pick a game' }).click();
+  const here = popup(page, 'Who’s here?');
+
+  // Tick only one person, roll a game, then tap Who goes first?
+  await tapTile(here, 'Kim');
+  await here.getByRole('button', { name: 'See the games' }).click();
+  const games = popup(page, 'Can’t decide?');
+  await games.getByRole('button', { name: 'Uno' }).click();
+  await games.getByRole('button', { name: 'Roll the die' }).click();
+  const picked = page.getByRole('dialog');
+  await expect(picked).toHaveAccessibleName(/^(Root|Uno)$/);
+  const chosenGame = await picked.getByRole('heading', { level: 2 }).textContent();
+
+  await picked.getByRole('button', { name: 'Who goes first?' }).click();
+  const firstHere = popup(page, 'Who’s here?');
+  await expect(firstHere.getByRole('checkbox', { name: 'Kim' })).toBeChecked();
+  await firstHere.getByRole('button', { name: 'Roll the die' }).click();
+  await expect(firstHere.getByRole('alert')).toHaveText('Pick at least two people to roll for.');
+  await tapTile(firstHere, 'Alex');
+  await firstHere.getByRole('button', { name: 'Roll the die' }).click();
+  const first = page.getByRole('dialog');
+  await expect(first).toHaveAccessibleName(/^(Kim|Alex)$/);
+  await first.getByRole('button', { name: 'Back' }).click();
+  await expect(firstHere).toBeVisible();
+  await firstHere.getByRole('button', { name: 'Back' }).click();
+  await expect(picked).toHaveAccessibleName(chosenGame);
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
+
+  // After a vote is counted (with Who's here skipped/empty), it asks who's here and returns to the vote result.
+  const voteGroup = await newGroup({ plays: GAMES });
+  await voteGroup.send('POST', 'start-vote', { games: ['Azul', 'Uno'] });
+  await open(page, voteGroup);
+  await page.getByRole('button', { name: /Vote on tonight’s game/ }).click();
+  const ballot = popup(page, 'What do you want to play?');
+  await ballot.getByRole('group', { name: 'Azul' }).getByText('Want').click();
+  await ballot.getByRole('group', { name: 'Uno' }).getByText('Pass').click();
+  await ballot.getByRole('button', { name: 'Send my vote' }).click();
+  await popup(page, 'Who are you?').getByRole('button', { name: 'Kim' }).click();
+  await popup(page, 'The vote is on').getByRole('button', { name: 'Count the votes' }).click();
+  const result = popup(page, 'Azul');
+  await expect(result).toContainText('You’re playing');
+  await result.getByRole('button', { name: 'Who goes first?' }).click();
+  await expect(firstHere).toBeVisible();
+  await firstHere.getByRole('button', { name: 'Roll the die' }).click();
+  await expect(firstHere.getByRole('alert')).toHaveText('Pick at least two people to roll for.');
+  for (const name of ['Sam', 'Alex']) await tapTile(firstHere, name);
+  await firstHere.getByRole('button', { name: 'Roll the die' }).click();
+  await expect(first).toHaveAccessibleName(/^(Sam|Alex)$/);
+  await first.getByRole('button', { name: 'Back' }).click();
+  await expect(firstHere).toBeVisible();
+  await firstHere.getByRole('button', { name: 'Back' }).click();
+  await expect(result).toBeVisible();
+
+  // Now that 2+ people are ticked, rolling again skips the question and Back goes straight to the vote result.
+  await result.getByRole('button', { name: 'Who goes first?' }).click();
+  await expect(first).toHaveAccessibleName(/^(Sam|Alex)$/);
+  await first.getByRole('button', { name: 'Back' }).click();
+  await expect(result).toBeVisible();
+});
+
+test('who goes first is hidden with fewer than two players and works on just-watch links', async ({ page, newGroup }) => {
+  // One-player group doesn't see "Who goes first?".
+  const solo = await newGroup({ players: ['Kim'], games: [{ game: 'Azul' }, { game: 'Uno' }] });
+  await open(page, solo);
+  await page.getByRole('button', { name: 'Pick a game' }).click();
+  await page.getByRole('button', { name: 'Skip' }).click();
+  const games = popup(page, 'Can’t decide?');
+  await expect(games.getByRole('button', { name: 'Who goes first?' })).toHaveCount(0);
+  await games.getByRole('button', { name: 'Azul' }).click();
+  await games.getByRole('button', { name: 'Uno' }).click();
+  await games.getByRole('button', { name: 'Roll the die' }).click();
+  const picked = page.getByRole('dialog');
+  await expect(picked).toHaveAccessibleName(/^(Azul|Uno)$/);
+  await expect(picked.getByRole('button', { name: 'Who goes first?' })).toHaveCount(0);
+
+  // Just-watch link can roll for who goes first without saving anything.
+  const group = await newGroup({ plays: GAMES, games: SHELF });
+  await open(page, group.viewKey);
+  await page.getByRole('button', { name: 'Pick a game' }).click();
+  const here = popup(page, 'Who’s here?');
+  for (const name of ['Sam', 'Kim']) await tapTile(here, name);
+  await here.getByRole('button', { name: 'See the games' }).click();
+  await games.getByRole('button', { name: 'Roll the die' }).click();
+  await expect(picked).toHaveAccessibleName(/^(Root|Azul)$/);
+  await expect(picked.getByRole('button', { name: 'Log this game' })).toBeHidden();
+  await picked.getByRole('button', { name: 'Who goes first?' }).click();
+  const first = page.getByRole('dialog');
+  await expect(first).toHaveAccessibleName(/^(Sam|Kim)$/);
+  await expect(first.locator('.picked-piece .piece')).toBeVisible();
+});
+
+test('reduced motion skips the roll animation and layout fits 320px, 390px, and 1280px', async ({ page, newGroup }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await open(page, await newGroup({ plays: GAMES, games: SHELF }));
+  await page.getByRole('button', { name: 'Pick a game' }).click();
+  const here = popup(page, 'Who’s here?');
+  for (const name of ['Sam', 'Kim']) await tapTile(here, name);
+  await here.getByRole('button', { name: 'See the games' }).click();
+  await popup(page, 'Can’t decide?').getByRole('button', { name: 'Who goes first?' }).click();
+
+  const first = page.getByRole('dialog');
+  await expect(first).toHaveAccessibleName(/^(Sam|Kim)$/);
+  const animations = await first.evaluate(dialog => ({
+    die: getComputedStyle(dialog.querySelector('.die')).animationName,
+    piece: getComputedStyle(dialog.querySelector('.picked-piece')).animationName,
+    heading: getComputedStyle(dialog.querySelector('h2')).animationName,
+    opacity: getComputedStyle(dialog.querySelector('h2')).opacity,
+  }));
+  expect(animations).toEqual({ die: 'none', piece: 'none', heading: 'none', opacity: '1' });
+  await expect(first.getByRole('heading', { level: 2 })).toHaveAttribute('aria-live', 'polite');
+  await expect(first.getByRole('heading', { level: 2 })).toBeFocused();
+
+  for (const [width, height] of [[320, 568], [390, 844], [1280, 800]]) {
+    await page.setViewportSize({ width, height });
+    const fits = await first.evaluate(dialog => dialog.scrollWidth <= dialog.clientWidth);
+    expect(fits, `no horizontal overflow at ${width}px`).toBe(true);
+    await expect(first.locator('.picked-piece .piece')).toBeVisible();
+    await expect(first.getByRole('button', { name: 'Roll again' })).toBeVisible();
+  }
 });

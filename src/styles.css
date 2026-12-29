@@ -300,7 +300,7 @@ dialog::backdrop { background: #2b1740b3; }
 .tally-list li { display: flex; align-items: baseline; justify-content: space-between; gap: 14px; min-height: 40px; }
 .tally-list strong { font: 400 19px/1.2 var(--title); overflow-wrap: anywhere; }
 .tally-list span { flex: none; color: var(--soft); font-size: 15px; }
-#here-tiles { grid-template-columns: repeat(auto-fill, minmax(88px, 1fr)); margin: 18px 0 4px; } /* Three side by side on a phone. */
+#here-tiles, #first-here-tiles { grid-template-columns: repeat(auto-fill, minmax(88px, 1fr)); margin: 18px 0 4px; } /* Three side by side on a phone. */
 .card .tile { margin: 0; background: var(--lilac); box-shadow: none; }
 .card .tile:has(:checked) { background: var(--table); }
 .card .tile:has(:focus-visible) { outline-color: var(--ink); }
@@ -315,6 +315,8 @@ dialog::backdrop { background: #2b1740b3; }
 .picked { text-align: center; }
 .picked .die { width: 84px; height: 91px; }
 .picked p { margin-top: 12px; }
+.picked-piece { margin-top: 8px; animation: land .3s .65s both; }
+.picked-piece .piece { display: block; width: 52px; height: 91px; margin: -6px auto 0; }
 .card .picked h2, #me h2, #leave h2 { padding-right: 0; }
 .picked h2 { margin-top: 4px; font-size: 38px; animation: land .3s .65s both; }
 .rolling { animation: roll .7s cubic-bezier(.2, .7, .3, 1); }
