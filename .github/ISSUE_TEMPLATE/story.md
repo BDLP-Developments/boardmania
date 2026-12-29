@@ -29,7 +29,7 @@ Builds on #… Part of #…
 
 ## Working on this
 
-- **Start with** the [README](https://github.com/donpuz/boardmania#readme): what the app does, how to run it and how it's put online. `src/app.js` draws the page, `src/stats.js` works things out from the games, `server.js` is the API, and Vite builds the page.
+- **Start with** the [README](https://github.com/donpuz/boardmania#readme): what the app does, how to run it and how it's put online. `src/app.js` draws the page, `src/stats.ts` works things out from the games, `server.js` is the API, and Vite builds the page.
 - **Try it on your own computer** with `npm start`, which has its own empty records. Don't test on the live app: it holds real games.
 - **Merging to `main` puts it live** within minutes. Work on a branch, run `npm test`, and open a pull request.
 - **Keep the look:** playful, uncluttered and easy to use. One X in the corner goes back everywhere, and so does tapping outside a pop-up.

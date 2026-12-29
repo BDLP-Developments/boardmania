@@ -6,7 +6,7 @@ import {
   winsByTag, ordinal, outscored, placeOf, averagePlace, resultsIn, beat, headToHead, biggestRivalry,
   dealPieces, ratingsOf, ownedGames, averageStars, championsOf, titlesOf, times, nightAwards, whatChanged,
   recapAwards,
-} from './stats.js';
+} from './stats.ts';
 
 const $ = selector => document.querySelector(selector);
 const views = ['loading', 'home', 'oops', 'group'];

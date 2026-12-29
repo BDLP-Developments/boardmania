@@ -1,6 +1,6 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const stats = require('../src/stats.js');
+const stats = require('../src/stats.ts');
 
 // A game with the first `winners` players winning.
 const play = (game, players, winners = 1, more = {}) => (

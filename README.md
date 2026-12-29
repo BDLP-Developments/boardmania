@@ -20,7 +20,7 @@ npm install
 npm start
 ```
 
-Open http://localhost:3000. The page updates when you save a file. Records you make here stay in `.wrangler` on your computer, separate from the live app. Run the checks with `npm test`.
+Open http://localhost:3000. The page updates when you save a file. Records you make here stay in `.wrangler` on your computer, separate from the live app. Run the checks with `npm test`, and look for type mistakes with `npm run check`. `src/types.ts` says what’s in a group.
 
 The screens have tests of their own in `e2e`, which use the app in a real browser, at phone size, the way a player does. Get the browsers once, and then run them:
 
