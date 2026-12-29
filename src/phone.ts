@@ -9,7 +9,7 @@ interface KnownGroup {
   watching?: boolean;
 }
 
-type Kind = 'me' | 'guest' | 'phone' | 'table' | 'season' | 'replaced';
+type Kind = 'me' | 'guest' | 'phone' | 'table' | 'season' | 'replaced' | 'news';
 
 const unkept = new Map<string, string>(); // for when the browser won't keep it
 

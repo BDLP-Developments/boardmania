@@ -7,6 +7,7 @@ import { Invite } from './screens/Invite.tsx';
 import { Leave } from './screens/Leave.tsx';
 import { Log } from './screens/Log.tsx';
 import { Me } from './screens/Me.tsx';
+import { News } from './screens/News.tsx';
 import { Photos } from './screens/Photos.tsx';
 import { Picker } from './screens/Picker.tsx';
 import { OneGame } from './screens/Play.tsx';
@@ -33,6 +34,7 @@ export function App() {
       <SeasonOver />
       <RenameGroup />
       <Invite />
+      <News />
       <Leave />
     </>
   );
