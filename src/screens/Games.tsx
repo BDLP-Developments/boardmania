@@ -72,7 +72,6 @@ function AllGames() {
   return (
     <div id="games-all">
       <h2 id="games-title" tabIndex={-1}>Games</h2>
-      <button id="add-game" className="button edits" type="button" onClick={newGame}>Add a game</button>
       <p id="no-games" hidden={all.length > 0}>No games here yet.</p>
       <ul id="game-list" className="player-list game-list">
         {all.map(({ name, plays }) => {
@@ -96,6 +95,9 @@ function AllGames() {
           );
         })}
       </ul>
+      <div className="save-bar edits">
+        <button id="add-game" className="button" type="button" onClick={newGame}>Add a game</button>
+      </div>
     </div>
   );
 }

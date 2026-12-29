@@ -13,6 +13,7 @@ export interface News {
 }
 
 export const news: News[] = [
+  { date: '2026-12-29', title: 'Adding is always in reach', text: 'In Players and Games, the place to add someone or a game is now at the bottom. It stays in sight, however long the list is.' },
   { date: '2026-12-29', title: 'Dark mode', text: 'When your phone or computer is set to dark, Boardmania is too.' },
   { date: '2026-12-29', title: 'Help when you want it', text: 'Some explanations now stay out of the way. Tap the i next to a title, like in Rivals, to read one.' },
   { date: '2026-12-29', title: 'Play again', text: 'Playing another round? Tap Play again after you log a game, or on one from tonight. The game and players are already filled in.' },

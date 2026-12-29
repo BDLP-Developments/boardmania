@@ -150,3 +150,132 @@ test('a friend’s change shows up without losing what someone is typing', async
   await expect(players.getByRole('button', { name: /Zoe/ })).toBeVisible();
   await expect(players.getByLabel('Someone new?')).toHaveValue('Rob');
 });
+
+const THIRTY = Array.from({ length: 30 }, (_, at) => `Friend ${String(at + 1).padStart(2, '0')}`);
+const THIRTY_GAMES = Array.from({ length: 30 }, (_, at) => ({ game: `Game ${String(at + 1).padStart(2, '0')}` }));
+
+// Whether nothing covers it: what someone would touch in its middle is the thing itself.
+const inReach = thing => expect.poll(() => thing.evaluate(node => {
+  const box = node.getBoundingClientRect();
+  return [box.top + 1, box.top + box.height / 2, box.bottom - 1].every(y => node.contains(document.elementFromPoint(box.left + box.width / 2, y)));
+})).toBe(true);
+const scrolled = dialog => dialog.evaluate(node => node.scrollTop);
+const toEnd = dialog => dialog.evaluate(node => { node.scrollTop = node.scrollHeight; });
+const isBelow = async (lower, upper) => {
+  const [low, high] = [await lower.boundingBox(), await upper.boundingBox()];
+  expect(low.y).toBeGreaterThanOrEqual(high.y + high.height);
+};
+
+test('with 30 players, adding someone stays in sight below them', async ({ page, newGroup }) => {
+  await open(page, await newGroup({ players: THIRTY }));
+  await page.getByRole('button', { name: 'Players', exact: true }).click();
+  const players = popup(page, 'Players');
+  const box = players.getByLabel('Someone new?');
+  const add = players.getByRole('button', { name: 'Add', exact: true });
+  await inReach(box);
+  await inReach(add);
+  expect(await scrolled(players)).toBe(0);
+
+  // Somewhere down the list, which stays there while they add a few people in a row.
+  await players.evaluate(node => { node.scrollTop = 400; });
+  await box.click();
+  for (const name of ['Zed', 'Zoe']) {
+    await box.pressSequentially(name);
+    if (name === 'Zed') await add.click();
+    else await box.press('Enter');
+    await said(page, `${name} is on the list.`);
+    await expect(box).toHaveValue('');
+    await expect(box).toBeFocused();
+    expect(await scrolled(players)).toBe(400);
+  }
+
+  await toEnd(players);
+  const last = players.getByRole('button', { name: /Zoe/ });
+  await inReach(last);
+  await isBelow(box, last);
+  await last.click();
+  await expect(popup(page, 'Zoe')).toBeVisible();
+});
+
+test('with 30 games, adding one stays in sight below them', async ({ page, newGroup }) => {
+  await open(page, await newGroup({ games: THIRTY_GAMES }));
+  await page.getByRole('button', { name: 'Games', exact: true }).click();
+  const games = popup(page, 'Games');
+  const add = games.getByRole('button', { name: 'Add a game' });
+  await inReach(add);
+  expect(await scrolled(games)).toBe(0);
+  await toEnd(games);
+  const last = games.getByRole('button', { name: /Game 30/ });
+  await inReach(last);
+  await isBelow(add, last);
+  await last.click();
+  await expect(popup(page, 'Game 30')).toBeVisible();
+  await page.getByRole('button', { name: 'Back' }).click();
+  await add.click();
+  await expect(popup(page, 'Add a game').getByLabel('Name', { exact: true })).toBeFocused();
+});
+
+for (const [what, lots, name, adding] of [
+  ['Players', { players: THIRTY }, 'Friend', dialog => dialog.getByLabel('Someone new?')],
+  ['Games', { games: THIRTY_GAMES }, 'Game', dialog => dialog.getByRole('button', { name: 'Add a game' })],
+]) {
+  test(`Tab goes down the list of ${what} first, and never behind what’s below it`, async ({ page, newGroup, browserName }) => {
+    const next = browserName === 'webkit' ? 'Alt+Tab' : 'Tab'; // Safari only goes to buttons with Option held.
+    await open(page, await newGroup(lots));
+    await page.getByRole('button', { name: what, exact: true }).click();
+    const dialog = popup(page, what);
+    await expect(dialog.getByRole('heading', { name: what })).toBeFocused();
+    for (const row of THIRTY.keys()) {
+      await page.keyboard.press(next);
+      const button = dialog.getByRole('button', { name: new RegExp(`${name} ${String(row + 1).padStart(2, '0')}`) });
+      await expect(button).toBeFocused();
+      await inReach(button);
+    }
+    await page.keyboard.press(next);
+    await expect(adding(dialog)).toBeFocused();
+    await inReach(adding(dialog));
+  });
+}
+
+test('what went wrong with adding someone is in sight too, and hides no names', async ({ page, newGroup, ignore }) => {
+  ignore.push(/Failed to load/);
+  await open(page, await newGroup({ players: THIRTY }));
+  await page.route('**/add-players', route => route.abort());
+  await page.getByRole('button', { name: 'Players', exact: true }).click();
+  const players = popup(page, 'Players');
+  await players.getByLabel('Someone new?').fill('Robin');
+  await players.getByRole('button', { name: 'Add', exact: true }).click();
+  await expect(players.getByRole('alert')).not.toBeEmpty();
+  await inReach(players.getByRole('alert'));
+  await inReach(players.getByLabel('Someone new?'));
+  await expect(players.getByLabel('Someone new?')).toHaveValue('Robin');
+  await toEnd(players);
+  await inReach(players.getByRole('button', { name: /Friend 30/ }));
+});
+
+test('an empty list has adding right under it, and a just-watch link has no bar', async ({ page, phone, newGroup }) => {
+  const empty = await newGroup();
+  await open(page, empty);
+  await page.getByRole('button', { name: 'Players', exact: true }).click();
+  const players = popup(page, 'Players');
+  await isBelow(players.getByText('Someone new?'), players.getByText('Nobody here yet.'));
+  await inReach(players.getByLabel('Someone new?'));
+  await players.getByRole('button', { name: 'Close' }).click();
+  await page.getByRole('button', { name: 'Games', exact: true }).click();
+  const games = popup(page, 'Games');
+  await isBelow(games.getByRole('button', { name: 'Add a game' }), games.getByText('No games here yet.'));
+
+  const watcher = await phone();
+  const { viewKey } = await newGroup({ players: THIRTY, games: THIRTY_GAMES });
+  await open(watcher, viewKey);
+  for (const [what, last] of [['Players', /Friend 30/], ['Games', /Game 30/]]) {
+    await watcher.getByRole('button', { name: what, exact: true }).click();
+    const dialog = popup(watcher, what);
+    await expect(dialog.getByLabel('Someone new?')).toBeHidden();
+    await expect(dialog.getByRole('button', { name: /^Add/ })).toBeHidden();
+    await expect(dialog.locator('.save-bar')).toBeHidden();
+    await toEnd(dialog);
+    await inReach(dialog.getByRole('button', { name: last }));
+    await dialog.getByRole('button', { name: 'Close' }).click();
+  }
+});

@@ -21,6 +21,7 @@ function showTyping() {
   const at = document.activeElement;
   const dialog = at?.closest('dialog.typing');
   if (!at || !dialog) return;
+  if (at.closest('.save-bar')) return; // Always in sight, so the list above it can stay where it is.
   const box = at.getBoundingClientRect();
   const page = dialog.querySelector('#log-page');
   if (page) { // Mid-screen, so the boxes before and after it show too.
