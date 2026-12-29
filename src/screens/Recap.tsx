@@ -1,11 +1,13 @@
+import { useEffect } from 'react';
 import { createStore } from '../store.ts';
 import { filterInWords, filters, periodsOf, playsInView, tonightsPlays, viewInWords, type Filters } from '../filters.ts';
 import { theGroup, useGroup } from '../group.ts';
 import { PeriodOptions } from '../parts/PeriodOptions.tsx';
-import { Die, Piece } from '../parts/pieces.tsx';
+import { Die, lookOf, Piece } from '../parts/pieces.tsx';
 import { Popup } from '../parts/Popup.tsx';
 import { showScreen } from '../popups.ts';
-import { nightAwards, recapAwards } from '../stats.ts';
+import { recapPicture, type RecapCard } from '../recapPicture.ts';
+import { eveningAt, nightAwards, recapAwards } from '../stats.ts';
 import { toast } from '../toast.ts';
 import type { Group } from '../types.ts';
 import { count, isBest, summary } from '../words.ts';
@@ -39,8 +41,37 @@ function recapInWords(): string {
   return [`${group.name}: ${tonight ? 'Tonight' : viewInWords(group, filters.get())}`, howMany, '', ...awards.map(({ emoji, title, headline, words }) => `${emoji} ${title}: ${headline}. ${words}`)].join('\n');
 }
 
+/** What the picture shows. A picture is kept, so the date it's about is written out rather than "Tonight". */
+function cardOf(group: Group, chosen: Filters, tonight: boolean): RecapCard {
+  const { count: howMany, awards } = contents(group, chosen, tonight);
+  const evening = new Date(`${eveningAt()}T12:00`).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+  return {
+    name: group.name,
+    when: tonight ? `Game night, ${evening}` : viewInWords(group, chosen),
+    count: howMany,
+    awards: awards.map(award => ({
+      ...award,
+      best: isBest(award),
+      pieces: award.who.map(name => ({ look: lookOf(group, name), initial: ([...name][0] || '').toUpperCase() })),
+    })),
+  };
+}
+
+/** The latest recap as a picture, made ahead, because a browser only shares right after the tap. */
+let picture: File | null = null;
+
 async function shareRecap() {
   const text = recapInWords();
+  // Only the picture: some apps drop the text when there's both.
+  const files = picture ? [picture] : [];
+  if (files.length && navigator.canShare?.({ files })) {
+    try {
+      await navigator.share({ files });
+      return;
+    } catch (error) {
+      if ((error as Error).name === 'AbortError') return; // They closed the share sheet.
+    }
+  }
   if ('share' in navigator) {
     try {
       await navigator.share({ text });
@@ -66,6 +97,18 @@ function RecapPage() {
   const chosen = filters.use();
   const { tonight } = recap.use();
   const { plays, count: howMany, awards } = contents(group, chosen, tonight);
+  const card = JSON.stringify(cardOf(group, chosen, tonight));
+  useEffect(() => {
+    let current = true;
+    picture = null;
+    if (plays.length) {
+      recapPicture(JSON.parse(card)).then(
+        file => { if (current) picture = file; },
+        () => {}, // Then it shares the text.
+      );
+    }
+    return () => { current = false; };
+  }, [card]); // What's in it says whether there are games, too.
   const pick = (value: string) => {
     recap.set({ tonight: value === 'tonight' }); // The race doesn't go by the evening.
     if (value !== 'tonight') filters.set({ period: value });
