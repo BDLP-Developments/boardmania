@@ -134,7 +134,7 @@ export function VoteForm() {
           </fieldset>
         ))}
       </div>
-      <p id="vote-as" className="stars-as" hidden={!me}><span>{elsewhere ? `${me} already voted on another phone. This replaces it.` : `Voting as ${me}.`}</span> <button id="vote-other" type="button" onClick={voteAsSomeoneElse}>Not you?</button></p>
+      <p id="vote-as" className="stars-as" hidden={!me}><span>{elsewhere ? `${me} already voted on another device. This replaces it.` : `Voting as ${me}.`}</span> <button id="vote-other" type="button" onClick={voteAsSomeoneElse}>Not you?</button></p>
       <Problem id="vote-error" />
       <div className="actions"><TaskButton id="vote-send" task="picker/send">Send my vote</TaskButton></div>
       <p id="vote-voted" className="voted" aria-live="polite">{votedInWords(vote)}</p>
@@ -176,7 +176,7 @@ export function VoteWait() {
         <div id="wait-actions" className="actions" hidden={callingOff}>
           {vote.voters.length > 0 && <TaskButton id="vote-count" task="picker/count" onClick={() => busy('picker/count', countVotes, problemIn('wait-error'))}>Count the votes</TaskButton>}
           <button id="vote-change" className="link" type="button" onClick={changeVote}>Change my vote</button>
-          <button id="wait-other" className="link" type="button" onClick={voteAsSomeoneElse}>Someone else votes on this phone</button>
+          <button id="wait-other" className="link" type="button" onClick={voteAsSomeoneElse}>Someone else votes on this device</button>
           <button id="vote-off-ask" className="link" type="button" onClick={() => ask(true, 'vote-off-no')}>Call it off</button>
         </div>
         <div id="vote-off" className="actions" hidden={!callingOff}>

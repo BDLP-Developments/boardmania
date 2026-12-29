@@ -59,7 +59,7 @@ function WhoAreYou({ names, guests }: Question) {
   return (
     <>
       <h2 id="me-title" tabIndex={-1}>Who are you?</h2>
-      <p>This phone will remember.</p>
+      <p>This device will remember.</p>
       <div id="me-chips" className="chips" role="group" aria-labelledby="me-title">
         {names.map(name => <Chip key={name} name={name} pressed={same(name) === same(signature())} onClick={() => say(name)} />)}
       </div>
