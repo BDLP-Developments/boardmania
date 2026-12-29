@@ -107,14 +107,6 @@ function AllPlayers() {
   return (
     <div id="players-all">
       <h2 id="players-title" tabIndex={-1}>Players</h2>
-      <form id="add-person-form" className="edits" noValidate onSubmit={onSubmit(() => busy('players/add', addPeople, problemIn('players-error')))}>
-        <label htmlFor="add-person-name">Someone new?</label>
-        <div className="add-row">
-          <input id="add-person-name" maxLength={200} autoComplete="off" enterKeyHint="done" placeholder="Their name" aria-describedby="players-error" value={adding} onChange={event => players.set({ adding: event.target.value })} />
-          <TaskButton id="add-person" task="players/add" className="button quiet">Add</TaskButton>
-        </div>
-        <Problem id="players-error" />
-      </form>
       <p id="players-hint">{everyone.length ? 'Tap someone to see how they do.' : 'Nobody here yet.'}</p>
       <ul id="player-list" className="player-list">
         {everyone.map(({ name, plays }) => (
@@ -123,6 +115,14 @@ function AllPlayers() {
           </li>
         ))}
       </ul>
+      <form id="add-person-form" className="save-bar edits" noValidate onSubmit={onSubmit(() => busy('players/add', addPeople, problemIn('players-error')))}>
+        <label htmlFor="add-person-name">Someone new?</label>
+        <div className="add-row">
+          <input id="add-person-name" maxLength={200} autoComplete="off" enterKeyHint="done" placeholder="Their name" aria-describedby="players-error" value={adding} onChange={event => players.set({ adding: event.target.value })} />
+          <TaskButton id="add-person" task="players/add" className="button quiet">Add</TaskButton>
+        </div>
+        <Problem id="players-error" />
+      </form>
     </div>
   );
 }

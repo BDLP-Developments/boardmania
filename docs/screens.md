@@ -56,6 +56,7 @@ export function RenameGroup() {
 - **Changes are drawn a moment later.** `focusOn` draws them first. For anything else that needs the page to be up to date, use `drawNow`. iPhones only open the keyboard during the tap itself, so give a box the focus before waiting for anything.
 - **Just-watch links can't change anything.** Give buttons that do the class `edits`, which hides them.
 - **Write a sentence with a changing part as one string,** such as `` {`Edit ${name}`} `` and not `Edit {name}`. When a browser translates the page it replaces the text, and React then can't find the separate pieces.
+- **Adding goes below the list,** also in the page itself, so Tab and screen readers reach the list first. If the list can get long and nothing else is under it, put the box or button in a `save-bar`, which stays in sight, as in `Players.tsx` and `Games.tsx`. Give that bar the class `edits`.
 - **Keep ids and class names** as they are. `styles.css` and other screens use them.
 - **No scripts or styles in the HTML.** The security headers in `public/_headers` refuse them. React's `style` is fine.
 

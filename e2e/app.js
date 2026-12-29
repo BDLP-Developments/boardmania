@@ -46,7 +46,7 @@ const test = base.extend({
         expect(response.ok(), `${method} ${path}: ${await response.text()}`).toBe(true);
         return response.json();
       };
-      if (players.length) await send('POST', 'add-players', { names: players });
+      for (let at = 0; at < players.length; at += 20) await send('POST', 'add-players', { names: players.slice(at, at + 20) }); // As many as the server takes at once.
       for (const game of games) await send('POST', 'add-game', game);
       for (const play of plays) await send('POST', 'plays', play);
       if (seasons) await send('PUT', 'seasons', { months: seasons });
