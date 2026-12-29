@@ -492,6 +492,17 @@ export function whatChanged(plays: Play[], play: Play): string {
   return verb('and has the title alone now', 'and now share the title');
 }
 
+// How close a win was, to follow "Sam wins Azul" or "Won", or '' if it wasn't. Only for one winner, with everyone's points.
+// `lowest` is whether the lowest score wins. An older game's winner may not have the best score, and that says nothing.
+export function closeFinish({ players, winners, team, scores }: Play, lowest = false): string {
+  if (team || winners.length !== 1 || players.length < 2 || players.some((_, index) => (scores[index] ?? null) === null)) return '';
+  const points = scores as number[];
+  const winner = players.findIndex(name => same(name) === same(winners[0]));
+  const lead = Math.min(...points.filter((_, index) => index !== winner).map(other => (lowest ? other - points[winner] : points[winner] - other)));
+  if (lead === 0) return 'on a tiebreaker';
+  return Number(lead.toFixed(6)) === 1 ? 'by a single point' : ''; // Computers make 2.3 - 1.3 a hair less than 1.
+}
+
 // The awards for a stretch of games, leaving out any that nobody earned. `who` are the players each one is about.
 export function recapAwards(group: Group, plays: Play[]): Award[] {
   const awards: Award[] = [];

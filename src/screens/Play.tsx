@@ -5,7 +5,7 @@ import { Piece } from '../parts/pieces.tsx';
 import { Popup } from '../parts/Popup.tsx';
 import { photosOf } from '../photos.ts';
 import { busy, closePopup, drawNow, focusOn, isOnScreen, nameX, problemIn, release, setProblem, setRules, showScreen } from '../popups.ts';
-import { eveningAt, eveningOf, localDate, ordinal, placeOf, playNameFit, same, wonBy } from '../stats.ts';
+import { closeFinish, eveningAt, eveningOf, localDate, lowestWins, ordinal, placeOf, playNameFit, same, wonBy } from '../stats.ts';
 import { createStore } from '../store.ts';
 import { toast } from '../toast.ts';
 import type { Change, Play, SavedPlay } from '../types.ts';
@@ -62,6 +62,7 @@ function ThePlay() {
   const play = shown!;
   const { note } = play;
   const photos = photosOf(group, play);
+  const won = play.team === 'side' ? 'as a team' : closeFinish(play, lowestWins(group, play.game));
   const ask = (now: boolean, focus: string) => {
     drawNow(() => setAsking(now));
     focusOn(focus);
@@ -69,7 +70,7 @@ function ThePlay() {
   return (
     <>
       <h2 id="play-heading" tabIndex={-1}><button id="play-title" className="title-link" type="button" onClick={() => { closePopup('play'); showGame(play.game); }}>{play.game}</button></h2>
-      <p id="play-date">{dayName(play.date) + (play.team === 'side' ? ' · Won as a team' : '')}</p>
+      <p id="play-date">{dayName(play.date) + (won && ` · Won ${won}`)}</p>
       <ul id="play-players" className="play-players"><Finish play={play} /></ul>
       <p id="play-note" className="play-note" hidden={!note || writing}>{note}</p>
       <button id="play-note-edit" className="link edits" type="button" hidden={writing} onClick={writeNote}>{unsavedNote(play) !== undefined ? 'Finish what you were writing' : note ? 'Edit what happened' : 'Add what happened'}</button>
