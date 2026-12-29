@@ -14,6 +14,7 @@ export interface GameEntry { name: string; plays: number; last: Day }
 export interface TagRecord { tag: string; plays: number; wins: number }
 export interface Result { date: Day; place: number | null; score: Score; players: number }
 export interface Rivalry { names: [string, string]; wins: Pair; together: number; heat: number }
+export interface Nemesis { name: string; wins: Pair }
 export interface Stars { name: string; stars: number }
 export interface Champion { name: string; since: Day; defended: number }
 export interface Award { emoji: string; title: string; who: string[]; headline: string; words: string }
@@ -344,6 +345,21 @@ export function biggestRivalry(plays: Play[]): Rivalry | null {
     }
   }
   return best;
+}
+
+// Fewer losses than this to the same person is too few for a nemesis, and more people than this are too many to name.
+export const NEMESIS_LOSSES = 3;
+export const MOST_NEMESES = 3;
+
+// Who beats someone the most: at least three times, and more often than the other way around. `wins` has theirs first.
+// If they lost to several people equally often, it's whoever they beat least, and everyone who's still equal then.
+export function nemesesOf(plays: Play[], name: string): Nemesis[] {
+  const ahead = standings(plays).filter(other => same(other.name) !== same(name))
+    .map(other => ({ name: other.name, wins: headToHead(plays, other.name, name).wins }))
+    .filter(({ wins: [lost, won] }) => lost >= NEMESIS_LOSSES && lost > won)
+    .sort((a, b) => b.wins[0] - a.wins[0] || a.wins[1] - b.wins[1]);
+  const worst = ahead.filter(({ wins }) => wins.join() === ahead[0].wins.join());
+  return worst.length > MOST_NEMESES ? [] : worst;
 }
 
 export const COLORS = 8;

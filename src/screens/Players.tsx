@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 import { filters, trophiesWon } from '../filters.ts';
 import { addressOf, catchUp, isOpen, onGroupChange, openGroup, page, playerCalled, rememberMe, request, saveToGroup, showGroup, signature, theGroup, theGroupId, useGroup, watching } from '../group.ts';
 import { Progress, Web, type ProgressKind } from '../parts/charts.tsx';
@@ -6,12 +6,13 @@ import { Chip, onSubmit, Problem, TaskButton } from '../parts/form.tsx';
 import { at, COLOR_NAMES, DrawnPiece, lookOf, Piece, SHAPE_NAMES, Track } from '../parts/pieces.tsx';
 import { InfoButton, InfoNote, useInfo } from '../parts/Info.tsx';
 import { Popup } from '../parts/Popup.tsx';
-import { busy, dialogOf, drawNow, focusOn, isOnScreen, problemIn, release, setProblem, setRules, showScreen, type Screen } from '../popups.ts';
-import { averagePlace, gamesPlayed, lowestWins, ownedGames, playersOf, resultsIn, same, titlesOf, winsByTag, type Player } from '../stats.ts';
+import { busy, closePopup, dialogOf, drawNow, focusOn, isOnScreen, problemIn, release, setProblem, setRules, showScreen, type Screen } from '../popups.ts';
+import { averagePlace, gamesPlayed, lowestWins, nemesesOf, ownedGames, playersOf, resultsIn, same, titlesOf, winsByTag, type Player } from '../stats.ts';
 import { createStore } from '../store.ts';
 import { toast } from '../toast.ts';
 import type { Group, Look } from '../types.ts';
 import { count, list, namesIn } from '../words.ts';
+import { showDuel } from './Rivals.tsx';
 
 interface Players {
   /** Who they want to add. */
@@ -174,6 +175,7 @@ function PlayerPage() {
       </div>
       <p id="player-seasons" className="player-titles" hidden={!seasons.length}>{`Won the season: ${list(seasons)}`}</p>
       <p id="player-titles" className="player-titles" hidden={!titles.length}>{`Champion of ${some(titles)}`}</p>
+      <NemesisLine group={group} name={name} />
       <p id="player-owns" hidden={!owned.length}>{`Owns ${some(owned)}.${watching(group) ? '' : ' Taking them off the list clears that too.'}`}</p>
       {plays > 0 && <WinsByType group={group} name={name} />}
       {plays > 0 && <GettingBetter group={group} name={name} />}
@@ -183,6 +185,31 @@ function PlayerPage() {
         {plays === 0 && <TaskButton id="player-remove" task="players/remove" className="link edits" onClick={() => busy('players/remove', removePerson, problemIn('player-page-error'))}>Take them off the list</TaskButton>}
       </div>
     </div>
+  );
+}
+
+/** Who beats them the most. Tapping a name compares the two in Rivals. */
+function NemesisLine({ group, name }: { group: Group; name: string }) {
+  const nemeses = nemesesOf(group.plays, name);
+  if (!nemeses.length) return null;
+  const several = nemeses.length > 1;
+  const last = nemeses.length - 1;
+  const compare = (nemesis: string) => {
+    closePopup('players');
+    showDuel(nemesis, name);
+  };
+  return (
+    <p id="player-nemesis" className={`player-titles nemesis${several ? ' several' : ''}`}>
+      <span>{several ? 'Nemeses: ' : 'Nemesis: '}</span>
+      {nemeses.map((nemesis, index) => (
+        <Fragment key={same(nemesis.name)}>
+          {/* The comma is in the button, so it stays with a name that takes a whole line. */}
+          <button type="button" onClick={() => compare(nemesis.name)}><span className="nemesis-name">{nemesis.name}</span>{(last !== 1 || index === last) && <span aria-hidden="true">,</span>}</button>
+          <span>{index === last ? several ? ' who each ' : ' who ' : index === last - 1 ? ' and ' : ' '}</span>
+        </Fragment>
+      ))}
+      <span className="nemesis-score">{`${several ? 'lead' : 'leads'} ${nemeses[0].wins.join('–')}`}</span>
+    </p>
   );
 }
 

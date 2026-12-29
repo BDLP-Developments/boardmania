@@ -13,6 +13,7 @@ export interface News {
 }
 
 export const news: News[] = [
+  { date: '2026-12-29', title: 'Meet your nemesis', text: 'Tap a player to see who beats them most. Tap that name to compare the two in Rivals.' },
   { date: '2026-12-29', title: 'Close finishes', text: 'Add everyone’s points, and a win by a single point or on a tiebreaker gets called out. Open the game later and it still says so.' },
   { date: '2026-12-29', title: 'Adding is always in reach', text: 'In Players and Games, the place to add someone or a game is now at the bottom. It stays in sight, however long the list is.' },
   { date: '2026-12-29', title: 'Dark mode', text: 'When your phone or computer is set to dark, Boardmania is too.' },

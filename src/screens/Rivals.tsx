@@ -1,17 +1,24 @@
 import type { CSSProperties } from 'react';
-import { filters, playsInView, viewInWords } from '../filters.ts';
+import { EVERYTHING, filters, playsInView, viewInWords } from '../filters.ts';
 import { theGroup, useGroup } from '../group.ts';
 import { widestWord } from '../parts/form.tsx';
 import { Piece } from '../parts/pieces.tsx';
 import { InfoButton, InfoNote, useInfo } from '../parts/Info.tsx';
 import { Popup } from '../parts/Popup.tsx';
-import { dialogOf, focusOn, showScreen } from '../popups.ts';
+import { dialogOf, focusOn, onceClosed, showScreen } from '../popups.ts';
 import { biggestRivalry, headToHead, same, standings, type Compare, type Pair } from '../stats.ts';
 import { createStore } from '../store.ts';
 import type { Play } from '../types.ts';
 import { count, onDay, summary } from '../words.ts';
 
-const rivals = createStore<{ duel: string[]; by: Compare }>({ duel: [], by: 'wins' });
+interface Rivals {
+  duel: string[];
+  by: Compare;
+  /** Counts every game instead of the ones the race is showing. */
+  everything: boolean;
+}
+
+const rivals = createStore<Rivals>({ duel: [], by: 'wins', everything: false });
 
 const namesIn = (plays: Play[]) => standings(plays).map(({ name }) => name);
 
@@ -19,8 +26,16 @@ const namesIn = (plays: Play[]) => standings(plays).map(({ name }) => name);
 const pairFor = (plays: Play[]) => biggestRivalry(plays)?.names || namesIn(plays);
 
 export function showRivals() {
-  rivals.set({ duel: pairFor(playsInView(theGroup(), filters.get())) });
+  rivals.set({ duel: pairFor(playsInView(theGroup(), filters.get())), everything: false });
   showScreen({ popup: 'rivals', title: 'rivals-title', show: showRivals });
+}
+
+/** Opens on these two, over every game and by wins, like a player's page counts. The race keeps its own dates and filters. */
+export function showDuel(a: string, b: string) {
+  const { by } = rivals.get();
+  rivals.set({ duel: [a, b], by: 'wins', everything: true });
+  showScreen({ popup: 'rivals', title: 'rivals-title', show: () => showDuel(a, b) });
+  onceClosed('rivals', () => rivals.set({ by })); // Back to how they like to compare.
 }
 
 export function Rivals() {
@@ -29,8 +44,9 @@ export function Rivals() {
 
 function RivalsPage() {
   const group = useGroup();
-  const chosen = filters.use();
-  const { duel, by } = rivals.use();
+  const picked = filters.use();
+  const { duel, by, everything } = rivals.use();
+  const chosen = everything ? EVERYTHING : picked;
   const plays = playsInView(group, chosen);
   const names = namesIn(plays);
   const enough = names.length > 1;

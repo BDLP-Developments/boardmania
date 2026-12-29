@@ -1,4 +1,5 @@
-// Which games count towards the race: a period, a type of game and one game. Rivals and Recap follow them too.
+// Which games count towards the race: a period, a type of game and one game. Rivals and Recap follow them too, unless
+// Rivals was opened from a player's page.
 
 import { createStore } from './store.ts';
 import { eveningAt, eveningOf, gamesPlayed, isTagged, localDate, pastSeasons, same, seasonChampions, seasonOf, tagsInUse, type Season } from './stats.ts';
@@ -17,7 +18,9 @@ export interface Filters {
 }
 
 export const ALL = { tag: '', game: '' };
-export const filters = createStore<Filters>({ period: 'all', from: '', to: '', ...ALL });
+/** Every game there is, whatever the race is showing. */
+export const EVERYTHING: Filters = { period: 'all', from: '', to: '', ...ALL };
+export const filters = createStore<Filters>(EVERYTHING);
 
 /** How long this group's seasons are, or 0 if it has none. An older server doesn't say. */
 export const seasonMonths = (group: Group) => group.seasonMonths ?? 0;
