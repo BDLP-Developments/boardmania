@@ -13,6 +13,7 @@ The page is drawn with [React](https://react.dev). There's no router and no othe
 | `src/popups.ts` | Opening pop-ups, going back, and not losing what someone filled in. |
 | `src/filters.ts` | Which games count towards the race. |
 | `src/stats.ts`, `src/draft.ts` | Working things out: from the games, and while logging one. They never touch the page, so they have quick tests in `test`. |
+| `public/theme.js`, `src/theme.ts` | Light or dark. The first is a small file of its own that puts the colors on before anything is drawn. The second keeps what someone chose. |
 | `src/phone.ts` | What this phone remembers. Don't rename what it saves: people would lose their groups. |
 | `src/keyboard.ts`, `src/toast.ts` | Room for a phone's keyboard, and the short messages over the page. |
 

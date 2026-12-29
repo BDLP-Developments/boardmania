@@ -4,8 +4,8 @@ import { onSubmit, Problem, TaskButton } from '../parts/form.tsx';
 import { Link } from '../parts/Link.tsx';
 import { myGroups } from '../phone.ts';
 import { busy, focusOn, setProblem } from '../popups.ts';
-import { NewsLink } from './News.tsx';
 import { createStore } from '../store.ts';
+import { SettingsButton } from './Settings.tsx';
 
 const naming = createStore({ name: '' }); // The name of a new group, which stays if they look at another one first.
 
@@ -28,6 +28,7 @@ export function Home() {
   useEffect(() => setProblem('create-error'), []);
   return (
     <main id="home" className="home">
+      <SettingsButton />
       <div className="home-art" aria-hidden="true">
         <svg viewBox="0 0 400 270">
           <rect className="table" x="-2000" y="222" width="4400" height="48"/>
@@ -55,7 +56,6 @@ export function Home() {
           <TaskButton id="create" task="home/start">Start a group</TaskButton>
           <p className="hint">No sign-up. Friends join with a link.</p>
         </form>
-        <NewsLink />
       </div>
     </main>
   );

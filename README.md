@@ -10,7 +10,8 @@ A mobile-friendly website for keeping score of game night. Start a group, share 
 - **Pick a game:** tap who’s here to get the games they own, add or take off any, and the die chooses one. Or let everyone vote from their own phone: each game gets a Want, OK or Pass, and nobody sees how it’s going before they’ve voted. Most Wants wins, fewer Passes breaks a tie, and the die settles the rest. The vote is gone the next morning. Logging the game starts with the same people.
 - **Recap:** a few awards for any period, like most improved and biggest rivalry, to send to your friends. After a game night it opens on tonight: who won, what you played and which titles changed hands. An evening lasts until 5 in the morning.
 - **Game nights:** every game by date. Tap one to see who played, its photos and who logged or changed it, to write or edit what happened, to change anything else about it, or to remove it.
-- **What’s new:** what you can do now that you couldn’t before, day by day, with a dot when there’s something this phone hasn’t shown yet.
+- **Settings:** the gear at the top. Choose light, dark or the same as the device, for this browser only.
+- **What’s new:** under the gear, what you can do now that you couldn’t before, day by day, with a dot when there’s something this phone hasn’t shown yet.
 
 ## Run locally
 
