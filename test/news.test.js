@@ -1,6 +1,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { newsSince, versions, versionsOf } = require('../src/news.ts');
+const { unreleased } = require('../scripts/release.js');
 
 const numbers = (...sizes) => versionsOf(sizes.map(size => ({ size })).toReversed()).map(({ version }) => version).toReversed();
 
@@ -24,4 +25,13 @@ test('the newest is first, and every entry says something', () => {
 test('counts what someone hasn’t seen', () => {
   const all = versionsOf([{}, { size: 'fix' }, {}]); // 1.1, 1.0.1, 1.0
   assert.deepEqual(['1.1', '1.0.1', '1.0', '1.2'].map(seen => newsSince(seen, all)), [0, 1, 2, 0]);
+});
+
+test('releases what went live without one, oldest first, and nothing from before there were tags', () => {
+  const all = ['1.48', '1.47', '1.46.1', '1.46', '1.45'].map(version => ({ version }));
+  const left = tags => unreleased(all, tags).map(({ version }) => version);
+  assert.deepEqual(left([]), ['1.46', '1.46.1', '1.47', '1.48']);
+  assert.deepEqual(left(['v1.46', 'v1.46.1']), ['1.47', '1.48']);
+  assert.deepEqual(left(['v1.46', 'v1.46.1', 'v1.47', 'v1.48']), []);
+  assert.equal(unreleased(versions, []).at(0).version, '1.46');
 });

@@ -22,6 +22,7 @@ export interface Version extends News {
 
 const NEWS: News[] = [
   { date: '2026-12-29', title: 'What’s new', text: 'This list. A dot at the top of your group says when there’s something you haven’t seen.' },
+  { date: '2026-12-29', title: 'Clearer picks in Pick a game', text: 'It’s easier to see at a glance which games are picked.', size: 'fix' },
   { date: '2026-12-28', title: 'Share the recap as a picture', text: 'Sharing a recap now sends a picture your friends can look at right in the chat.' },
   { date: '2026-12-28', title: 'Everyone fits on the Winner step', text: 'On a computer, the last question when you log a game fits better, and a soft fade shows when there’s more below.', size: 'fix' },
   { date: '2026-12-28', title: 'Long names stay whole', text: 'Long player names no longer break in the middle of a word.', size: 'fix' },

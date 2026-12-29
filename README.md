@@ -71,6 +71,8 @@ Each entry is a version, and its number follows from the list:
 
 If two pull requests both add an entry, git asks which one to keep: keep both, with the one that goes live last on top. Never remove an entry or add one further down, because every number after it would change.
 
+After each deploy, GitHub Actions tags the new version, such as `v1.47`, and makes a [release](https://github.com/donpuz/boardmania/releases) of it with the same words, through `scripts/release.js`. Changes without an entry get no tag. Tags start at `v1.46`.
+
 ### Backups
 
 Cloudflare keeps the database's full history for the last 7 days on the free plan, with nothing to turn on. To put every group back to how it was at a given time:
