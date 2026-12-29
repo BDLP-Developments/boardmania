@@ -32,7 +32,7 @@ There are no accounts. A group has two links: **anyone with the play-along link 
 
 ## Put it online
 
-The live app runs on Lyndon's Cloudflare account. Every merge to `main` runs the tests and then puts the new version online, through `.github/workflows/deploy.yml`. If a test fails, the live app stays as it was.
+The live app runs on Lyndon's Cloudflare account. Every pull request to `main` runs the tests, through `.github/workflows/test.yml`, which can’t deploy. Every merge to `main` runs them again and then puts the new version online, through `.github/workflows/deploy.yml`. If a test fails, the live app stays as it was.
 
 That needs two secrets in this repository, under **Settings > Secrets and variables > Actions**:
 
