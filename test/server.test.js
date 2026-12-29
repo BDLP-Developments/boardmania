@@ -971,18 +971,19 @@ test('photos belong to a game, lose their location, and go when it goes', async 
 });
 
 test('every file the page asks for is served', async () => {
-  const publicDir = path.join(root, 'public');
-  const page = fs.readFileSync(path.join(publicDir, 'index.html'), 'utf8');
-  const styles = fs.readFileSync(path.join(publicDir, 'styles.css'), 'utf8');
-  const files = [
-    ...[...page.matchAll(/(?:src|href)="([\w./-]+\.\w+)"/g)].map(match => match[1]),
-    ...[...styles.matchAll(/url\(["']([^"']+)["']\)/g)].map(match => match[1]),
-  ];
-  assert.ok(files.length >= 6);
-  for (const file of new Set(files)) {
+  const built = path.join(root, 'dist'); // What `npm run build` made.
+  const read = file => fs.readFileSync(path.join(built, file), 'utf8');
+  const page = read('index.html');
+  const linked = [...page.matchAll(/(?:src|href)="\/([\w./-]+\.\w+)"/g)].map(match => match[1]);
+  const styles = linked.filter(file => file.endsWith('.css')).map(read).join();
+  const files = [...linked, ...[...styles.matchAll(/url\(["']?\/([\w./-]+)["']?\)/g)].map(match => match[1])];
+  assert.deepEqual([...styles.matchAll(/url\(([^)]*)\)/g)].filter(([, address]) => !/^["']?\//.test(address)), []); // Relative ones break, because the styles are in assets/.
+  assert.ok(new Set(files).size >= 7);
+  assert.ok(!/<script(?![^>]*src=)|<style| style=/.test(page)); // The security headers wouldn't run these.
+  for (const file of [...new Set(files), 'fonts/lilita-one-LICENSE.txt', 'fonts/nunito-LICENSE.txt']) {
     const response = await fetch(`${address}/${file}`);
     assert.equal(response.status, 200, file);
-    assert.deepEqual(Buffer.from(await response.arrayBuffer()), fs.readFileSync(path.join(publicDir, file)), file);
+    assert.deepEqual(Buffer.from(await response.arrayBuffer()), fs.readFileSync(path.join(built, file)), file);
   }
   const home = await fetch(address);
   assert.equal(await home.text(), page);

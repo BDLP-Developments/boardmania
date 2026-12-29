@@ -4,14 +4,27 @@
   "private": true,
   "description": "A shared board game journal for friends.",
   "scripts": {
-    "start": "wrangler d1 migrations apply DB --local && wrangler dev --port 3000",
-    "test": "node --test",
-    "deploy": "wrangler d1 migrations apply DB --remote && wrangler deploy"
+    "start": "node scripts/start.js",
+    "build": "vite build",
+    "check": "tsc -p .",
+    "test": "npm run build && node --test",
+    "test:screens": "npm run build && playwright test",
+    "deploy": "npm run build && wrangler d1 migrations apply DB --remote && wrangler deploy"
   },
   "engines": {
     "node": ">=22.19.0"
   },
   "devDependencies": {
+    "@playwright/test": "^1.63.0",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.4.0",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6",
     "wrangler": "^4.177.0"
+  },
+  "dependencies": {
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
   }
 }

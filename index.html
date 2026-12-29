@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#ffd02e">
+  <title>Boardmania</title>
+  <link rel="icon" href="/icon.svg" type="image/svg+xml">
+  <script type="module" src="/src/main.tsx"></script>
+</head>
+<body>
+  <!-- Playing pieces. Colour comes from the .c0 to .c7 classes in styles.css. -->
+  <svg class="defs" aria-hidden="true" width="0" height="0">
+    <defs>
+      <path id="pawn" d="M20 2a10 10 0 0 1 6.5 17.6C28 29 30 33 34 40q3 8-4 8H10q-7 0-4-8c4-7 6-11 7.5-20.4A10 10 0 0 1 20 2z"/>
+      <path id="tower" d="M7 4h7v5h3V4h6v5h3V4h7v13l-4 5v13l5 5v8H6v-8l5-5V22l-4-5z"/>
+      <path id="house" d="M20 3l16 16v29H4V19z"/>
+      <path id="timer" d="M7 3h26v7c0 8-7 10-7 15s7 7 7 15v8H7v-8c0-8 7-10 7-15S7 18 7 10z"/>
+      <path id="meeple" d="M20 2a8 8 0 0 1 7 12c7 1 11 5 11 9 0 3-3 4-9 3 2 6 5 11 7 17q1 5-3 5h-8q-2 0-5-3-3 3-5 3H7q-4 0-3-5c2-6 5-11 7-17-6 1-9 0-9-3 0-4 4-8 11-9a8 8 0 0 1 7-12z"/>
+      <path id="cat" d="M6 4l9 9h10l9-9v18q0 5 2 11v10q0 5-5 5H9q-5 0-5-5V33q2-6 2-11z"/>
+      <symbol id="shape-0" viewBox="0 -16 40 70"><use href="#pawn" class="side" y="3"/><use href="#pawn" class="face"/></symbol>
+      <symbol id="shape-1" viewBox="0 -16 40 70"><use href="#tower" class="side" y="3"/><use href="#tower" class="face"/></symbol>
+      <symbol id="shape-2" viewBox="0 -16 40 70"><use href="#house" class="side" y="3"/><use href="#house" class="face"/></symbol>
+      <symbol id="shape-3" viewBox="0 -16 40 70"><use href="#timer" class="side" y="3"/><use href="#timer" class="face"/></symbol>
+      <symbol id="shape-4" viewBox="0 -16 40 70"><use href="#meeple" class="side" y="3"/><use href="#meeple" class="face"/></symbol>
+      <symbol id="shape-5" viewBox="0 -16 40 70"><use href="#cat" class="side" y="3"/><use href="#cat" class="face"/></symbol>
+      <path id="star" d="M12 1.8l3.1 6.4 7 1-5.1 4.9 1.3 7L12 17.7l-6.3 3.4 1.3-7L1.9 9.2l7-1z"/>
+      <symbol id="trophy" viewBox="0 0 24 24"><path class="trophy handles" d="M6 5H2.5c0 4 1.5 6 5 6M18 5h3.5c0 4-1.5 6-5 6"/><path class="trophy" d="M6 2.5h12V9a6 6 0 0 1-12 0zM10.5 15h3v3h-3zM7 18h10v3.5H7z"/></symbol>
+      <symbol id="crown" viewBox="0 -16 40 70"><path class="crown" d="M9 2L6-10l8 5 6-9 6 9 8-5-3 12z"/></symbol>
+    </defs>
+  </svg>
+
+  <!-- React draws the rest. Until then it says this. -->
+  <div id="app"><p class="loading">Setting up the table…</p></div>
+</body>
+</html>

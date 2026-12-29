@@ -1,0 +1,265 @@
+const { test, expect, GAMES, open, popup, said, tapTile } = require('./app');
+
+const next = page => page.getByRole('button', { name: 'Next', exact: true }).click();
+const save = page => page.getByRole('button', { name: 'Save game' }).click();
+
+// Up to the question who won, which is what the tests differ in.
+async function upToWinner(page, game, players) {
+  await page.getByRole('button', { name: 'Log a game' }).click();
+  await popup(page, 'What did you play?').getByRole('textbox', { name: /Name of the game|Something else/ }).fill(game);
+  await next(page);
+  const who = popup(page, `Who played ${game}?`);
+  for (const box of await who.getByRole('checkbox').all()) if (await box.isChecked()) await box.locator('..').click();
+  for (const name of players) {
+    const known = who.getByRole('checkbox', { name, exact: true });
+    if (await known.count()) await known.locator('..').click();
+    else {
+      await who.getByLabel('Add someone').fill(name);
+      await who.getByRole('button', { name: 'Add', exact: true }).last().click();
+    }
+    await expect(known).toBeChecked();
+  }
+  await next(page);
+  await expect(popup(page, `Who won ${game}?`)).toBeVisible();
+}
+
+const tap = (page, name) => tapTile(popup(page, /^Who won/), name);
+const notNow = page => popup(page, 'Who are you?').getByRole('button', { name: 'Not now' }).click();
+
+test('logging a first game with one winner', async ({ page, newGroup }) => {
+  const group = await newGroup();
+  await open(page, group);
+  await page.getByRole('button', { name: 'Log a game' }).click();
+  await expect(page.getByLabel('Name of the game')).toBeFocused();
+  await next(page);
+  await expect(popup(page, 'What did you play?').getByRole('alert')).toHaveText('Pick a game or type its name.');
+  await page.getByLabel('Name of the game').fill('Catan');
+  await page.getByRole('button', { name: 'Strategy' }).click();
+  await popup(page, 'What did you play?').getByLabel('Another type').fill('Trading');
+  await next(page);
+  await expect(page.getByLabel('Add someone')).toBeFocused();
+  await next(page);
+  await expect(popup(page, 'Who played Catan?').getByRole('alert')).toHaveText('Tap everyone who played, or add a name.');
+  await page.getByLabel('Add someone').fill('Sam, Kim');
+  await page.getByLabel('Add someone').press('Enter');
+  await page.getByLabel('Add someone').fill('Alex');
+  await next(page);
+  await save(page);
+  await expect(popup(page, 'Who won Catan?').getByRole('alert')).toHaveText('Tap who won, or how it ended.');
+  await tap(page, 'Kim');
+  await save(page);
+  await popup(page, 'Who are you?').getByRole('button', { name: 'Sam' }).click();
+  await said(page, 'Kim wins Catan!');
+  await expect(page.getByRole('button', { name: /^Catan/ })).toContainText('Kim beat Sam and Alex');
+  await expect(page.getByRole('heading', { level: 3, name: 'Today' })).toBeVisible();
+  const saved = await group.read();
+  expect(saved.plays).toMatchObject([{ game: 'Catan', date: '2025-12-30', players: ['Sam', 'Kim', 'Alex'], winners: ['Kim'], team: '', places: [] }]);
+  expect(saved.games).toMatchObject([{ name: 'catan', tags: ['Strategy', 'Trading'] }]);
+  expect(saved.changes).toMatchObject([{ kind: 'logged', name: 'Sam' }]);
+});
+
+test('a tie, a team win, and every other way a game can end', async ({ page, newGroup }) => {
+  test.slow();
+  const group = await newGroup({ plays: GAMES });
+  await open(page, group);
+
+  await upToWinner(page, 'Chess', ['Sam', 'Kim', 'Alex']);
+  await tap(page, 'Sam');
+  await tap(page, 'Kim');
+  await save(page);
+  await expect(popup(page, /^Who won/).getByRole('alert')).toHaveText('Did they tie, or win as a team? Tap one.');
+  await tap(page, 'They tied');
+  await save(page);
+  await popup(page, 'Who are you?').getByRole('button', { name: 'Kim' }).click();
+  await said(page, 'Sam and Kim tie at Chess!');
+
+  await upToWinner(page, 'Codenames', ['Sam', 'Kim', 'Alex']);
+  await expect(page.getByText('Logging this as Kim.')).toBeVisible();
+  await tap(page, 'Sam');
+  await tap(page, 'Alex');
+  await tap(page, 'They won as a team');
+  await save(page);
+  await said(page, 'Sam and Alex win Codenames as a team and end Kim’s streak of 3!');
+
+  for (const [game, ending, words] of [
+    ['Hanabi', 'We all won', 'You beat Hanabi together!'],
+    ['Spirit Island', 'We all lost', 'Spirit Island won this time. Rematch?'],
+    ['Dixit', 'Nobody won', 'Dixit is in the books.'],
+  ]) {
+    await upToWinner(page, game, ['Sam', 'Kim', 'Alex']);
+    await tap(page, ending);
+    await save(page);
+    await said(page, words);
+  }
+  await upToWinner(page, 'Solitaire', ['Sam']);
+  await expect(popup(page, /^Who won/).getByText('We all won')).toBeHidden();
+  await tap(page, 'The game won');
+  await save(page);
+  await said(page, 'Solitaire won this time. Rematch?');
+
+  const { plays } = await group.read();
+  expect(plays.slice(5).map(({ game, winners, team }) => [game, [...winners].sort(), team])).toEqual([
+    ['Chess', ['Kim', 'Sam'], ''], ['Codenames', ['Alex', 'Sam'], 'side'], ['Hanabi', ['Alex', 'Kim', 'Sam'], 'won'],
+    ['Spirit Island', [], 'lost'], ['Dixit', [], ''], ['Solitaire', [], 'lost'],
+  ]);
+});
+
+test('scores and a note, with the winner needing the best score', async ({ page, newGroup }) => {
+  const group = await newGroup({ plays: GAMES });
+  await open(page, group);
+  await upToWinner(page, 'Golf', ['Sam', 'Kim', 'Alex']);
+  await tap(page, 'Kim');
+  await page.getByRole('button', { name: 'Add scores' }).click();
+  const scores = page.getByRole('group', { name: 'Scores' });
+  await expect(scores.getByRole('spinbutton').first()).toBeFocused();
+  await scores.getByLabel('Sam').fill('80');
+  await scores.getByLabel('Kim').fill('70');
+  await scores.getByLabel('Alex').fill('90');
+  await page.getByRole('button', { name: 'Add a note' }).click();
+  await popup(page, /^Who won/).getByLabel('What happened?').fill('Windy.');
+  await save(page);
+  await expect(popup(page, /^Who won/).getByRole('alert')).toHaveText('Alex has the most points. Change who won, fix the scores, or tap “Fewest points”.');
+  await scores.getByRole('button', { name: 'Fewest points' }).click();
+  await save(page);
+  await notNow(page);
+  await said(page, 'Kim wins Golf!');
+  await page.getByRole('button', { name: /^Golf/ }).click();
+  const play = popup(page, 'Golf');
+  await expect(play.getByRole('listitem')).toContainText(['Kim won70', 'Sam2nd80', 'Alex3rd90']);
+  await expect(play).toContainText('Windy.');
+  expect((await group.read()).games.find(({ name }) => name === 'golf').lowestWins).toBe(true);
+});
+
+test('suggests games the group knows, and says what a win changed', async ({ page, newGroup }) => {
+  const group = await newGroup({ plays: GAMES });
+  await open(page, group);
+  await page.getByRole('button', { name: 'Log a game' }).click();
+  await page.getByLabel('Something else').fill('pandemc');
+  await expect(page.getByText('Is it one of these?')).toBeVisible();
+  await page.getByLabel('Something else').fill('azu');
+  await popup(page, 'What did you play?').getByRole('button', { name: 'Azul' }).last().click();
+  const who = popup(page, 'Who played Azul?');
+  for (const name of ['Sam', 'Kim']) {
+    const box = who.getByRole('checkbox', { name });
+    if (!await box.isChecked()) await box.locator('..').click();
+  }
+  const alex = who.getByRole('checkbox', { name: 'Alex' });
+  if (await alex.isChecked()) await alex.locator('..').click();
+  await next(page);
+  await tap(page, 'Sam');
+  await save(page);
+  await notNow(page);
+  await said(page, 'Sam wins Azul and takes the title from Kim!');
+});
+
+test('losing the connection while saving leaves exactly one game', async ({ page, newGroup, ignore }) => {
+  ignore.push(/Failed to load resource/);
+  const group = await newGroup({ plays: GAMES });
+  await open(page, group);
+  await upToWinner(page, 'Chess', ['Sam', 'Kim']);
+  await tap(page, 'Kim');
+  await page.route('**/plays', async route => { await route.fetch(); await route.abort(); });
+  await save(page);
+  await notNow(page);
+  await expect(popup(page, /^Who won/).getByRole('alert')).toHaveText('Can’t reach Boardmania. Check your connection and try again.');
+  await page.unroute('**/plays');
+  await save(page);
+  await said(page, /^Kim wins Chess/);
+  expect((await group.read()).plays.filter(({ game }) => game === 'Chess')).toHaveLength(1);
+  await expect(page.getByRole('button', { name: /^Chess/ })).toHaveCount(1);
+});
+
+test('opening a logged game, changing it, and removing it', async ({ page, newGroup }) => {
+  const group = await newGroup({ plays: GAMES });
+  await open(page, group);
+  await page.getByRole('button', { name: /^Uno.*Sam beat Alex/ }).click();
+  const play = popup(page, 'Uno');
+  await expect(play).toContainText('Fri, Dec 5');
+  await expect(play).toContainText('Logged by Sam');
+  await play.getByRole('button', { name: 'Change this game' }).click();
+  const form = page.getByRole('dialog');
+  await expect(form).toHaveAccessibleName('What did you play?');
+  await expect(form.getByRole('button', { name: 'Uno' })).toHaveAttribute('aria-pressed', 'true');
+  await next(page);
+  await next(page);
+  await tap(page, 'Sam');
+  await tap(page, 'Alex');
+  await page.getByLabel('Played on').fill('2025-12-06');
+  await page.getByRole('button', { name: 'Save changes' }).click();
+  await popup(page, 'Who are you?').getByLabel('Someone else').fill('Robin');
+  await popup(page, 'Who are you?').getByRole('button', { name: 'That’s me' }).click();
+  await said(page, 'Uno is updated.');
+  await page.getByRole('button', { name: /^Uno.*Alex beat Sam$/ }).click();
+  await expect(play).toContainText('Sat, Dec 6');
+  await expect(play).toContainText('Changed by Robin');
+  await play.getByRole('button', { name: 'Remove this game' }).click();
+  await expect(play.getByRole('button', { name: 'Keep it' })).toBeFocused();
+  await play.getByRole('button', { name: 'Keep it' }).click();
+  await play.getByRole('button', { name: 'Remove this game' }).click();
+  await play.getByRole('button', { name: 'Yes, remove it' }).click();
+  await said(page, 'Uno is off the board.');
+  expect((await group.read()).plays).toHaveLength(4);
+});
+
+test('a note is kept until it’s saved', async ({ page, newGroup }) => {
+  const group = await newGroup({ plays: GAMES });
+  await open(page, group);
+  await page.getByRole('button', { name: /^Pandemic/ }).click();
+  const play = popup(page, 'Pandemic');
+  await play.getByRole('button', { name: 'Edit what happened' }).click();
+  await expect(play.getByLabel('What happened?')).toBeFocused();
+  await expect(play.getByLabel('What happened?')).toHaveValue('One cube away from losing.');
+  await play.getByLabel('What happened?').fill('Two cubes');
+  await play.getByRole('button', { name: 'Back' }).click();
+  await expect(play.getByRole('button', { name: 'Finish what you were writing' })).toBeFocused();
+  await play.getByRole('button', { name: 'Close' }).click();
+  await page.getByRole('button', { name: /^Pandemic/ }).click();
+  await play.getByRole('button', { name: 'Finish what you were writing' }).click();
+  await expect(play.getByLabel('What happened?')).toHaveValue('Two cubes');
+  await play.getByRole('button', { name: 'Save' }).click();
+  await popup(page, 'Who are you?').getByRole('button', { name: 'Kim' }).click();
+  await said(page, 'Your note is saved.');
+  await expect(play).toContainText('Two cubes');
+  await expect(play).toContainText('Changed by Kim');
+});
+
+// A picture this browser draws itself, so the app has something real to shrink.
+async function picture(page, colour) {
+  const data = await page.evaluate(fill => {
+    const canvas = document.createElement('canvas');
+    [canvas.width, canvas.height] = [2000, 1200];
+    const pen = canvas.getContext('2d');
+    pen.fillStyle = fill;
+    pen.fillRect(0, 0, 2000, 1200);
+    return canvas.toDataURL('image/png').split(',')[1];
+  }, colour);
+  return { name: `${colour}.png`, mimeType: 'image/png', buffer: Buffer.from(data, 'base64') };
+}
+
+test('adding photos to a game, and looking at them', async ({ page, newGroup }) => {
+  const group = await newGroup({ plays: GAMES });
+  await open(page, group);
+  await upToWinner(page, 'Chess', ['Sam', 'Kim']);
+  await tap(page, 'Kim');
+  const form = popup(page, /^Who won/);
+  await page.locator('input[type=file]').setInputFiles([await picture(page, 'red'), await picture(page, 'green'), await picture(page, 'blue')]);
+  await expect(form.getByRole('img', { name: /^Photo/ })).toHaveCount(3);
+  await form.getByRole('button', { name: 'Take off photo 2' }).click();
+  await expect(form.getByRole('img', { name: /^Photo/ })).toHaveCount(2);
+  await expect(form.getByRole('button', { name: 'Take off photo 2' })).toBeFocused();
+  await save(page);
+  await notNow(page);
+  await said(page, /^Kim wins Chess/);
+  const row = page.getByRole('button', { name: /^Chess/ });
+  await expect(row).toContainText('2 photos');
+  await row.click();
+  await popup(page, 'Chess').getByRole('button', { name: 'Chess, photo 1 of 2' }).click();
+  const viewer = popup(page, 'Photos');
+  await expect(viewer.getByRole('img', { name: 'Chess, photo 1 of 2' })).toBeInViewport();
+  await page.keyboard.press('ArrowRight');
+  await expect(viewer.getByRole('img', { name: 'Chess, photo 2 of 2' })).toBeInViewport({ ratio: .9 });
+  await page.keyboard.press('Escape');
+  await expect(viewer).toBeHidden();
+  await popup(page, 'Chess').getByRole('button', { name: 'Close' }).click();
+  expect((await group.read()).photos).toHaveLength(2);
+});
