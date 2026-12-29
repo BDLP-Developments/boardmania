@@ -86,6 +86,43 @@ test('a vote from two phones, from start to result', async ({ page, phone, newGr
   await expect(popup(page, 'Who played Uno?').getByRole('checkbox', { name: 'Kim' })).toBeChecked();
 });
 
+test('the ballot says when you’ll see how it’s going, until you’ve voted', async ({ page, newGroup }) => {
+  const group = await newGroup({ plays: GAMES });
+  await group.send('POST', 'start-vote', { games: ['Azul', 'Uno'] });
+  await open(page, group);
+  await page.getByRole('button', { name: /Vote on tonight’s game/ }).click();
+  const ballot = popup(page, 'What do you want to play?');
+  const hint = ballot.getByText('You’ll see how it’s going once you’ve voted.');
+  const waiting = popup(page, 'The vote is on');
+  const who = popup(page, 'Who are you?');
+  await expect(hint).toBeVisible();
+  await ballot.getByRole('button', { name: 'Send my vote' }).click();
+  await who.getByRole('button', { name: 'Sam' }).click();
+
+  await waiting.getByRole('button', { name: 'Change my vote' }).click();
+  await expect(ballot).toContainText('Voting as Sam.');
+  await expect(hint).toHaveCount(0);
+  const title = await ballot.getByRole('heading').boundingBox();
+  const games = await ballot.locator('#ballot').boundingBox();
+  expect(Math.round(games.y - title.y - title.height), 'the space between the title and the games').toBe(18);
+
+  // Someone who hasn't voted takes over halfway through the change.
+  await ballot.getByRole('button', { name: 'Not you?' }).click();
+  await who.getByRole('button', { name: 'Alex' }).click();
+  await expect(ballot).toContainText('Voting as Alex.');
+  await expect(hint).toBeVisible();
+  await ballot.getByRole('button', { name: 'Not you?' }).click();
+  await who.getByRole('button', { name: 'Sam' }).click();
+  await expect(ballot).toContainText('Voting as Sam.');
+  await expect(hint).toHaveCount(0);
+  await ballot.getByRole('button', { name: 'Back' }).click();
+
+  await waiting.getByRole('button', { name: 'Someone else votes on this device' }).click();
+  await who.getByRole('button', { name: 'Kim' }).click();
+  await expect(ballot).toContainText('Voting as Kim.');
+  await expect(hint).toBeVisible();
+});
+
 test('calling off a vote', async ({ page, newGroup }) => {
   const group = await newGroup({ plays: GAMES });
   await group.send('POST', 'start-vote', { games: ['Azul', 'Uno'] });
