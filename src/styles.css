@@ -466,7 +466,7 @@ dialog::backdrop { background: #2b1740b3; }
 @media (max-width: 639px) {
   dialog .toast { max-width: calc(100% - 156px); } /* Clear of the X. */
   html:has(#log[open]) { background: var(--violet); } /* Safari shows what's under the form as the keyboard moves. */
-  html:has(#log[open]) body > main { visibility: hidden; }
+  html:has(#log[open]) #app > main { visibility: hidden; }
   .log::backdrop { background: var(--violet); }
 }
 
