@@ -22,6 +22,15 @@ npm start
 
 Open http://localhost:3000. Records you make here stay in `.wrangler` on your computer, separate from the live app. Run the checks with `npm test`.
 
+The screens have tests of their own in `e2e`, which use the app in a real browser, at phone size, the way a player does. Get the browsers once, and then run them:
+
+```sh
+npx playwright install chromium webkit
+npm run test:screens
+```
+
+Add `-- --project chromium` for one browser, or `-- -g "vote"` for the tests with that word in their name. They start the app with an empty database, find things by their words and labels, and fail on any error in the browser’s console. They don’t replace a look on a real iPhone, where photos and the keyboard behave differently.
+
 ## How it runs
 
 Boardmania is a [Cloudflare Worker](https://developers.cloudflare.com/workers/) (`server.js`) with a [D1](https://developers.cloudflare.com/d1/) database, and both fit Cloudflare's free plan. Cloudflare serves the page itself from `public`. Tables are created by the files in `migrations`: to change one, add a new file and leave the old ones as they are.
