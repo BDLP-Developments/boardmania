@@ -118,12 +118,13 @@ export function VoteForm() {
   const { vote, marks } = useVote();
   if (!vote) return null;
   const me = signature();
-  const elsewhere = me && !myBallot(vote) && vote.voters.some(name => same(name) === same(me));
+  const voted = myBallot(vote);
+  const elsewhere = me && !voted && vote.voters.some(name => same(name) === same(me));
   const mark = (index: number, value: Mark) => ballot.set({ marks: ballot.get().marks.map((old, at) => (at === index ? value : old)) });
   return (
     <form id="vote-form" noValidate onSubmit={onSubmit(() => busy('picker/send', sendVote, problemIn('vote-error')))}>
       <h2 id="vote-form-title" tabIndex={-1}>What do you want to play?</h2>
-      <p>You’ll see how it’s going once you’ve voted.</p>
+      {!voted && <p>You’ll see how it’s going once you’ve voted.</p>}
       <div id="ballot" className="ballot">
         {vote.games.map((game, index) => (
           <fieldset key={game}>
