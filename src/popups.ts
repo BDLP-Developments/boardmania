@@ -49,6 +49,8 @@ export function openPopup(id: PopupId, screen = 'main') {
 export function closePopup(id: PopupId) {
   dialogOf(id).close();
   closed(id);
+  // The browser's own close event can come after the next pop-up opened. Waits for code that opens one straight away.
+  queueMicrotask(forgetPath);
 }
 
 /** Also for when the browser closed it. */
@@ -101,7 +103,11 @@ function arrive(screen: Screen) {
 
 export const nameX = (id: PopupId, inside = path.length > 1) => popups.set({ inside: { ...popups.get().inside, [id]: inside } });
 
-document.addEventListener('close', () => { if (!anyOpen()) path = []; }, true);
+/** With nothing open any more, there's nothing to go back to. */
+function forgetPath() {
+  if (!anyOpen()) path = [];
+}
+document.addEventListener('close', forgetPath, true);
 
 /** What a pop-up does its own way. */
 interface Rules {

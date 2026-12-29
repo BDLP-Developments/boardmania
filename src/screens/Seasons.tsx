@@ -3,6 +3,7 @@ import { champions, filters, seasonInView, seasonKey, seasonMonths } from '../fi
 import { catchUp, isOpen, onEnter, page, saveToGroup, theGroup, theGroupId } from '../group.ts';
 import { onSubmit, Problem, TaskButton } from '../parts/form.tsx';
 import { Piece } from '../parts/pieces.tsx';
+import { InfoButton, InfoNote, useInfo } from '../parts/Info.tsx';
 import { Popup } from '../parts/Popup.tsx';
 import { keep, read } from '../phone.ts';
 import { busy, closePopup, focusOn, onceClosed, problemIn, release, setProblem, showScreen } from '../popups.ts';
@@ -43,10 +44,15 @@ export function Seasons() {
 }
 
 function SeasonsForm() {
+  const info = useInfo('seasons-rule');
   const [months, setMonths] = useState(() => seasonMonths(theGroup()));
   return (
     <form id="seasons-form" noValidate onSubmit={onSubmit(() => busy('seasons/save', () => saveSeasons(months), problemIn('seasons-error')))}>
-      <h2 id="seasons-title" tabIndex={-1}>Race in seasons</h2>
+      <div className="info-head card-head">
+        <h2 id="seasons-title" tabIndex={-1}>Race in seasons</h2>
+        <InfoButton info={info} label="About racing in seasons" />
+      </div>
+      <InfoNote info={info}>{`A trophy takes a season of at least ${TROPHY_GAMES} games.`}</InfoNote>
       <p>Everyone starts from zero each season, and the most wins takes a trophy. Past games count too, and none are lost.</p>
       <div id="season-lengths" className="kinds" role="radiogroup" aria-label="How long a season lasts">
         {LENGTHS.map(([length, words]) => (
@@ -54,7 +60,7 @@ function SeasonsForm() {
         ))}
       </div>
       <p id="season-now" aria-live="polite">{months ? `This season would be ${seasonOf(localDate(), months).name}.` : 'The race can count every game you’ve played.'}</p>
-      <p id="trophy-rule" className="champion-rule">{`A trophy takes a season of at least ${TROPHY_GAMES} games. If you change the length, they’re worked out again.`}</p>
+      <p id="trophy-rule" className="champion-rule">If you change the length, trophies are worked out again.</p>
       <Problem id="seasons-error" />
       <div className="actions"><TaskButton id="seasons-save" task="seasons/save">Save</TaskButton></div>
     </form>
