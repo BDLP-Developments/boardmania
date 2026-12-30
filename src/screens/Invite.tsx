@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { addressOf, catchUp, isOpen, movePage, page, request, showGroup, theGroup, theGroupId, useGroup, watching } from '../group.ts';
+import { Code } from '../parts/Code.tsx';
 import { Problem, TaskButton } from '../parts/form.tsx';
 import { Popup } from '../parts/Popup.tsx';
 import { keepNextLink, nextLink } from '../phone.ts';
@@ -88,6 +89,10 @@ function TheLink() {
         <label><input type="radio" name="kind" value="view" checked={kind === 'view'} onChange={() => invite.set({ kind: 'view' })} /><span>Just watch</span></label>
       </div>
       <p id="invite-words" aria-live="polite">{watch ? 'Anyone with this link can look around, but not change anything.' : 'Anyone with this link can see, add, change and remove games.'}</p>
+      <figure className="code-card">
+        <Code id="invite-code" link={url} label={watch ? 'Code for the just-watch link' : 'Code for the play-along link'} />
+        <figcaption>Point a phone’s camera here to join.</figcaption>
+      </figure>
       <input ref={box} id="invite-link" readOnly aria-label="Group link" value={url} />
       <div className="actions">
         <button id="invite-share" className="button" type="button" hidden={!('share' in navigator)} onClick={() => shareInvite(url)}>Share link</button>
