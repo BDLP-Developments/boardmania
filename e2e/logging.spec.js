@@ -26,7 +26,7 @@ async function upToWinner(page, game, players) {
 const tap = (page, name) => tapTile(popup(page, /^Who won/), name);
 const notNow = page => popup(page, 'Who are you?').getByRole('button', { name: 'Not now' }).click();
 
-test('logging a first game with one winner', async ({ page, newGroup }) => {
+test('logging a first game with one winner', { tag: '@both' }, async ({ page, newGroup }) => {
   const group = await newGroup();
   await open(page, group);
   await page.getByRole('button', { name: 'Log a game' }).click();
@@ -58,7 +58,7 @@ test('logging a first game with one winner', async ({ page, newGroup }) => {
   expect(saved.changes).toMatchObject([{ kind: 'logged', name: 'Sam' }]);
 });
 
-test('a tie, a team win, and every other way a game can end', async ({ page, newGroup }) => {
+test('a tie, a team win, and every other way a game can end', { tag: '@both' }, async ({ page, newGroup }) => {
   test.slow();
   const group = await newGroup({ plays: GAMES });
   await open(page, group);
@@ -194,7 +194,7 @@ test('suggests games the group knows, and says what a win changed', async ({ pag
   await said(page, 'Sam wins Azul and takes the title from Kim!');
 });
 
-test('losing the connection while saving leaves exactly one game', async ({ page, newGroup, ignore }) => {
+test('losing the connection while saving leaves exactly one game', { tag: '@both' }, async ({ page, newGroup, ignore }) => {
   ignore.push(/Failed to load resource/);
   const group = await newGroup({ plays: GAMES });
   await open(page, group);
@@ -211,7 +211,7 @@ test('losing the connection while saving leaves exactly one game', async ({ page
   await expect(page.getByRole('button', { name: /^Chess/ })).toHaveCount(1);
 });
 
-test('opening a logged game, changing it, and removing it', async ({ page, newGroup }) => {
+test('opening a logged game, changing it, and removing it', { tag: '@both' }, async ({ page, newGroup }) => {
   const group = await newGroup({ plays: GAMES });
   await open(page, group);
   await page.getByRole('button', { name: /^Uno.*Sam beat Alex/ }).click();
@@ -278,7 +278,7 @@ async function picture(page, colour) {
   return { name: `${colour}.png`, mimeType: 'image/png', buffer: Buffer.from(data, 'base64') };
 }
 
-test('adding photos to a game, and looking at them', async ({ page, newGroup }) => {
+test('adding photos to a game, and looking at them', { tag: '@both' }, async ({ page, newGroup }) => {
   const group = await newGroup({ plays: GAMES });
   await open(page, group);
   await upToWinner(page, 'Chess', ['Sam', 'Kim']);

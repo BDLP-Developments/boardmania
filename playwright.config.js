@@ -17,9 +17,12 @@ module.exports = defineConfig({
     timezoneId: 'Europe/Amsterdam',
     ...phone,
   },
+  // Most people play on an iPhone, so WebKit runs the tests. Chromium only gets the ones tagged @both, for what browsers do
+  // in their own way and what's used most, and @chromium, for what only happens there.
+  // Two of them are here by name, as pull requests 142 and 148 change their files. They get their tag after those.
   projects: [
-    { name: 'chromium', use: { browserName: 'chromium' } },
-    { name: 'webkit', use: { browserName: 'webkit' } },
+    { name: 'webkit', use: { browserName: 'webkit' }, grepInvert: /@chromium/ },
+    { name: 'chromium', use: { browserName: 'chromium' }, grep: /@both|@chromium|a vote from two phones|to another seat by dragging/ },
   ],
   webServer: {
     command: 'node e2e/serve.js',

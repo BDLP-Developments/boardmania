@@ -2,7 +2,7 @@ const { test, expect, GAMES, open, popup } = require('./app');
 
 const outside = page => page.mouse.click(5, 5);
 
-test('the X, a tap outside and Escape go back one step', async ({ page, newGroup }) => {
+test('the X, a tap outside and Escape go back one step', { tag: '@both' }, async ({ page, newGroup }) => {
   await open(page, await newGroup({ plays: GAMES }));
   for (const back of [() => page.getByRole('dialog').getByRole('button', { name: /^(Back|Close)$/ }).click(), () => outside(page), () => page.keyboard.press('Escape')]) {
     await page.getByRole('button', { name: 'Players', exact: true }).click();
@@ -81,7 +81,7 @@ test('asks before leaving something that isn’t saved', async ({ page, newGroup
   await expect(leave).toBeVisible(); // The name they typed waits behind the piece.
 });
 
-test('a pop-up opened right after another closed has nothing to go back to', async ({ page, newGroup }) => {
+test('a pop-up opened right after another closed has nothing to go back to', { tag: '@both' }, async ({ page, newGroup }) => {
   await open(page, await newGroup({ plays: GAMES }));
   await page.getByRole('button', { name: 'Players', exact: true }).click();
   await expect(popup(page, 'Players')).toBeVisible();

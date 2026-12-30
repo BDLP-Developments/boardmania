@@ -5,7 +5,7 @@ alreadyOn();
 
 const heard = (page, words) => expect(timer(page).getByRole('status')).toHaveText(words);
 
-test('starts, pauses, goes on, turns over for the next turn, and takes another length', async ({ page, newGroup }) => {
+test('starts, pauses, goes on, turns over for the next turn, and takes another length', { tag: '@both' }, async ({ page, newGroup }) => {
   await notice(page);
   await open(page, await newGroup({ plays: GAMES }));
   await opener(page).click();

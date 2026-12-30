@@ -20,7 +20,7 @@ const translate = page => page.evaluate(() => {
   }).observe(document.body, { childList: true, subtree: true });
 });
 
-test('logging a game while the browser translates the page', async ({ page, newGroup }) => {
+test('logging a game while the browser translates the page', { tag: '@chromium' }, async ({ page, newGroup }) => {
   const group = await newGroup({ plays: GAMES });
   await open(page, group);
   await translate(page);
@@ -35,7 +35,7 @@ test('logging a game while the browser translates the page', async ({ page, newG
   expect((await group.read()).plays).toHaveLength(GAMES.length + 1);
 });
 
-test('filters, players and Rivals while the browser translates the page', async ({ page, newGroup }) => {
+test('filters, players and Rivals while the browser translates the page', { tag: '@chromium' }, async ({ page, newGroup }) => {
   await open(page, await newGroup({ plays: GAMES }));
   await translate(page);
   for (const game of ['Pandemic', 'Uno', '']) await page.getByLabel('Game', { exact: true }).selectOption(game);
@@ -51,7 +51,7 @@ test('filters, players and Rivals while the browser translates the page', async 
   await expect(page.getByRole('dialog')).toContainText('2 wins in 4 games');
 });
 
-test('a nemesis changes while the browser translates the page', async ({ page, newGroup }) => {
+test('a nemesis changes while the browser translates the page', { tag: '@chromium' }, async ({ page, newGroup }) => {
   const beats = (winner, loser) => ({ game: 'Azul', date: '2025-12-01', players: [winner, loser], winners: [winner] });
   const group = await newGroup({ plays: [beats('Kim', 'Sam'), beats('Kim', 'Sam'), beats('Kim', 'Sam'), beats('Alex', 'Sam'), beats('Alex', 'Sam')] });
   await open(page, group);
