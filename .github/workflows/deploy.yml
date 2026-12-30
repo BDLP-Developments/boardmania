@@ -2,7 +2,7 @@ name: Deploy
 
 # Tests main and puts it online after every merge. Needs two repository secrets:
 # CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID. The README says how to make them.
-# Docs and chores skip it if .github/can-skip.sh says so.
+# Docs and chores skip it if .github/can-skip-deploy.sh says so.
 on:
   push:
     branches: [main]
@@ -23,23 +23,12 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      # Looks at everything since the last commit that went live, not only at this one. So if an
-      # earlier deploy failed, or this run took the place of a waiting one, that change goes out now.
       - id: rule
         env:
           TITLE: ${{ github.event.head_commit.message }}
           GH_TOKEN: ${{ github.token }}
         run: |
-          skip=false
-          runs=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/deploy.yml/runs?branch=main&status=completed&per_page=30" --jq '.workflow_runs[] | "\(.id) \(.head_sha)"')
-          while read -r id live; do
-            deploy=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id/jobs" --jq '.jobs[] | select(.name == "deploy") | .conclusion')
-            if [[ $deploy == success ]]; then
-              git fetch --quiet --depth=1 origin "$live"
-              skip=$(.github/can-skip.sh "$live")
-              break
-            fi
-          done <<< "$runs"
+          skip=$(.github/can-skip-deploy.sh)
           echo "skip=$skip" | tee -a "$GITHUB_OUTPUT"
 
   deploy:

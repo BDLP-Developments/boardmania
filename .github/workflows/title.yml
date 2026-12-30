@@ -1,7 +1,7 @@
 name: Title
 
 # Checks the pull request's title, which becomes the commit on main. AGENTS.md says how to write one.
-# It's apart from test.yml so that changing a title doesn't run the slow tests again.
+# It's apart from test.yml because it also checks pull requests that aren't to main yet.
 on:
   pull_request:
     types: [opened, edited, reopened, synchronize]
