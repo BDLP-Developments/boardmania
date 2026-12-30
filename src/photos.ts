@@ -1,6 +1,7 @@
 // Photos of a game: making them smaller, and sending them.
 
 import { addressOf, isOpen, page, request, theGroup, theGroupId } from './group.ts';
+import { ownTurn } from './store.ts';
 import type { Group, Photo, Play } from './types.ts';
 
 export const MOST_PHOTOS = 6;
@@ -28,6 +29,7 @@ export async function shrinkPhoto(file: File): Promise<Blob | null> {
     }
   } catch { /* Not a picture this browser can open. */ } finally {
     URL.revokeObjectURL(image.src);
+    await ownTurn();
   }
   return null;
 }

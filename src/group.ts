@@ -5,7 +5,7 @@ import { toTop } from './keyboard.ts';
 import { closeAll, isOnScreen } from './popups.ts';
 import { currentFilters, filters, filtersOf, ALL } from './filters.ts';
 import { localDate, playersOf, same } from './stats.ts';
-import { createStore } from './store.ts';
+import { createStore, ownTurn } from './store.ts';
 import type { Change, Group, GroupRequests, NewGroup, Play } from './types.ts';
 
 interface Page {
@@ -47,6 +47,8 @@ export async function request<Reply>(url: string, method = 'GET', body?: unknown
     data = await response.json();
   } catch {
     throw new RequestError('Can’t reach Boardmania. Check your connection and try again.');
+  } finally {
+    await ownTurn();
   }
   if (data.noGroup) {
     // If this phone replaced the link, move the page to the new one. They send it again themselves.

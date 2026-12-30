@@ -52,6 +52,7 @@ export function RenameGroup() {
 
 - **The connection can drop at any moment.** The save may have worked while only the answer got lost, so `saveGroupName` looks at the group before it says that something went wrong.
 - **After waiting, look again.** They may have closed the pop-up or opened another group. `isOnScreen` and `isOpen` say so.
+- **Don't change the page halfway through someone's typing.** Safari can handle an answer when the text is already in the box but the page hasn't heard yet, and drawing the page then puts the old text back. `request` takes care of it. After waiting for something else from the browser, such as opening a photo, use `await ownTurn()` first.
 - **Change the group with `showGroup`, `setPlays` or `saveToGroup`,** and never in place. Every change makes a new object, which is how the page knows that something changed.
 - **Parts read the group with `useGroup()`, and buttons with `theGroup()`,** which is the latest one at the moment of the tap.
 - **Changes are drawn a moment later.** `focusOn` draws them first. For anything else that needs the page to be up to date, use `drawNow`. iPhones only open the keyboard during the tap itself, so give a box the focus before waiting for anything.
