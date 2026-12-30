@@ -177,6 +177,70 @@ test('results in a game run from oldest to newest', () => {
   ]);
 });
 
+// A game with everyone's turns: `{ Sam: [seconds per turn, turns] }`, or null for someone without a time.
+const timed = (game, turns, more) => play(game, Object.keys(turns), 1, { times: Object.values(turns).map(time => time && { ms: time[0] * time[1] * 1000, turns: time[1] }), ...more });
+const ranking = (plays, game = 'Azul') => stats.turnRanking(plays, game).map(({ name, place, seconds }) => [name, place, seconds]);
+
+test('an average turn is all of someone’s time in a game divided by all of their turns', () => {
+  const plays = [
+    timed('Azul', { Sam: [30, 10], Kim: [20, 4] }),
+    timed('azul', { KIM: [40, 4], sam: [50, 30] }), // Another order, and other capitals.
+    timed('Chess', { Sam: [500, 40] }), // Only the same game counts.
+    timed('Azul', { Sam: null, Lee: null }),
+    play('Azul', ['Sam', 'Kim', 'Alex'], 1, { times: [] }),
+    play('Azul', ['Sam', 'Kim', 'Alex']), // From an older server.
+  ];
+  assert.deepEqual(stats.turnAverageOf(plays, 'SAM', 'AZUL'), { name: 'Sam', turns: 40, seconds: 45, toGo: 0 }); // Not 40 seconds.
+  assert.deepEqual(stats.turnAverageOf(plays, 'Kim', 'Azul'), { name: 'Kim', turns: 8, seconds: 30, toGo: 2 });
+  assert.equal(stats.turnAverageOf(plays, 'Sam', 'Chess').seconds, 500);
+  for (const [name, game] of [['Lee', 'Azul'], ['Alex', 'Azul'], ['Nobody', 'Azul'], ['Kim', 'Chess'], ['Sam', 'Root']]) assert.equal(stats.turnAverageOf(plays, name, game), null);
+});
+
+test('a rank in a game needs 10 timed turns, and until then it says how many are to go', () => {
+  const plays = [timed('Azul', { Sam: [30, 9], Kim: [20, 10], Lee: [5, 1], Alex: [40, 11], Jo: [60, 9], Max: null })];
+  assert.deepEqual(stats.turnRanking(plays, 'Azul').map(({ name, place, toGo }) => [name, place, toGo]), [
+    ['Kim', 1, 0], ['Alex', 2, 0], ['Jo', null, 1], ['Sam', null, 1], ['Lee', null, 9], // Max was never timed.
+  ]);
+  const [first] = stats.turnRanking([...plays, timed('Azul', { Lee: [5, 9] })], 'Azul');
+  assert.deepEqual(first, { name: 'Lee', turns: 10, seconds: 5, toGo: 0, place: 1 }); // Turns from several games add up.
+  assert.deepEqual(stats.turnRanking(plays, 'Chess'), []);
+  assert.deepEqual(stats.turnRanking([], 'Azul'), []);
+});
+
+test('the same average in whole seconds is a tie, and the next place is skipped', () => {
+  const plays = [timed('Azul', { Sam: [30.4, 10], Kim: [29.6, 20], Lee: [31, 10], Alex: [12, 10], Jo: [30, 3] })];
+  assert.deepEqual(ranking(plays), [['Alex', 1, 12], ['Kim', 2, 30], ['Sam', 2, 30], ['Lee', 4, 31], ['Jo', null, 30]]);
+});
+
+test('the ranking follows the filters of the race', () => {
+  globalThis.document = { createElement: () => ({ getContext: () => ({}) }) }; // The filters bring along a file that measures words.
+  const { EVERYTHING, playsInView } = require('../src/filters.ts');
+  delete globalThis.document;
+  const group = {
+    plays: [
+      timed('Azul', { Sam: [10, 10], Kim: [20, 10] }, { date: '2026-01-10' }),
+      timed('Azul', { Sam: [50, 10], Kim: [20, 10] }, { date: '2026-02-10' }),
+      timed('Chess', { Sam: [90, 10] }, { date: '2026-02-10' }),
+    ],
+    games: [{ name: 'azul', tags: ['Tiles'] }],
+  };
+  const inView = chosen => ranking(playsInView(group, { ...EVERYTHING, ...chosen }));
+  assert.deepEqual(inView({}), [['Kim', 1, 20], ['Sam', 2, 30]]);
+  assert.deepEqual(inView({ period: 'custom', to: '2026-01-31' }), [['Sam', 1, 10], ['Kim', 2, 20]]);
+  assert.deepEqual(inView({ period: 'custom', from: '2026-02-01' }), [['Kim', 1, 20], ['Sam', 2, 50]]);
+  assert.deepEqual(inView({ tag: 'Tiles' }), inView({}));
+  assert.deepEqual(inView({ game: 'Chess' }), []);
+});
+
+test('turn times follow a renamed player and a renamed game', () => {
+  const plays = [timed('Azul', { Sam: [30, 6], Kim: [20, 10] }), timed('Azul', { Samuel: [50, 6] })];
+  assert.deepEqual(ranking(plays), [['Kim', 1, 20], ['Sam', null, 30], ['Samuel', null, 50]]);
+  // As the server sends them after Sam and Samuel became one person, and Azul got another name.
+  const renamed = plays.map(entry => ({ ...entry, game: 'Azul 2', players: entry.players.map(name => (name === 'Sam' ? 'Samuel' : name)) }));
+  assert.deepEqual(ranking(renamed, 'azul 2'), [['Kim', 1, 20], ['Samuel', 2, 40]]);
+  assert.deepEqual(ranking(renamed), []);
+});
+
 test('head-to-head counts games one of them won, or who finished higher', () => {
   const plays = [
     play('Azul', ['Sam', 'Kim', 'Lee'], 1, { places: [1, 2, 3] }),
