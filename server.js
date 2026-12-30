@@ -70,6 +70,10 @@ async function readPhoto(request) {
   return new Uint8Array(await new Blob(kept).arrayBuffer());
 }
 
+// The most turn time one player can have in a game, which is a whole day, and the most turns.
+const MOST_TURN_TIME = 24 * 60 * 60 * 1000;
+const MOST_TURNS = 1000;
+
 // Checks a game from the page. Throws a 400 with the reason if something is off.
 function readPlay(body) {
   const check = (ok, message) => { if (!ok) throw Object.assign(new Error(message), { status: 400 }); };
@@ -85,6 +89,8 @@ function readPlay(body) {
   let winners = names(body?.winners ?? [body?.winner]);
   // One score per player, in the same order. null means that player has none.
   let scores = body?.scores ?? [];
+  // How long each player's turns took together, and how many there were, in the same order. null for someone without any.
+  let times = body?.times === undefined ? [] : body.times; // Only an empty list takes them off, so null is refused.
   const note = text(body?.note, 500);
 
   const validDate = /^\d{4}-\d{2}-\d{2}$/.test(date) && !Number.isNaN(Date.parse(`${date}T00:00:00Z`)) && new Date(`${date}T00:00:00Z`).toISOString().slice(0, 10) === date;
@@ -96,12 +102,15 @@ function readPlay(body) {
   if (team === 'side' && winners.length === players.length) team = 'won'; // Nobody was left to beat.
   check(Array.isArray(scores) && (!scores.length || scores.length === players.length) && scores.every(score => score === null || (Number.isFinite(score) && Math.abs(score) <= 1e9)), 'Scores must be numbers, one for each player.');
   if (scores.every(score => score === null)) scores = [];
-  return { game, date, players, winners, team, scores, note };
+  const whole = (value, least, most) => Number.isInteger(value) && value >= least && value <= most;
+  check(Array.isArray(times) && (!times.length || times.length === players.length) && times.every(time => time === null || (whole(time?.ms, 0, MOST_TURN_TIME) && whole(time.turns, 1, MOST_TURNS))), 'Turn times must be whole numbers, one for each player.');
+  times = times.every(time => time === null) ? [] : times.map(time => time && { ms: time.ms, turns: time.turns });
+  return { game, date, players, winners, team, scores, times, note };
 }
 
 // Fills in what older games were saved without. The first ones had one `winner`, or '' for nobody.
 function upgradePlay({ winner, ...play }) {
-  return { winners: winner ? [winner] : [], team: '', scores: [], places: [], note: '', ...play };
+  return { winners: winner ? [winner] : [], team: '', scores: [], places: [], times: [], note: '', ...play };
 }
 
 // Counts places the usual way: after two people in 1st, the next one is 3rd.
@@ -142,6 +151,17 @@ function keptPlaces(before, after) {
   const places = after.players.map(name => before.places[at(name)] ?? null);
   const fit = !after.team && places.every((place, index) => place !== null && (place === 1) === after.winners.includes(after.players[index]));
   return fit ? rankPlaces(places) : [];
+}
+
+// The turn times that still belong to someone after a game was changed. Everyone keeps their own. If one name made way for
+// one other, that's the same person under the right name. With more new names, nobody can tell whose time was whose.
+function keptTimes(before, after) {
+  const isIn = (names, name) => names.some(other => sameName(other, name));
+  const gone = before.players.filter(name => !isIn(after.players, name));
+  const added = after.players.filter(name => !isIn(before.players, name));
+  const was = name => (gone.length === 1 && added.length === 1 && name === added[0] ? gone[0] : name);
+  const times = after.players.map(name => before.times[before.players.findIndex(player => sameName(player, was(name)))] ?? null);
+  return times.every(time => time === null) ? [] : times;
 }
 
 // The types a game was tagged with. Keeps the first spelling of each.
@@ -586,6 +606,8 @@ async function handle(request, { DB: db, PHOTOS: bucket }, context) {
     if (!before) return send(404, { error: 'Play not found.' });
     // A page that was opened before notes existed doesn't send them, so keep what's there.
     if (body.note === undefined) details.note = before.note;
+    // The same goes for turn times. Someone who takes them off sends an empty list.
+    if (body.times === undefined) details.times = keptTimes(before, details);
     details.places = keptPlaces(before, details);
     // A corrected name keeps its ratings, unless the old name is still in use for another play.
     const corrected = !sameName(before.game, details.game) && !plays.some(play => play !== before && sameName(play.game, before.game));
