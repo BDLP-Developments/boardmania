@@ -26,6 +26,7 @@ document.body.prepend(box);
 
 let timer: number | undefined;
 let onAction: (() => void) | null = null;
+let waiting: (() => void) | null = null; // a message for after this one
 
 function hideToast() {
   clearTimeout(timer);
@@ -34,6 +35,8 @@ function hideToast() {
   button.tabIndex = -1;
   button.setAttribute('aria-hidden', 'true');
   box.classList.remove('on', 'has-action');
+  if (waiting) setTimeout(waiting, 300); // Once this one has slid away, and what its button opens is there.
+  waiting = null;
 }
 
 function dismissAfter(ms: number) {
@@ -100,4 +103,10 @@ export function toast(message: string, action?: ToastAction) {
   // Long enough to read out loud, and longer when there's a button to reach.
   const duration = action ? Math.max(8000, 4000 + message.length * 80) : Math.max(3500, 2000 + message.length * 80);
   dismissAfter(duration);
+}
+
+/** The same, but one with a button to tap gets to stay first. `still` says whether the message is true by then. */
+export function toastAfter(message: string, still: () => boolean) {
+  if (box.matches('.on.has-action')) waiting = () => { if (still()) toast(message); };
+  else toast(message);
 }

@@ -14,6 +14,7 @@ import { openRecap } from './Recap.tsx';
 import { editGroupName } from './RenameGroup.tsx';
 import { showRivals } from './Rivals.tsx';
 import { SettingsButton } from './Settings.tsx';
+import { TimerButton } from './Timer.tsx';
 import { myBallot, tonightsVote } from './Vote.tsx';
 
 export function GroupPage() {
@@ -40,7 +41,10 @@ export function GroupPage() {
           <button id="open-recap" className="link" type="button" onClick={() => openRecap()}>Recap</button>
         </nav>
         <Race />
-        <div className="log-bar edits"><button id="open-log" className="button big" type="button" onClick={() => startLog()}>Log a game</button></div>
+        <div className="log-bar">
+          <button id="open-log" className="button big edits" type="button" onClick={() => startLog()}>Log a game</button>
+          <TimerButton />
+        </div>
       </section>
       <Nights />
     </main>

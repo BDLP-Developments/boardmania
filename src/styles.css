@@ -17,6 +17,7 @@
   --die-face: #fff; --die-side: #c9b8f5; --die-tinted: #e6dcff;
   --toast-bg: #2b1740; --backdrop: #2b1740b3; --scrim-light: #ffffff2e; --dot: #ea3546;
   --photo-bg: #160a23; --photo-btn: #160a23b3;
+  --glass: #d8c9fb; --timer-glass: #b7a0f0; --sand: #ffc61a; --cap: #5a2bd6; --cap-side: #3a1b91;
   --chevron: url("/chevron.svg"); --calendar: url("/calendar.svg");
   --title: 'Lilita One', 'Arial Rounded MT Bold', 'Arial Black', sans-serif;
 }
@@ -44,6 +45,7 @@
   --select-table: #291a3d; --title-pill: #432f61; --logo-ring: #432f61;
   --error: #ff9aaa; --race-cup: #ffc61a;
   --toast-bg: #0f0818; --backdrop: #0a0412cc;
+  --glass: #5a4380; --timer-glass: #6d5398; --cap: #a98bff; --cap-side: #7a56e0;
   --chevron: url("/chevron-dark.svg"); --calendar: url("/calendar-dark.svg");
 }
 :where([data-theme='dark']) .c7 { --p: #7a6d96; --s: #51466b; }
@@ -170,8 +172,15 @@ label { display: block; font-weight: 800; }
 .lane.moved .piece { animation: hop .45s 2; }
 @keyframes hop { 50% { transform: translateY(-12px); } }
 .tally { margin-top: 18px; }
-.log-bar { position: fixed; z-index: 2; left: 0; right: 0; bottom: 0; max-width: none; padding: 10px 20px calc(18px + env(safe-area-inset-bottom)); pointer-events: none; }
-.log-bar .button { display: flex; max-width: 560px; margin: 0 auto; pointer-events: auto; }
+.log-bar { position: fixed; z-index: 2; left: 0; right: 0; bottom: 0; display: flex; justify-content: flex-end; gap: 10px; max-width: none; padding: 10px max(20px, 50% - 280px) calc(18px + env(safe-area-inset-bottom)); pointer-events: none; }
+.log-bar .button { pointer-events: auto; }
+.log-bar .big { flex: 1; padding: 0 10px; }
+#open-timer { flex: none; gap: 6px; width: 60px; min-height: 60px; padding: 0; }
+#open-timer:not(.ready) { width: 90px; }
+#open-timer .hourglass { --glass: var(--timer-glass); height: 34px; }
+#open-timer:not(.ready) .hourglass { height: 28px; }
+#open-timer small { display: block; font: 800 12px/1 Nunito, system-ui, sans-serif; letter-spacing: 0; }
+#open-timer.up { background: var(--danger); box-shadow: 0 5px 0 var(--danger-dark); color: #fff; }
 /* Fades the page out behind the button, in the colour of whichever half is there. Game nights sits on top and clips its own fade. */
 .race-side::after, .nights-side::after { content: ''; position: fixed; left: 0; right: 0; bottom: 0; height: 104px; background: linear-gradient(var(--table-fade), var(--table) 45%); pointer-events: none; }
 .nights-side::after { background: linear-gradient(var(--paper-fade), var(--paper) 45%); }
@@ -446,6 +455,40 @@ dialog::backdrop { background: var(--backdrop); }
 #recap-period { margin: 12px 0; }
 .recap .custom-period { margin: 0 0 12px; }
 .recap .custom-period label { margin-top: 0; }
+/* Timer */
+.hourglass { display: block; flex: none; width: auto; aspect-ratio: 104 / 149; overflow: visible; }
+.glass { fill: var(--glass); }
+.sand { fill: var(--sand); transition: transform 1s linear; }
+.stream { fill: none; stroke: var(--sand); stroke-width: 4; stroke-dasharray: 9 4; animation: pour .35s linear infinite; }
+.shine { fill: none; stroke: #fff; stroke-width: 4; stroke-linecap: round; opacity: .6; }
+.cap { fill: var(--cap); }
+.cap-side { fill: var(--cap-side); }
+.turn.up .hourglass, #open-timer.up .hourglass { --cap: #fff; --cap-side: #ffc4cc; --glass: #ffffff40; }
+.turned { animation: turn-over .6s cubic-bezier(.4, 0, .3, 1.2); }
+@keyframes pour { to { stroke-dashoffset: -13; } }
+@keyframes turn-over { from { transform: rotate(-180deg); } }
+@keyframes shake { 20%, 60% { transform: rotate(-6deg); } 40%, 80% { transform: rotate(6deg); } }
+.timer-head { display: flex; align-items: center; justify-content: space-between; min-height: 40px; margin-top: -8px; padding-right: 50px; }
+.card .timer-head h2 { padding: 0; }
+.timer-head .icon-button { flex: none; background: none; }
+.timer-head svg { stroke: var(--ink); stroke-width: 2.4; }
+.turn { display: grid; justify-items: center; margin-top: 10px; padding: 12px 8px 8px; border-radius: 20px; background: var(--pale); }
+.turn button { padding: 0 24px; border: 0; border-radius: 16px; background: none; }
+.turn .hourglass { height: clamp(116px, 100dvh - 440px, 230px); }
+#timer-left { display: flex; align-items: center; height: 1.1em; font: 400 clamp(84px, 29vw, 116px)/1.1 var(--title); white-space: nowrap; }
+#timer-left span { width: .6em; text-align: center; } /* Every number as wide as the next, so they don't jump. */
+#timer-left span:first-child { text-align: right; }
+#timer-left .colon { width: .3em; }
+.turn.up { background: var(--danger); color: #fff; }
+.turn.up #timer-left { height: calc(1.1 * clamp(84px, 29vw, 116px)); font-size: clamp(46px, 15vw, 66px); }
+.turn.up .hourglass { animation: shake .5s 2; }
+.lengths { grid-template-columns: repeat(5, 1fr); gap: 4px; margin: 14px 0 0; text-align: center; }
+.lengths span { align-content: center; min-height: 48px; font-size: 14px; font-weight: 700; line-height: 1.1; }
+.lengths b { font: 400 20px/1 var(--title); }
+.timer-buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 16px 0 5px; }
+.timer-buttons .button { padding: 0 8px; }
+.only-heard { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+
 /* Settings */
 #open-settings { position: relative; flex: none; width: 44px; padding: 0; }
 #open-settings svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
@@ -592,7 +635,7 @@ dialog::backdrop { background: var(--backdrop); }
   .race-side, .nights-side { padding: 28px 48px 48px; }
   .nights-side { padding-top: 92px; border-radius: 0; clip-path: none; }
   .race-side::after, .nights-side::after { display: none; }
-  .log-bar { position: sticky; margin-top: 10px; padding: 20px 0 24px; background: linear-gradient(var(--table-fade), var(--table) 20px); }
+  .log-bar { position: sticky; margin-top: 10px; padding: 20px max(0px, 50% - 280px) 24px; background: linear-gradient(var(--table-fade), var(--table) 20px); }
 }
 /* With the keyboard up, pop-ups fit in what's left of the screen. */
 .log.typing { top: var(--seen-top); bottom: auto; height: var(--seen-height); margin-block: 0; }
@@ -601,6 +644,7 @@ dialog::backdrop { background: var(--backdrop); }
 .log.typing footer { padding-block: 8px 12px; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
+  .stream { display: none; }
 }
 @media (max-width: 359px) {
   .player-head { gap: 10px; }
