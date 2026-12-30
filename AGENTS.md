@@ -25,6 +25,8 @@ Needs Node.js 22.19 or newer. Run `npm ci` first.
 
 Pull requests run `check`, `test` and `test:screens`. Run all three before opening one. There's no linter or formatter, so match the code around yours.
 
+**Every edit of a pull request to `main` starts its checks again,** also of only the description, so write it before you open it. [Merging](CONTRIBUTING.md#merging) says which changes skip the slow checks. `.github/can-skip.sh` decides: never let it skip a kind of file that can reach the app or its tests.
+
 ## Where things go
 
 - `server.js`: the API, a Cloudflare Worker in plain JavaScript.

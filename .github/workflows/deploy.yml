@@ -2,6 +2,7 @@ name: Deploy
 
 # Tests main and puts it online after every merge. Needs two repository secrets:
 # CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID. The README says how to make them.
+# Docs and chores skip it if .github/can-skip-deploy.sh says so.
 on:
   push:
     branches: [main]
@@ -13,8 +14,27 @@ permissions:
 concurrency: deploy # One at a time, so an older version can't land on top of a newer one.
 
 jobs:
+  rule:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      skip: ${{ steps.rule.outputs.skip }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - id: rule
+        env:
+          TITLE: ${{ github.event.head_commit.message }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          skip=$(.github/can-skip-deploy.sh)
+          echo "skip=$skip" | tee -a "$GITHUB_OUTPUT"
+
   deploy:
-    if: github.ref == 'refs/heads/main'
+    needs: rule
+    # If "rule" fails, this runs.
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' && needs.rule.outputs.skip != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:

@@ -1,9 +1,14 @@
 name: Test
 
 # Tests every pull request to main. It can't deploy: it has no access to the Cloudflare secrets.
+# Docs and chores skip the slow jobs if .github/can-skip.sh says so. GitHub counts a job skipped by
+# its "if" as passed, so they can still be merged. Skipping the whole workflow would block them.
 on:
   pull_request:
     branches: [main]
+    # An edit can be a new title or a new base branch, so it's judged and tested again. That goes for
+    # the description too: skipping the jobs for it would make failed ones count as passed.
+    types: [opened, edited, reopened, synchronize]
 
 permissions:
   contents: read
@@ -13,7 +18,27 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  rule:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      skip: ${{ steps.rule.outputs.skip }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 2 # The pull request merged into main, and main before that.
+      - id: rule
+        env:
+          TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          skip=$(.github/can-skip.sh HEAD^1)
+          echo "skip=$skip" | tee -a "$GITHUB_OUTPUT"
+
+  # If "rule" fails, these run.
   checks:
+    needs: rule
+    if: ${{ !cancelled() && needs.rule.outputs.skip != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -29,6 +54,8 @@ jobs:
       - run: npm test
 
   screens:
+    needs: rule
+    if: ${{ !cancelled() && needs.rule.outputs.skip != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
