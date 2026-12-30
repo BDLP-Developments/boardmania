@@ -427,3 +427,19 @@ test('average turns and the ranking for a game, with a link to just watch', asyn
   await expect(popup(page, 'Lee').locator('#player-wins')).toBeVisible();
   await expect(popup(page, 'Lee')).not.toContainText('Average turn');
 });
+
+test.describe('on a computer with a mouse', () => {
+  test.use({ viewport: { width: 1280, height: 844 }, hasTouch: false });
+
+  test('the ranking opens with its game in sight, and the header covers nothing', async ({ page, newGroup }) => {
+    const names = ['Azul', 'Catan', 'Everdell', 'Pandemic', 'Root', 'Terraforming Mars', 'Ticket to Ride', 'Wingspan'];
+    await open(page, await newGroup({ plays: names.map(game => ({ ...TIMED[0], game })) }));
+    await page.getByRole('button', { name: 'Games', exact: true }).click();
+    await popup(page, 'Games').getByRole('button', { name: /Wingspan/ }).click();
+    await popup(page, 'Wingspan').getByRole('button', { name: 'See the turn times' }).click();
+    const ranking = popup(page, 'Turn times');
+    await expect(ranking.getByRole('button', { name: 'Wingspan' })).toBeInViewport({ ratio: 0.99 });
+    const [header, room] = await ranking.evaluate(dialog => [dialog.querySelector('header').offsetHeight, parseFloat(getComputedStyle(dialog).scrollPaddingTop)]);
+    expect(header).toBeLessThanOrEqual(room); // Whatever gets the focus stops below it.
+  });
+});

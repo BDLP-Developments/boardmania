@@ -1,9 +1,9 @@
-import { useLayoutEffect, useRef, type CSSProperties } from 'react';
+import type { CSSProperties } from 'react';
 import { page, playerCalled, useGroup } from '../group.ts';
 import { Chip, widestWord } from '../parts/form.tsx';
 import { Piece } from '../parts/pieces.tsx';
 import { CloseButton, Popup } from '../parts/Popup.tsx';
-import { closePopup, showScreen } from '../popups.ts';
+import { closePopup, dialogOf, drawNow, showScreen } from '../popups.ts';
 import { ordinal, perTurn, RANK_TURNS, rankInWords, same, timedGames, turnRanking, type TurnRank } from '../stats.ts';
 import { createStore } from '../store.ts';
 import { showPlayer } from './Players.tsx';
@@ -14,6 +14,15 @@ const turnTimes = createStore({ game: '' });
 export function showTurnTimes(game = turnTimes.get().game) {
   turnTimes.set({ game });
   showScreen({ popup: 'turn-times', title: 'turn-times-title', show: () => showTurnTimes() });
+  showPicked();
+}
+
+/** With many games, the one that's picked may be out of sight. The browser can only scroll to it once the pop-up is open. */
+const showPicked = () => dialogOf('turn-times').querySelector('.chips [aria-pressed=true]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+
+function pick(game: string) {
+  drawNow(() => turnTimes.set({ game }));
+  showPicked();
 }
 
 export function TurnTimes() {
@@ -37,15 +46,12 @@ function Ranking() {
 }
 
 function OneGame({ games, game, ranking }: { games: string[]; game: string; ranking: TurnRank[] }) {
-  const chips = useRef<HTMLDivElement>(null);
-  // With many games, the one that's picked may be out of sight.
-  useLayoutEffect(() => { chips.current!.querySelector('[aria-pressed=true]')!.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }, [game]);
   const ranked = ranking.filter(({ place }) => place);
   const waiting = ranking.filter(({ place }) => !place);
   return (
     <>
-      <div ref={chips} className="chips" role="group" aria-label="Game">
-        {games.map(name => <Chip key={same(name)} name={name} pressed={name === game} onClick={() => turnTimes.set({ game: name })} />)}
+      <div className="chips" role="group" aria-label="Game">
+        {games.map(name => <Chip key={same(name)} name={name} pressed={name === game} onClick={() => pick(name)} />)}
       </div>
       <p>{ranked.length ? `How long everyone takes for a turn in ${game}, on average. The higher the heap, the longer the turns.` : `Nobody has a rank in ${game} yet. That takes ${RANK_TURNS} timed turns.`}</p>
       {ranked.length > 0 && <Heaps ranking={ranked} />}
