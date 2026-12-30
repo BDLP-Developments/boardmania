@@ -10,10 +10,9 @@ import { showPlayer } from './Players.tsx';
 
 const turnTimes = createStore({ game: '' });
 
-/** Opens on this game, or else on the one they looked at last. */
-export function showTurnTimes(game = turnTimes.get().game) {
+export function showTurnTimes(game: string) {
   turnTimes.set({ game });
-  showScreen({ popup: 'turn-times', title: 'turn-times-title', show: () => showTurnTimes() });
+  showScreen({ popup: 'turn-times', title: 'turn-times-title', show: () => showTurnTimes(turnTimes.get().game) });
   showPicked();
 }
 

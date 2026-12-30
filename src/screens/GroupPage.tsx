@@ -1,7 +1,7 @@
 import { page, useGroup, watching } from '../group.ts';
 import { Icon } from '../parts/Popup.tsx';
 import { Link } from '../parts/Link.tsx';
-import { standings, timedGames } from '../stats.ts';
+import { standings } from '../stats.ts';
 import { useGameOn } from '../gameTimer.ts';
 import { useTimerOn } from '../timer.ts';
 import { count } from '../words.ts';
@@ -18,7 +18,6 @@ import { showRivals } from './Rivals.tsx';
 import { TableButton } from './RoundTable.tsx';
 import { SettingsButton } from './Settings.tsx';
 import { TimerButton } from './Timer.tsx';
-import { showTurnTimes } from './TurnTimes.tsx';
 import { myBallot, tonightsVote } from './Vote.tsx';
 
 export function GroupPage() {
@@ -43,7 +42,6 @@ export function GroupPage() {
           <button id="open-rivals" className="link" type="button" hidden={standings(group.plays).length < 2} onClick={() => showRivals()}>Rivals</button>
           <button id="open-picker" className="link" type="button" onClick={openPicker}>Pick a game</button>
           <button id="open-recap" className="link" type="button" onClick={() => openRecap()}>Recap</button>
-          {timedGames(group.plays).length > 0 && <button id="open-turn-times" className="link" type="button" onClick={() => showTurnTimes()}>Turn times</button>}
         </nav>
         <Race />
         <LogBar />
