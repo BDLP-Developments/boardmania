@@ -1,5 +1,6 @@
 import { Fragment, useState } from 'react';
 import { filters, trophiesWon } from '../filters.ts';
+import { renameAtTable } from '../gameTimer.ts';
 import { addressOf, catchUp, isOpen, onGroupChange, openGroup, page, playerCalled, rememberMe, request, saveToGroup, showGroup, signature, theGroup, theGroupId, useGroup, watching } from '../group.ts';
 import { Progress, Web, type ProgressKind } from '../parts/charts.tsx';
 import { Chip, onSubmit, Problem, TaskButton } from '../parts/form.tsx';
@@ -400,6 +401,7 @@ async function renamePlayer(from: string, to: string, merge: boolean) {
   }
   if (!isOpen(id)) return;
   if (wasMe) rememberMe(to);
+  renameAtTable(from, to);
   if (!page.get().group) return openGroup(id);
   if (data && page.get().group === before) showGroup(data);
   else if (data) await catchUp(); // Something else changed meanwhile, so this answer may be too old.

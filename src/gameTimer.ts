@@ -1,0 +1,198 @@
+// The timed game on this phone, and getting ready for one: remembering it, its sound, and keeping the screen on. It's never
+// sent anywhere. What it looks like is up to `screens/RoundTable.tsx`, and the rules are in `timedGame.ts`.
+
+import { askAgain, keepScreenOn } from './awake.ts';
+import { isOpen, onEnter, onGroupChange, page, theGroupId, watching } from './group.ts';
+import { dealToNewNames } from './parts/pieces.tsx';
+import { drop, keep, myGroups, newestLink, read } from './phone.ts';
+import { NOTHING, readTable, renamed, savedTable, withNewNames, type OnTable, type Setup } from './roundTable.ts';
+import { getSoundReady, hasSound, ring } from './sound.ts';
+import { eveningAt, playersOf, same } from './stats.ts';
+import { createStore } from './store.ts';
+import { begun, sensible, spentOn, type TimedGame } from './timedGame.ts';
+import { quietWhile, sandLength, soundIsOn, stopTimer, useTimer } from './timer.ts';
+
+const LATE = 2000; // After this many milliseconds, the sound would no longer say anything.
+const FORGOTTEN = 30 * 60 * 1000; // The screen may turn off once a turn has taken this long.
+
+const EMPTY: OnTable = { setup: NOTHING, game: null, seen: [], seenGame: '', rung: 0 };
+
+const store = createStore<OnTable & { turns: number }>({ ...EMPTY, /** How often the turn changed since the page opened. */ turns: 0 });
+/** Apart from the rest, because it changes every second. */
+const clock = createStore({ now: Date.now() });
+
+let group = ''; // the link of the group this is the table of
+let atTable = 0; // how many places have the table on screen
+let next: number | undefined;
+
+const isSeen = () => document.visibilityState === 'visible';
+const isHere = () => group !== '' && isOpen(group);
+const isRunning = () => store.get().game?.since !== undefined && isHere();
+
+// ---------- Remembering it ----------
+
+/** The link it's kept under. Another tab may have replaced this one's link and moved everything already. */
+function place(): string {
+  const newest = newestLink(theGroupId());
+  const hasMoved = read('game', newest) !== null || myGroups().some(({ id }) => id === newest);
+  return hasMoved ? newest : theGroupId();
+}
+
+function remember() {
+  const table = store.get();
+  if (table.game || table.setup.game || table.setup.order.length || table.setup.guests.length) keep('game', place(), savedTable(table, eveningAt()));
+  else drop('game', place());
+}
+
+/** Shows what's saved. The names in it are at least as new as the ones in this tab, which may have been open for a while. */
+function load() {
+  if (!page.get().group) return;
+  group = theGroupId();
+  show(watching() ? EMPTY : readTable(read('game', place()), eveningAt(), Date.now()));
+}
+
+function show(table: Partial<OnTable>) {
+  store.set(table);
+  const { game, setup } = store.get();
+  dealToNewNames([...game?.order ?? setup.order, ...setup.guests], 'table');
+  look();
+}
+
+function followNames() {
+  if (!page.get().group || !isHere()) return;
+  const table = store.get();
+  const now = withNewNames(table, page.get().group!, playersOf(page.get().group!).map(({ name }) => name));
+  if (now === table) return;
+  show(now);
+  if (now.game || now.setup.order.length) remember();
+}
+
+/** They gave someone another name on this phone, also someone who hasn't played yet. */
+export function renameAtTable(from: string, to: string) {
+  const { game, setup } = store.get();
+  const everyone = [...game?.order ?? setup.order, ...setup.guests];
+  const was = everyone.find(name => same(name) === same(from));
+  if (!was || everyone.some(name => same(name) === same(to) && name !== was)) return;
+  show(renamed(store.get(), new Map([[was, to]])));
+  remember();
+}
+
+export function renameGameAtTable(from: string, to: string) {
+  const { game, setup } = store.get();
+  if (same(game?.game ?? setup.game) !== same(from)) return;
+  show(renamed(store.get(), new Map(), to));
+  remember();
+}
+
+// ---------- The clock ----------
+
+/** Looks at the clock again, and once more when the next second starts, or when the sand runs out if nobody sees it. */
+function look() {
+  clearTimeout(next);
+  if (!isRunning()) return void keepScreenOn('game', false);
+  const now = Date.now();
+  const before = store.get().game!;
+  const game = sensible(before, now);
+  if (game !== before) {
+    store.set({ game });
+    remember();
+  }
+  clock.set({ now });
+  const spent = spentOn(game, now);
+  const left = sandLength() * 1000 - spent;
+  if (left <= 0 && game.spent < sandLength() * 1000) ringOnce(now, now + left); // It ran out just now, not before a pause.
+  // A tab in the background comes a little later, so that the one they're looking at goes first.
+  if (isSeen()) next = window.setTimeout(look, 1000 - spent % 1000);
+  else if (left > 0) next = window.setTimeout(look, left + 300);
+  void keepScreenOn('game', atTable > 0 && isSeen() && spent < FORGOTTEN);
+}
+
+/** Every time the sand runs out, once in all the tabs together. */
+function ringOnce(now: number, ranOut: number) {
+  if (now - ranOut >= LATE || !soundIsOn() || !hasSound()) return;
+  const { rung } = readTable(read('game', place()), eveningAt(), now);
+  if (Math.abs(Math.max(rung, store.get().rung) - ranOut) < 1000) return;
+  store.set({ rung: ranOut });
+  remember();
+  void ring(() => soundIsOn() && isRunning());
+}
+
+quietWhile(isRunning);
+
+// ---------- What someone can do ----------
+
+function change(some: Partial<OnTable>) {
+  askAgain();
+  if (soundIsOn()) getSoundReady(); // Browsers only allow it during a tap.
+  show(some);
+  remember();
+}
+
+export const getReady = (some: Partial<Setup>) => change({ setup: { ...store.get().setup, ...some } });
+
+export function startGame(who: string) {
+  const { setup } = store.get();
+  stopTimer();
+  store.set({ turns: store.get().turns + 1 });
+  change({ game: begun(setup.game, setup.order, who, Date.now()), rung: 0 });
+  followNames(); // So they can be found again, if someone gets another name.
+}
+
+/** Follows one of the rules, such as `play(passed)`. Says whether anything changed. */
+export function play(rule: (game: TimedGame, now: number) => TimedGame): boolean {
+  const { game, turns } = store.get();
+  const after = game && rule(game, Date.now());
+  if (!after || after === game) return false;
+  if (after.past.length !== game.past.length) store.set({ turns: turns + 1 });
+  change({ game: after });
+  return true;
+}
+
+/** Takes the game off the table. Gives back what to do if that was a mistake. */
+export function clearTable() {
+  const { setup, game, seen, seenGame, rung } = store.get();
+  const where = group;
+  change(EMPTY);
+  return () => { if (isOpen(where) && !store.get().game) change({ setup, game, seen, seenGame, rung }); };
+}
+
+/** For a part that shows the table: the screen stays on meanwhile. Gives back what to do when it's gone. */
+export function watchTable() {
+  atTable++;
+  askAgain();
+  look();
+  return () => {
+    atTable--;
+    look();
+  };
+}
+
+export const useTable = store.use;
+export const theTable = store.get;
+export const useGameOn = () => store.useOnly('game') !== null;
+
+/** How long this turn has taken, in milliseconds, and how long the sand runs, in seconds. It changes every second. */
+export function useTurn() {
+  const { game } = store.use();
+  const { now } = clock.use();
+  return { spent: game ? spentOn(game, now) : 0, length: useTimer().length };
+}
+
+// ---------- Whether they can get here ----------
+
+// It's hidden until a game can be logged with its times. Opening the page once with "&timed" at the end of the address
+// shows it on this phone, and "&timed=no" hides it again.
+const asked = new URLSearchParams(location.search).get('timed');
+if (asked !== null) keep('timer', 'table', asked === 'no' ? 'no' : 'yes');
+export const canTimeGames = () => read('timer', 'table') === 'yes';
+
+// ---------- Coming back ----------
+
+onEnter(() => { load(); followNames(); });
+onGroupChange(followNames);
+document.addEventListener('visibilitychange', () => { if (isSeen()) load(); else look(); });
+window.addEventListener('pageshow', load);
+window.addEventListener('storage', ({ key }) => { if (key === null || key.startsWith('boardmania.game.')) load(); }); // Another tab changed it.
+
+// After reloading, any tap gets the sound ready for a game that's still going on.
+document.addEventListener('click', () => { if (isRunning() && soundIsOn()) getSoundReady(); }, true);

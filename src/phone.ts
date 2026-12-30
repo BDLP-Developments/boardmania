@@ -9,13 +9,15 @@ interface KnownGroup {
   watching?: boolean;
 }
 
-type Kind = 'me' | 'guest' | 'phone' | 'table' | 'season' | 'replaced' | 'news' | 'theme' | 'timer';
+type Kind = 'me' | 'guest' | 'phone' | 'table' | 'season' | 'replaced' | 'news' | 'theme' | 'timer' | 'game';
 
 const unkept = new Map<string, string>(); // for when the browser won't keep it
 
 export function read(kind: Kind, id: string): string | null {
   const key = `boardmania.${kind}.${id}`;
-  try { return localStorage.getItem(key) || (unkept.get(key) ?? null); } catch { return unkept.get(key) ?? null; }
+  const newer = unkept.get(key); // What's saved can be from before the storage was full.
+  if (newer !== undefined) return newer;
+  try { return localStorage.getItem(key) || null; } catch { return null; }
 }
 
 /** Says whether it's still there after the page is closed. */
@@ -31,11 +33,14 @@ export function keep(kind: Kind, id: string, value: string): boolean {
   }
 }
 
-function drop(kind: Kind, id: string) {
+export function drop(kind: Kind, id: string) {
   const key = `boardmania.${kind}.${id}`;
   unkept.delete(key);
   try { localStorage.removeItem(key); } catch { /* Then it isn't there either. */ }
 }
+
+// Another tab did get to save it, so that one is newer. This has to hear it before anything that reads it again.
+window.addEventListener('storage', ({ key }) => { if (key === null) unkept.clear(); else unkept.delete(key); });
 
 // ---------- Groups this browser has opened ----------
 
@@ -91,7 +96,7 @@ export function newestLink(id: string): string {
 export function movePhone(from: string, to: string) {
   const mine = myGroups();
   if (mine.some(({ id }) => id === from)) saveMyGroups(mine.filter(({ id }) => id !== to).map(entry => (entry.id === from ? { ...entry, id: to } : entry)));
-  for (const kind of ['me', 'guest', 'table', 'phone', 'season'] as const) {
+  for (const kind of ['me', 'guest', 'table', 'phone', 'season', 'game'] as const) {
     const value = read(kind, from);
     if (value !== null) keep(kind, to, value);
     drop(kind, from);

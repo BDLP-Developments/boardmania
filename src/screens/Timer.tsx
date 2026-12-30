@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react';
 import { clock, inWords, LENGTHS } from '../countdown.ts';
+import { canTimeGames, useGameOn } from '../gameTimer.ts';
 import { Hourglass } from '../parts/Hourglass.tsx';
 import { Icon, Popup } from '../parts/Popup.tsx';
 import { closePopup, showScreen } from '../popups.ts';
 import { chooseLength, chooseSound, nextTurn, pauseTimer, startTimer, useTimer, watchTimer } from '../timer.ts';
+import { openTable } from './RoundTable.tsx';
 
 const openTimer = () => showScreen({ popup: 'turn-timer', title: 'timer-title', show: openTimer, first: true });
 
@@ -24,11 +26,12 @@ export function Timer() {
 }
 
 function TurnTimer() {
-  const { on, state, length, left, part, sound, turns } = useTimer();
+  const { on, state, length, left, part, turns } = useTimer();
   const [turnsDone, setTurnsDone] = useState(turns); // Or it would spin again after every other animation.
   const [said, say] = useState({ times: 0, words: '' });
   useEffect(watchTimer, []);
-  useEffect(() => { if (!on) closePopup('turn-timer'); }, [on]); // In another tab.
+  const gameOn = useGameOn();
+  useEffect(() => { if (!on || gameOn) closePopup('turn-timer'); }, [on, gameOn]); // In another tab.
 
   const sayStarted = (time: number) => say({ times: said.times + 1, words: `Started, ${inWords(time)}` });
   const turnOver = () => { nextTurn(); sayStarted(length * 1000); };
@@ -38,9 +41,7 @@ function TurnTimer() {
     <>
       <div className="timer-head">
         <h2 id="timer-title" tabIndex={-1}>Timer</h2>
-        <button id="timer-sound" className="icon-button" type="button" role="switch" aria-checked={sound} aria-label="Sound" title={sound ? 'Sound is on' : 'Sound is off'} onClick={() => chooseSound(!sound)}>
-          <Icon path={`M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z${sound ? 'M15.5 9.5q2 2.5 0 5M18.5 6.5q4.5 5.5 0 11' : 'M16 9.5l5 5M21 9.5l-5 5'}`} />
-        </button>
+        <SoundSwitch id="timer-sound" />
       </div>
       <div className={`turn ${state}`}>
         <button id="timer-turn" type="button" aria-label="Turn the hourglass over" onClick={turnOver}>
@@ -50,20 +51,37 @@ function TurnTimer() {
           {state === 'up' ? 'Time’s up!' : [...clock(left)].map((sign, at) => <span key={at} className={sign === ':' ? 'colon' : undefined}>{sign}</span>)}
         </p>
       </div>
-      <div className="kinds lengths" role="radiogroup" aria-label="How long a turn is">
-        {LENGTHS.map(seconds => (
-          <label key={seconds}>
-            <input type="radio" name="timer-length" aria-label={inWords(seconds * 1000)} checked={seconds === length} onChange={() => { chooseLength(seconds); if (state === 'running') sayStarted(seconds * 1000); }} />
-            <span aria-hidden="true"><b>{seconds < 60 ? seconds : seconds / 60}</b>{seconds < 60 ? 'sec' : 'min'}</span>
-          </label>
-        ))}
-      </div>
+      <SandLengths length={length} onChoose={seconds => { if (state === 'running') sayStarted(seconds * 1000); }} />
       <div className="timer-buttons">
         <button id="timer-start" className="button" type="button" onClick={state === 'running' ? pauseTimer : start}>{state === 'running' ? 'Pause' : 'Start'}</button>
         <button id="timer-next" className="button second" type="button" onClick={turnOver}>Next turn</button>
       </div>
+      {canTimeGames() && <button id="time-game" className="link edits" type="button" onClick={() => { closePopup('turn-timer'); openTable(); }}>Time a whole game</button>}
       {/* With another key it's new to a screen reader, also when the words are the same as last time. */}
       <p className="only-heard" role="status"><span key={state === 'up' ? 'up' : said.times}>{state === 'up' ? 'Time’s up!' : said.words}</span></p>
     </>
+  );
+}
+
+/** A timed game has both of these too. */
+export function SoundSwitch({ id }: { id: string }) {
+  const { sound } = useTimer();
+  return (
+    <button id={id} className="icon-button" type="button" role="switch" aria-checked={sound} aria-label="Sound" title={sound ? 'Sound is on' : 'Sound is off'} onClick={() => chooseSound(!sound)}>
+      <Icon path={`M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z${sound ? 'M15.5 9.5q2 2.5 0 5M18.5 6.5q4.5 5.5 0 11' : 'M16 9.5l5 5M21 9.5l-5 5'}`} />
+    </button>
+  );
+}
+
+export function SandLengths({ length, onChoose }: { length: number; onChoose?: (seconds: number) => void }) {
+  return (
+    <div className="kinds lengths" role="radiogroup" aria-label="How long a turn is">
+      {LENGTHS.map(seconds => (
+        <label key={seconds}>
+          <input type="radio" name="timer-length" aria-label={inWords(seconds * 1000)} checked={seconds === length} onChange={() => { chooseLength(seconds); onChoose?.(seconds); }} />
+          <span aria-hidden="true"><b>{seconds < 60 ? seconds : seconds / 60}</b>{seconds < 60 ? 'sec' : 'min'}</span>
+        </label>
+      ))}
+    </div>
   );
 }

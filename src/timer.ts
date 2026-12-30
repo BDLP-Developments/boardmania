@@ -1,6 +1,7 @@
 // The timer on this phone: running it, remembering it, its sound, and keeping the screen on. It's never sent anywhere.
 // What it looks like and where it opens are up to `screens/Timer.tsx`.
 
+import { askAgain, keepScreenOn } from './awake.ts';
 import { leftOf, paused, readCountdown, sensible, started, stateOf, turnedOver, withLength, type Countdown } from './countdown.ts';
 import { keep, read } from './phone.ts';
 import { getSoundReady, hasSound, ring, wakeSound } from './sound.ts';
@@ -28,6 +29,10 @@ const store = createStore({
 let watching = 0; // how many places have the timer itself on screen
 let next: number | undefined;
 
+let quiet = () => false;
+/** While a timed game runs in this page, that one makes the sound and keeps the screen on. */
+export const quietWhile = (isBusy: () => boolean) => { quiet = isBusy; };
+
 const isUp = () => store.get().on && stateOf(store.get().countdown, Date.now()) === 'up';
 
 /** Looks at the clock again, and does so once more when the next second starts, or at the end if nobody sees it. */
@@ -46,11 +51,12 @@ function look() {
     // A tab in the background comes a little later, so that the one they're looking at goes first.
     next = window.setTimeout(look, isSeen() ? left % 1000 || 1000 : left + 300);
   }
-  void keepScreenOn(watching > 0 && state === 'running' && isSeen());
+  void keepScreenOn('timer', watching > 0 && !quiet() && state === 'running' && isSeen());
 }
 
 /** The sound can be heard from the background, but a message would be gone before they're back. Other tabs may have done either. */
 function sayItsUp(now: number) {
+  if (quiet()) return;
   const { countdown, sound } = store.get();
   const saved = remembered();
   const { told, rung } = saved.endsAt === countdown.endsAt ? saved : countdown;
@@ -67,7 +73,7 @@ function sayItsUp(now: number) {
 const remember = (countdown: Countdown) => keep('timer', 'countdown', JSON.stringify(countdown));
 
 function change(countdown: Countdown) {
-  refused = false;
+  askAgain();
   remember(countdown);
   store.set({ countdown });
   look();
@@ -98,6 +104,16 @@ export function nextTurn() {
 
 export const chooseLength = (length: number) => change(withLength(store.get().countdown, length, Date.now()));
 
+/** For when a timed game takes over. */
+export function stopTimer() {
+  const { countdown } = store.get();
+  if (stateOf(countdown, Date.now()) !== 'ready') change({ length: countdown.length });
+}
+
+export const soundIsOn = () => store.get().sound;
+/** How long the sand runs, in seconds. A timed game uses the same. */
+export const sandLength = () => store.get().countdown.length;
+
 export function chooseSound(sound: boolean) {
   keep('timer', 'sound', sound ? 'on' : 'off');
   store.set({ sound });
@@ -107,7 +123,7 @@ export function chooseSound(sound: boolean) {
 /** For a part that shows the timer itself: the screen stays on meanwhile. Gives back what to do when it's gone. */
 export function watchTimer() {
   watching++;
-  refused = false;
+  askAgain();
   look();
   return () => {
     watching--;
@@ -127,37 +143,12 @@ export function useTimer() {
   return { on, state: stateOf(countdown, now), length: countdown.length, left, part: left / (countdown.length * 1000), sound, turns };
 }
 
-// ---------- Keeping the screen on ----------
-
-let wanted = false;
-let asking = false;
-let refused = false; // Then it isn't asked again until they do something with the timer, or come back.
-let lock: WakeLockSentinel | null = null;
-
-/** Not every browser can, and a phone that's low on power may refuse. */
-async function keepScreenOn(on: boolean) {
-  wanted = on;
-  if (!on) {
-    lock?.release().catch(() => {});
-    lock = null;
-  } else if (!asking && !refused && (!lock || lock.released)) {
-    asking = true;
-    try {
-      lock = await navigator.wakeLock.request('screen');
-      if (!wanted) void keepScreenOn(false); // It stopped meanwhile.
-    } catch {
-      refused = true; // Then it turns off like it always does.
-    }
-    asking = false;
-  }
-}
-
 // ---------- Coming back ----------
 
 /** Also when they leave: then the screen may turn off, and nothing has to be drawn. */
 function comeBack() {
   if (isSeen() && store.get().sound) wakeSound();
-  refused = false;
+  askAgain();
   look();
 }
 

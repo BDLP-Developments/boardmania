@@ -16,7 +16,9 @@ The page is drawn with [React](https://react.dev). There's no router and no othe
 | `public/theme.js`, `src/theme.ts` | Light or dark. The first is a small file of its own that puts the colors on before anything is drawn. The second keeps what someone chose. |
 | `src/phone.ts` | What this phone remembers. Don't rename what it saves: people would lose their groups. |
 | `src/timer.ts`, `src/countdown.ts`, `src/sound.ts` | The timer: running it, its rules, and its sound. `src/screens/Timer.tsx` draws it. |
-| `src/timedGame.ts` | The rules of a timed game: whose turn it is, how long each took, and what to save. No screen uses it yet. |
+| `src/timedGame.ts`, `src/roundTable.ts` | The rules of a timed game: whose turn it is and how long each took, and where everyone sits at the table. |
+| `src/gameTimer.ts`, `src/drag.ts` | Keeping a timed game going on this phone, and dragging the pieces. `src/screens/RoundTable.tsx` draws it. Until it can be logged, only an address with `&timed` at the end shows the way in. |
+| `src/awake.ts` | Keeping the screen on, for both timers. |
 | `src/keyboard.ts`, `src/toast.ts` | Room for a phone's keyboard, and the short messages over the page. |
 
 ## The parts of a screen
