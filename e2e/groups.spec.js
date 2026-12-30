@@ -1,6 +1,8 @@
 const jsQR = require('jsqr');
 const { test, expect, GAMES, open, popup, said } = require('./app');
 
+test.use({ deviceScaleFactor: 2 }); // As sharp as a phone. With fewer pixels, jsQR sometimes takes part of a code for one of its corners.
+
 test('starting a group, and opening it again from the start page', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('button', { name: 'Start a group' }).click();
@@ -103,11 +105,12 @@ test('inviting friends, and replacing a leaked link', async ({ page, phone, newG
   await expect(stranger.getByRole('heading', { name: 'We can’t find that group' })).toBeVisible();
 });
 
-// Reads a code the way a camera would: from a picture of the whole screen.
+// Reads a code the way a camera would: from a picture of the pop-up it's in, so the code has to stand out from what's around it.
+// The link is covered, because jsQR sometimes takes a few of its letters for a corner of the code.
 async function scan(page, ignore) {
   ignore.push(/Refused to apply a stylesheet/); // Playwright adds one for a picture in WebKit, and the security headers refuse it.
   await expect(page.getByRole('img', { name: /^Code for/ })).toBeInViewport({ ratio: 1 });
-  const picture = (await page.screenshot()).toString('base64');
+  const picture = (await page.getByRole('dialog').screenshot({ mask: [page.getByLabel('Group link')] })).toString('base64');
   const { pixels, width, height } = await page.evaluate(async base64 => {
     const bytes = Uint8Array.from(atob(base64), letter => letter.charCodeAt(0));
     const image = await createImageBitmap(new Blob([bytes], { type: 'image/png' }));
