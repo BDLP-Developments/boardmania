@@ -88,6 +88,7 @@ export function createDrag(box: HTMLElement, spot: HTMLElement, actions: Actions
   let frame = 0;
   let last = 0;
   let droppedAt = -Infinity;
+  let dragger: number | null = null; // The finger of the last drag, until it's lifted. That's never a tap, also if the drag was broken off.
 
   // ---------- The springs ----------
 
@@ -229,6 +230,7 @@ export function createDrag(box: HTMLElement, spot: HTMLElement, actions: Actions
   function down(event: PointerEvent) {
     const node = nodeOf(event);
     const piece = node && pieces.get(node.dataset.name!);
+    if (event.isPrimary && !held) dragger = null; // No other finger is down, so that one was lifted somewhere else.
     if (!piece || held || event.button || !seats || !actions.canMove()) return;
     const { left, top } = box.getBoundingClientRect();
     const finger = { x: event.clientX - left, y: event.clientY - top };
@@ -253,6 +255,7 @@ export function createDrag(box: HTMLElement, spot: HTMLElement, actions: Actions
       held.behind = { x: finger.x - grip.x - piece.drawn.x, y: finger.y - grip.y - piece.drawn.y };
       const from = order.indexOf(piece.name);
       Object.assign(held, { dragging: true, from, seat: from, order });
+      dragger = held.pointer;
       piece.scaleGoal = Math.max(piece.rest, 1) * 1.16;
       land(piece, false);
       piece.node.toggleAttribute('data-held', true);
@@ -265,6 +268,7 @@ export function createDrag(box: HTMLElement, spot: HTMLElement, actions: Actions
   }
 
   function up(event: PointerEvent) {
+    if (event.pointerId === dragger) [dragger, droppedAt] = [null, performance.now()];
     if (!held || event.pointerId !== held.pointer) return;
     if (!held.dragging) return letGo();
     aim(held);
@@ -276,7 +280,6 @@ export function createDrag(box: HTMLElement, spot: HTMLElement, actions: Actions
     const pace = passed > 0 && event.timeStamp - final.time < 60 ? 1000 / passed : 0;
     const thrown = (far: number) => Math.max(-FASTEST, Math.min(FASTEST, far * pace * .6)); // It keeps some of the finger's speed.
     letGo();
-    droppedAt = performance.now();
     reseat(piece, next.indexOf(piece.name), from);
     Object.assign(piece, { xSpeed: thrown(final.x - first.x), ySpeed: thrown(final.y - first.y) });
     land(piece, true);
@@ -308,7 +311,8 @@ export function createDrag(box: HTMLElement, spot: HTMLElement, actions: Actions
   listen('dragstart', event => event.preventDefault());
   listen('click', event => {
     const node = nodeOf(event);
-    if (node && !(event.detail && performance.now() - droppedAt < 120)) actions.onTap(node.dataset.name!); // Or it was the end of a drag.
+    if (!node || (event.detail && (dragger !== null || performance.now() - droppedAt < 120))) return; // It was the end of a drag, or another finger during one.
+    actions.onTap(node.dataset.name!);
   });
   listen('keydown', event => {
     const by = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[event.key];
@@ -316,6 +320,7 @@ export function createDrag(box: HTMLElement, spot: HTMLElement, actions: Actions
     if (!by || !node || held || !seats || !actions.canMove()) return;
     event.preventDefault();
     const { count, around } = seats;
+    if (count < 2) return;
     const from = order.indexOf(node.dataset.name!);
     const to = (from + by + count) % count;
     if (around || to === from + by) actions.onOrder(moved(order, from, to, around), node.dataset.name!);
@@ -324,8 +329,9 @@ export function createDrag(box: HTMLElement, spot: HTMLElement, actions: Actions
   return {
     /** Follows what's drawn now: who sits where, and where the seats are. */
     follow(names: string[], place: Seats, { now, from }: Look) {
-      const moves = held?.dragging && held.piece.node.isConnected && [...names].sort().join('\n') === [...order].sort().join('\n');
-      if (held && !moves && (held.dragging || !held.piece.node.isConnected)) letGo(); // Someone left, or has another name.
+      const moves = held?.dragging && actions.canMove() && held.piece.node.isConnected && [...names].sort().join('\n') === [...order].sort().join('\n');
+      const brokenOff = held?.dragging && !moves ? held.piece : null; // Someone left, has another name, or ended the game.
+      if (brokenOff || (held && !held.piece.node.isConnected)) letGo();
       const before = seats;
       const isSame = before && before.count === place.count && before.width === place.width && before.top.height === place.top.height && before.top.y === place.top.y;
       if (!isSame) seats = place;
@@ -352,7 +358,7 @@ export function createDrag(box: HTMLElement, spot: HTMLElement, actions: Actions
           }
         } else if (held?.piece === piece && held.dragging) {
           // It's on the finger.
-        } else if (!isSame) reseat(piece, seat, piece.drawn);
+        } else if (!isSame || piece === brokenOff) reseat(piece, seat, piece.drawn);
         else if (!moves && piece.seat !== seat) send(piece, seat);
         piece.rest = rest;
         if (held?.piece !== piece) piece.scaleGoal = rest;

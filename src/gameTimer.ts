@@ -4,7 +4,7 @@
 import { askAgain, keepScreenOn } from './awake.ts';
 import { isOpen, onEnter, onGroupChange, page, theGroupId, watching } from './group.ts';
 import { dealToNewNames } from './parts/pieces.tsx';
-import { drop, keep, newestLink, read } from './phone.ts';
+import { drop, keep, myGroups, newestLink, read } from './phone.ts';
 import { NOTHING, readTable, renamed, savedTable, withNewNames, type OnTable, type Setup } from './roundTable.ts';
 import { getSoundReady, hasSound, ring } from './sound.ts';
 import { eveningAt, playersOf, same } from './stats.ts';
@@ -34,7 +34,8 @@ const isRunning = () => store.get().game?.since !== undefined && isHere();
 /** The link it's kept under. Another tab may have replaced this one's link and moved everything already. */
 function place(): string {
   const newest = newestLink(theGroupId());
-  return read('game', newest) === null ? theGroupId() : newest;
+  const hasMoved = read('game', newest) !== null || myGroups().some(({ id }) => id === newest);
+  return hasMoved ? newest : theGroupId();
 }
 
 function remember() {

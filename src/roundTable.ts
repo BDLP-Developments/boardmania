@@ -8,7 +8,9 @@ import type { Group } from './types.ts';
 // ---------- The seats ----------
 
 export const MOST_AROUND = 8; // With more people than this, the pieces stand in rows under the table.
-const COLUMNS = 5;
+const COLUMNS = [5, 6, 7]; // More of them only if the pieces would get too small.
+const SMALL = 28;
+const SMALLEST = 24;
 
 export interface Point { x: number; y: number }
 
@@ -63,8 +65,8 @@ function edgeOf(middle: Point, wide: number, high: number, bend: number): Seats[
   };
 }
 
-/** Where this many people sit on a screen this wide, between two heights. */
-export function seatsFor(count: number, width: number, top: number, bottom: number): Seats {
+/** Where this many people sit on a screen this wide, between two heights. `least` is how high a table above rows has to be. */
+export function seatsFor(count: number, width: number, top: number, bottom: number, least = 44): Seats {
   const height = bottom - top;
   if (count <= MOST_AROUND) {
     const size = count > 6 || width < 340 ? 56 : 62;
@@ -81,13 +83,18 @@ export function seatsFor(count: number, width: number, top: number, bottom: numb
   }
   const all = Math.min(width, 620);
   const left = (width - all) / 2;
-  const cell = (all - 20) / COLUMNS;
-  const rows = Math.ceil(count / COLUMNS);
-  // The table gets enough room for the hourglass, unless the rows would run into each other.
-  const line = Math.max(Math.min(78, (height - 140) / rows), Math.min(60, (height - 64) / rows));
-  const size = Math.min(44, line - 27); // Leaves room for a name below it.
+  const ways = COLUMNS.map(columns => {
+    const cell = (all - 20) / columns;
+    const rows = Math.ceil(count / columns);
+    // The table gets enough room for the hourglass, unless the rows would run into each other.
+    const line = Math.max(Math.min(78, (height - 140) / rows), Math.min(60, (height - 20 - least) / rows));
+    return { columns, cell, rows, line, size: Math.min(44, line - 27, cell - 6) }; // Leaves room for a name below it.
+  });
+  const best = ways.find(({ size }) => size >= SMALL) ?? ways.reduce((one, other) => (other.size > one.size ? other : one));
+  const { columns, cell, rows, line } = best;
+  const size = Math.max(SMALLEST, best.size);
   const from = bottom - rows * line;
-  const seat = (at: number) => ({ x: left + 10 + cell * (at % COLUMNS + .5), y: from + line * Math.floor(at / COLUMNS) + size / 2 + 6 });
+  const seat = (at: number) => ({ x: left + 10 + cell * (at % columns + .5), y: from + line * Math.floor(at / columns) + size / 2 + 6 });
   return {
     around: false, count, width, size, near: 80, name: cell - 4, seat, along: part => seat(Math.round(part * count) % count),
     top: { x: left + 14, y: top + 4, width: all - 28, height: from - top - 20, room: all - 170, round: '28px' },

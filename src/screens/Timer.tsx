@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { clock, inWords, LENGTHS } from '../countdown.ts';
-import { canTimeGames } from '../gameTimer.ts';
+import { canTimeGames, useGameOn } from '../gameTimer.ts';
 import { Hourglass } from '../parts/Hourglass.tsx';
 import { Icon, Popup } from '../parts/Popup.tsx';
 import { closePopup, showScreen } from '../popups.ts';
@@ -30,7 +30,8 @@ function TurnTimer() {
   const [turnsDone, setTurnsDone] = useState(turns); // Or it would spin again after every other animation.
   const [said, say] = useState({ times: 0, words: '' });
   useEffect(watchTimer, []);
-  useEffect(() => { if (!on) closePopup('turn-timer'); }, [on]); // In another tab.
+  const gameOn = useGameOn();
+  useEffect(() => { if (!on || gameOn) closePopup('turn-timer'); }, [on, gameOn]); // In another tab.
 
   const sayStarted = (time: number) => say({ times: said.times + 1, words: `Started, ${inWords(time)}` });
   const turnOver = () => { nextTurn(); sayStarted(length * 1000); };

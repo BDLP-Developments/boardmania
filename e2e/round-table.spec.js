@@ -7,6 +7,14 @@ const button = (page, name) => table(page).getByRole('button', { name, exact: ty
 const heading = (page, name) => expect(table(page).getByRole('heading', { name })).toBeVisible();
 const back = page => page.getByRole('button', { name: /^Back to Azul/ });
 const seats = page => page.evaluate(() => JSON.parse(localStorage.getItem(`boardmania.game.${new URLSearchParams(location.search).get('group')}`))?.game.order);
+/** What another tab would do to the game, or to what they've chosen. */
+const elsewhere = (page, change) => page.evaluate(`{
+  const key = Object.keys(localStorage).find(name => name.startsWith('boardmania.game.'));
+  const table = JSON.parse(localStorage.getItem(key));
+  (${change})(table);
+  localStorage.setItem(key, JSON.stringify(table));
+  dispatchEvent(new StorageEvent('storage', { key }));
+}`);
 const later = async (page, seconds) => { await at(page, seconds); await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange'))); };
 
 async function setTable(page, group, { names = ['Alex', 'Sam', 'Kim'], start = true } = {}) {
@@ -24,7 +32,10 @@ test('a game from setting the table to the end, also after reloading', async ({ 
   const group = await newGroup({ plays: GAMES });
   const changes = [];
   page.on('request', request => { if (request.method() !== 'GET') changes.push(request.url()); });
-  await setTable(page, group, { names: ['Alex', 'Sam'], start: false });
+  await setTable(page, group, { names: ['Alex'], start: false });
+  await button(page, 'Alex, tap to take them off').press('ArrowRight');
+  await expect(table(page).getByRole('status').first()).toHaveText('Alex sits down'); // Alone, there's nowhere to go.
+  await button(page, 'Sam is playing').click();
   await button(page, 'Someone new').click();
   const card = popup(page, 'Someone new');
   await card.getByRole('textbox', { name: 'Name' }).fill('Zed');
@@ -46,8 +57,12 @@ test('a game from setting the table to the end, also after reloading', async ({ 
   await later(page, 85);
   await expect(page.locator('#turn-left')).toHaveText('+0:05');
   await button(page, 'Skip Zed').click();
-  await page.getByRole('button', { name: 'Zed is out' }).click();
+  await page.getByRole('button', { name: 'They’re out' }).click();
+  await page.evaluate(() => { window.really = Storage.prototype.setItem; Storage.prototype.setItem = () => { throw new DOMException('Full', 'QuotaExceededError'); }; });
   await button(page, 'End Sam’s turn. Then Alex').click(); // Past Zed.
+  await later(page, 85); // They were in another app, and the phone was too full to save the turn.
+  await expect(button(page, 'End Alex’s turn. Then Sam')).toBeVisible();
+  await page.evaluate(() => { Storage.prototype.setItem = window.really; });
   await button(page, 'Undo the last turn').click();
   await button(page, 'Pause').click();
   await later(page, 900);
@@ -97,6 +112,21 @@ test('a piece moves to another seat by dragging, with the keys or in the list, a
   await expect.poll(async () => Math.hypot(...(await middle('Sam')).map((at, axis) => at - kim[axis]))).toBeLessThan(2);
   expect(await seats(page)).toEqual(['Alex', 'Kim', 'Sam']);
 
+  await drag('Sam', [195, 390]);
+  await button(page, 'Kim, give them the turn').dispatchEvent('click', { detail: 1 }); // Another finger.
+  await elsewhere(page, table => { table.game.order[1] = 'Kimberly'; });
+  await expect(button(page, 'Kimberly, give them the turn')).toBeVisible();
+  await expect(table(page).locator('[data-held]')).toHaveCount(0); // Broken off, and lifting the finger isn't a tap.
+  await page.mouse.up();
+  await expect(button(page, 'End Alex’s turn. Then Kimberly')).toBeVisible();
+  await elsewhere(page, table => { table.game.order[1] = 'Kim'; });
+  await expect.poll(async () => Math.hypot(...(await middle('Sam')).map((at, axis) => at - kim[axis]))).toBeLessThan(2);
+  await drag('Sam', [195, 390]);
+  await elsewhere(page, table => { table.game.ended = 'running'; });
+  await expect(table(page).locator('[data-held]')).toHaveCount(0);
+  await page.mouse.up();
+  await button(page, 'Keep playing').click();
+
   await button(page, 'Kim, give them the turn').focus();
   await page.keyboard.press('ArrowRight');
   await expect.poll(() => seats(page)).toEqual(['Alex', 'Sam', 'Kim']);
@@ -104,6 +134,10 @@ test('a piece moves to another seat by dragging, with the keys or in the list, a
   const list = popup(page, 'Who goes after who?');
   await list.getByRole('button', { name: 'Move Alex down' }).click();
   await expect(list.getByRole('listitem')).toHaveText([/Sam/, /Alex/, /Kim/]);
+  const said = await list.getByRole('status').locator('span').elementHandle();
+  await list.getByRole('button', { name: 'Move Alex up' }).click();
+  await list.getByRole('button', { name: 'Move Alex down' }).click();
+  expect(await said.evaluate(words => words.isConnected)).toBe(false); // The same words again are new to a screen reader.
   await list.getByRole('button', { name: 'Close' }).click();
   await expect(button(page, 'End Alex’s turn. Then Kim')).toBeVisible();
 });
@@ -113,9 +147,11 @@ test('a second tab follows, through a new name and a new link, and only one make
   const other = await context.newPage();
   await other.clock.setFixedTime(NOW);
   for (const tab of [page, other]) await notice(tab);
-  await setTable(page, group);
+  await setTable(page, group, { start: false });
   await open(other, group);
-  await back(other).click();
+  await opener(other).click();
+  await button(page, 'Start playing').click();
+  await back(other).click(); // The hourglass there has closed.
   await button(other, 'End Alex’s turn. Then Sam').click();
   await expect(button(page, 'End Sam’s turn. Then Kim')).toBeVisible();
   await expect.poll(async () => (await noticed(page)).awake).toBe(1);
@@ -142,7 +178,30 @@ test('a second tab follows, through a new name and a new link, and only one make
   await expect(back(page)).toHaveAccessibleName('Back to Azul, Samuel’s turn');
   await button(other, 'End Samuel’s turn. Then Kim').click();
   await expect(back(page)).toHaveAccessibleName('Back to Azul, Kim’s turn');
+  await button(other, 'End the game').click();
+  await button(other, 'Don’t keep this game').click();
+  await expect(opener(page)).toBeVisible();
+  await other.getByRole('button', { name: 'Bring it back' }).click(); // Also with the old link still in that tab.
+  await expect(back(page)).toHaveAccessibleName('Back to Azul, which has ended');
   await other.close();
+});
+
+test('on a small phone everything fits, and a message covers no piece and no button', async ({ page, newGroup }) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  await setTable(page, await newGroup({ plays: GAMES }));
+  const boxes = parts => table(page).locator(parts).evaluateAll(all => all.map(part => part.getBoundingClientRect()).map(({ left, right, top, bottom }) => ({ left, right, top, bottom })));
+  for (const count of [8, 12, 20]) {
+    await elsewhere(page, `({ game }) => { game.order = Array.from({ length: ${count} }, (_, at) => 'Anne-Sophie van Dijk ' + at); game.who = game.order[0]; game.past = []; }`);
+    await expect(table(page).locator('.token')).toHaveCount(count);
+    await button(page, 'Skip Anne-Sophie van Dijk 0').click();
+    await expect.poll(async () => (await boxes('#toast'))[0].top).toBe(10);
+    const [message] = await boxes('#toast');
+    for (const { left, right, top, bottom } of await boxes(count > 8 ? '.disc, .tabletop, .dock, .close' : '.disc, .dock, .close')) {
+      expect(left >= message.right || right <= message.left || top >= message.bottom || bottom <= message.top, `${count} people`).toBe(true);
+    }
+    const [top] = await boxes('.tabletop');
+    for (const words of await boxes('.tabletop strong, .tabletop small, .turn-left')) expect(words.top >= top.top + 6 && words.bottom <= top.bottom - 6, `${count} people`).toBe(true);
+  }
 });
 
 test('there’s no way in yet, and never with a link to just watch', async ({ page, newGroup }) => {

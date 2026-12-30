@@ -18,14 +18,16 @@ test('around the table the others make room along the short way, and in rows alo
 });
 
 test('every piece has a seat on the screen, and no two overlap', () => {
-  for (const [width, top, bottom] of [[320, 122, 412], [390, 122, 625], [390, 66, 710], [1280, 66, 680]]) {
+  for (const [width, top, bottom] of [[320, 122, 326], [347, 122, 321], [320, 122, 412], [390, 122, 625], [390, 66, 710], [1280, 66, 680]]) {
     for (let count = 1; count <= 20; count++) {
       const seats = rules.seatsFor(count, width, top, bottom);
       const at = Array.from({ length: count }, (_, seat) => seats.seat(seat));
       const what = `${count} people at ${width}`;
       for (const { x, y } of at) assert.ok(x >= seats.size / 2 && x <= width - seats.size / 2 && y >= top + seats.size / 2 && y <= bottom - seats.size / 2, what);
       for (const [one, a] of at.entries()) for (const b of at.slice(one + 1)) assert.ok(Math.hypot(a.x - b.x, a.y - b.y) > seats.size, what);
+      if (!seats.around) for (const { y } of at) assert.ok(y === at[0].y || y - at[0].y >= seats.size + 19, what); // Room for the names.
       assert.equal(seats.around, count <= 8, what);
+      assert.ok(seats.size >= 24 && seats.top.height >= 44, what);
     }
   }
 });

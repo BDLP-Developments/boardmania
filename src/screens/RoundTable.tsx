@@ -73,11 +73,20 @@ const newPlace = (order: string[], name: string) => `${name} now goes after ${or
 /** On a small phone, everything on the table has to be smaller to stay clear of the pieces. */
 const isShort = ({ around, height }: TableTop & { around: boolean }) => height < (around ? 300 : 130);
 
+/** With more than 8 people on a short screen, there's only room for two lines on the table. */
+const isFlat = ({ around, height }: TableTop & { around: boolean }) => !around && height < 100;
+
+/** Words for a screen reader. With another key they're new to it, also when they're the same as last time. */
+function useSaid() {
+  const [said, setSaid] = useState({ times: 0, words: '' });
+  const say = (words: string) => setSaid(({ times }) => ({ times: times + 1, words }));
+  return { say, said: <p className="only-heard" role="status"><span key={said.times}>{said.words}</span></p> };
+}
+
 function WholeTable() {
   const { game, setup, turns } = useTable();
   page.use(); // Pieces, and the font may only have loaded since.
-  const [said, setSaid] = useState({ times: 0, words: '' });
-  const say = (words: string) => setSaid(({ times }) => ({ times: times + 1, words }));
+  const { say, said } = useSaid();
   const [, redraw] = useState(0);
   const [top, setTop] = useState<TableTop & { around: boolean }>();
   const [listed, setListed] = useState<string[]>([]);
@@ -116,7 +125,7 @@ function WholeTable() {
     const { offsetLeft, offsetTop } = dock.current!;
     const isBeside = offsetLeft > clientWidth / 2; // On a phone that's held sideways.
     const width = isBeside ? offsetLeft : clientWidth;
-    const seats = seatsFor(order.length, width, mode === 'set' ? 122 : 66, isBeside ? clientHeight - 10 : offsetTop - 6);
+    const seats = seatsFor(order.length, width, mode === 'set' ? 122 : 66, isBeside ? clientHeight - 10 : offsetTop - 6, mode === 'set' ? 44 : 60);
     drag.current.follow(order, seats, { now, from: cameFrom.current });
     cameFrom.current = undefined;
     // Words on the table stay clear of the names next to it.
@@ -179,7 +188,7 @@ function WholeTable() {
     if (nextOf(theTable().game!) === who) return toast(`${who} is the only one left.`);
     play(skipped);
     sayTurn();
-    toast(`${who} was skipped.`, { label: `${who} is out`, onClick: () => {
+    toast(`${who} was skipped.`, { label: 'They’re out', onClick: () => {
       if (play((game, time) => takenOut(game, who, time))) toast(`${who} is out. Tap their piece to bring them back.`);
     } });
   }
@@ -250,7 +259,7 @@ function WholeTable() {
       <button
         ref={middle}
         id="round-table-middle"
-        className={`tabletop${top && !top.around ? ' wide' : ''}${top && isShort(top) ? ' short' : ''}`}
+        className={`tabletop${top && !top.around ? ' wide' : ''}${top && isShort(top) ? ' short' : ''}${top && isFlat(top) ? ' flat' : ''}`}
         type="button"
         disabled={mode === 'end' || (mode === 'set' && !enough)}
         aria-label={middleLabel}
@@ -284,8 +293,7 @@ function WholeTable() {
           </button>
         ))}
       </div>
-      {/* With another key it's new to a screen reader, also when the words are the same as last time. */}
-      <p className="only-heard" role="status"><span key={said.times}>{said.words}</span></p>
+      {said}
     </div>
   );
 }
@@ -327,10 +335,10 @@ function Turn({ top, turns }: { top: TableTop & { around: boolean }; turns: numb
   const longest = Math.max(...nameWords(who).map(word => [...word].length));
   return (
     <span className={`sand-side${isPaused ? ' paused' : isUp ? ' up' : ''}`}>
-      {!(top.around && top.height < 240) && <span ref={glass}><LayeredHourglass part={Math.max(0, 1 - spent / (length * 1000))} running={!isPaused && !isUp} height={isShort(top) ? 46 : Math.max(56, Math.min(98, top.height - (top.around ? 190 : 40)))} /></span>}
+      {!(top.around && top.height < 240) && !isFlat(top) && <span ref={glass}><LayeredHourglass part={Math.max(0, 1 - spent / (length * 1000))} running={!isPaused && !isUp} height={isShort(top) ? 46 : Math.max(56, Math.min(98, top.height - (top.around ? 190 : 40)))} /></span>}
       <span className="turn-words">
         <span id="turn-left" className="turn-left">{sandLeft(spent, length)}</span>
-        <strong style={{ fontSize: Math.min(23, Math.floor(top.room / longest / .62)) }}>{who}</strong>
+        <strong style={{ fontSize: Math.min(isShort(top) ? 19 : 23, Math.floor(top.room / longest / .62)) }}>{who}</strong>
         <small>{isPaused ? 'Paused. Tap to go on' : top.room < 150 || isShort(top) ? `Then ${nextOf(game!)}` : `Tap when done. Then ${nextOf(game!)}`}</small>
       </span>
     </span>
@@ -466,7 +474,7 @@ export function TableOrder() {
 function Order() {
   const { game, setup } = useTable();
   const { length } = useTimer();
-  const [said, say] = useState('');
+  const { say, said } = useSaid();
   const order = game?.order ?? setup.order;
   const isOver = !order.length || Boolean(game?.ended);
   useEffect(() => { if (isOver && isOnScreen('table-order')) closePopup('table-order'); }, [isOver]); // In another tab.
@@ -489,7 +497,7 @@ function Order() {
       </ol>
       <div className="sand-head"><h3>Sand for each turn</h3><SoundSwitch id="table-sound" /></div>
       <SandLengths length={length} />
-      <p className="only-heard" role="status">{said}</p>
+      {said}
     </>
   );
 }
