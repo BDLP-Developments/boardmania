@@ -1,7 +1,7 @@
 name: Screens
 
-# The screen tests, spread over five machines that run at the same time. test.yml starts it and says
-# whether they all passed. WebKit has most of the tests, so it gets four of the machines.
+# The screen tests, spread over five machines that run at the same time, for test.yml and deploy.yml.
+# WebKit has most of the tests, so it gets four of the machines.
 on:
   workflow_call:
 
