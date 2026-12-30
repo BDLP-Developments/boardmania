@@ -6,7 +6,7 @@ const timed = require('../src/timedGame.ts');
 const NOW = Date.parse('2026-02-28T20:00:00Z');
 const EVENING = '2026-02-28';
 const order = ['Mira', 'Otis', 'Juno', 'Wren', 'Felix'];
-const empty = { setup: rules.NOTHING, game: null, seen: [], seenGame: '', rung: 0 };
+const empty = { setup: rules.NOTHING, game: null, seen: [], seenGame: '', rung: 0, log: null };
 
 test('around the table the others make room along the short way, and in rows along the line', () => {
   assert.deepEqual(rules.moved(order, 0, 1, true), ['Otis', 'Mira', 'Juno', 'Wren', 'Felix']);
@@ -38,13 +38,24 @@ test('a phone gets back the game or what they had chosen, but only the same even
   assert.deepEqual(rules.readTable(rules.savedTable(ready, EVENING), EVENING, NOW), ready);
   assert.deepEqual(rules.readTable(rules.savedTable(ready, EVENING), '2026-03-01', NOW).setup, rules.NOTHING);
 
-  const playing = { ...ready, setup: rules.NOTHING, game: timed.begun('Azul', order, 'Mira', NOW), rung: NOW - 5 };
+  const playing = { ...ready, setup: rules.NOTHING, game: timed.begun('Azul', order, 'Mira', NOW), rung: NOW - 5, log: { id: 'a1'.repeat(12), sent: true } };
   assert.deepEqual(rules.readTable(rules.savedTable(playing, EVENING), '2026-03-09', NOW), playing);
   for (const saved of [null, '', 'lots', '7', '[]', '{"game":{"game":"Azul"}}', `{"evening":"${EVENING}","setup":7,"seen":"x","rung":"y"}`]) {
     assert.deepEqual(rules.readTable(saved, EVENING, NOW), empty, saved);
   }
   const odd = { evening: EVENING, setup: { game: 7, order: ['Mira', 'mira', '', 9], first: null, guests: {} }, seen: [['Mira', 'a1'], 7] };
   assert.deepEqual(rules.readTable(JSON.stringify(odd), EVENING, NOW), { ...empty, setup: { ...rules.NOTHING, order: ['mira'] } });
+});
+
+test('a phone only forgets a game once the group has it, just as it was sent', () => {
+  const id = 'a1'.repeat(12);
+  const game = timed.ended(timed.begun('Azul', order, 'Mira', NOW), NOW + 9000);
+  const has = (table, plays = [{ id }]) => rules.isLogged({ ...empty, game, log: { id, sent: true }, ...table }, { plays });
+  assert.equal(has({}), true);
+  assert.equal(has({}, [{ id: 'b2' }]), false);
+  assert.equal(has({ log: { id, sent: false } }), false); // They changed something after it was sent.
+  assert.equal(has({ game: timed.reopened(game, NOW + 9000) }), false);
+  assert.equal(has({ log: null }), false);
 });
 
 test('someone who gets another name keeps their seat and their turns', () => {

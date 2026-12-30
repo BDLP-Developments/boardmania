@@ -1,7 +1,7 @@
-const { test, expect, GAMES, open, popup } = require('./app');
+const { test, expect, GAMES, open, popup, said, tapTile } = require('./app');
 const { NOW, at, opener, timer, notice, noticed } = require('./timer');
 
-// Alex, Sam and Kim know Azul. The way in is still hidden, so each phone opens the page once with "&timed" at the end.
+// Alex, Sam and Kim know Azul.
 const table = page => page.locator('#round-table');
 const button = (page, name) => table(page).getByRole('button', { name, exact: typeof name === 'string' });
 const heading = (page, name) => expect(table(page).getByRole('heading', { name })).toBeVisible();
@@ -19,7 +19,7 @@ const later = async (page, seconds) => { await at(page, seconds); await page.eva
 
 async function setTable(page, group, { names = ['Alex', 'Sam', 'Kim'], start = true } = {}) {
   await page.addInitScript(() => { if (location.protocol !== 'about:') localStorage.setItem('boardmania.timer.on', 'yes'); });
-  await page.goto(`/?group=${group.id}&timed`);
+  await page.goto(`/?group=${group.id}`);
   await opener(page).click();
   await timer(page).getByRole('button', { name: 'Time a whole game' }).click();
   await heading(page, 'Set the table');
@@ -28,7 +28,8 @@ async function setTable(page, group, { names = ['Alex', 'Sam', 'Kim'], start = t
   if (start) await button(page, 'Start playing').click();
 }
 
-test('a game from setting the table to the end, also after reloading', async ({ page, newGroup }) => {
+test('a game from setting the table to logging it with the times, whatever goes wrong', async ({ page, newGroup, ignore }) => {
+  ignore.push(/Failed to load resource/);
   const group = await newGroup({ plays: GAMES });
   const changes = [];
   page.on('request', request => { if (request.method() !== 'GET') changes.push(request.url()); });
@@ -78,11 +79,47 @@ test('a game from setting the table to the end, also after reloading', async ({ 
 
   await button(page, 'Back').click(); // The X goes back to the game first.
   await button(page, 'End the game').click();
-  await button(page, 'Don’t keep this game').click();
+  await button(page, 'Don’t keep it').click();
   await expect(opener(page)).toBeVisible();
   await page.getByRole('button', { name: 'Bring it back' }).click();
   await expect(back(page)).toHaveAccessibleName('Back to Azul, which has ended');
-  expect(changes).toEqual([]); // It all stays on this phone.
+  expect(changes).toEqual([]); // Until here it all stays on this phone.
+
+  await back(page).click();
+  const last = table(page).getByRole('checkbox', { name: 'Sam’s last turn, 30 sec' });
+  await last.uncheck();
+  await expect(button(page, 'Sam, no turns')).toBeVisible();
+  await last.check();
+  await button(page, '1 skipped turn').click();
+  await table(page).getByRole('checkbox', { name: 'Zed’s skipped turn, 1:05 min' }).check();
+  const winner = popup(page, 'Who won Azul?');
+  const logIt = async () => {
+    await button(page, 'Log this game').click();
+    await expect(winner.getByRole('listitem').filter({ hasText: 'a turn' })).toHaveText(['Sam30 seconds a turn', 'Alex20 seconds a turn', 'Zed1 minute 5 seconds a turn']);
+  };
+  await logIt();
+  await winner.getByRole('button', { name: 'Back' }).click(); // To the table, where it still is.
+  await table(page).getByRole('button', { name: 'Close' }).click();
+  await back(page).click(); // Closing it didn't start the clock again.
+  const save = async () => {
+    await logIt();
+    await tapTile(winner, 'Zed');
+    await winner.getByRole('button', { name: 'Save game' }).click();
+    await popup(page, 'Who are you?').getByRole('button', { name: 'Not now' }).click();
+    await expect(winner.getByRole('alert')).toContainText('Can’t reach Boardmania.');
+    await page.reload();
+  };
+  await page.route('**/plays', route => route.abort());
+  await save();
+  await back(page).click(); // It wasn't saved, so it's still there to try again.
+  await page.unroute('**/plays');
+  await page.route('**/plays', async route => { await route.fetch(); await route.abort(); });
+  await save();
+  await said(page, 'Azul is in the books.'); // Only the answer got lost, so there's nothing left to log.
+  await expect(opener(page)).toBeVisible();
+  const [play, ...others] = (await group.read()).plays.filter(({ players }) => players.includes('Zed'));
+  expect(others).toEqual([]);
+  expect(play).toMatchObject({ game: 'Azul', players: ['Sam', 'Alex', 'Zed'], times: [{ ms: 30000, turns: 1 }, { ms: 20000, turns: 1 }, { ms: 65000, turns: 1 }] });
 });
 
 test('a piece moves to another seat by dragging, with the keys or in the list, and the turn stays', async ({ page, newGroup }) => {
@@ -179,7 +216,7 @@ test('a second tab follows, through a new name and a new link, and only one make
   await button(other, 'End Samuel’s turn. Then Kim').click();
   await expect(back(page)).toHaveAccessibleName('Back to Azul, Kim’s turn');
   await button(other, 'End the game').click();
-  await button(other, 'Don’t keep this game').click();
+  await button(other, 'Don’t keep it').click();
   await expect(opener(page)).toBeVisible();
   await other.getByRole('button', { name: 'Bring it back' }).click(); // Also with the old link still in that tab.
   await expect(back(page)).toHaveAccessibleName('Back to Azul, which has ended');
@@ -204,13 +241,26 @@ test('on a small phone everything fits, and a message covers no piece and no but
   }
 });
 
-test('there’s no way in yet, and never with a link to just watch', async ({ page, newGroup }) => {
-  const group = await newGroup({ plays: GAMES });
+test('a logged game shows its times, and only someone who plays along can time one or take them off', async ({ page, newGroup }) => {
+  const group = await newGroup({ plays: [{ ...GAMES[0], times: [{ ms: 70000, turns: 2 }, null, { ms: 50000, turns: 1 }] }] });
   await page.addInitScript(() => { if (location.protocol !== 'about:') localStorage.setItem('boardmania.timer.on', 'yes'); });
-  for (const address of [group.id, `${group.viewKey}&timed`]) {
-    await page.goto(`/?group=${address}`);
-    await opener(page).click();
-    await expect(timer(page).getByRole('button', { name: 'Next turn' })).toBeVisible();
-    await expect(timer(page).getByRole('button', { name: 'Time a whole game' })).toBeHidden();
-  }
+  const game = popup(page, 'Azul');
+  const show = async key => {
+    await page.goto(`/?group=${key}`);
+    await page.getByRole('button', { name: /^Azul/ }).click();
+    await expect(game.getByRole('button', { name: /^Alex/ })).toContainText('35 seconds a turn');
+  };
+  await show(group.viewKey);
+  await expect(game.getByRole('button', { name: 'Change this game' })).toBeHidden();
+  await game.getByRole('button', { name: 'Close' }).click();
+  await opener(page).click();
+  await expect(timer(page).getByRole('button', { name: 'Next turn' })).toBeVisible();
+  await expect(timer(page).getByRole('button', { name: 'Time a whole game' })).toBeHidden();
+
+  await show(group.id);
+  await game.getByRole('button', { name: 'Change this game' }).click();
+  for (const step of ['Next', 'Next', 'Take off the times', 'Put the times back', 'Take off the times', 'Save changes']) await page.getByRole('button', { name: step, exact: true }).click();
+  await popup(page, 'Who are you?').getByRole('button', { name: 'Not now' }).click();
+  await said(page, 'Azul is updated.');
+  expect((await group.read()).plays[0].times).toEqual([]);
 });

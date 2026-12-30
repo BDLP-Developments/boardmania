@@ -1,4 +1,4 @@
-import type { ChosenPiece, Day, Group, Look, Play } from './types.ts';
+import type { ChosenPiece, Day, Group, Look, Play, TurnTime } from './types.ts';
 
 // Works things out from the logged games. Nothing here touches the page, so the tests can run it too.
 
@@ -366,6 +366,9 @@ export function perTurn(seconds: number): string {
   if (!seconds) return 'less than a second a turn';
   return `${[minutes && times(minutes, 'minute'), rest && times(rest, 'second')].filter(Boolean).join(' ')} a turn`;
 }
+
+// The same for someone's turns in one game.
+export const averageTurn = ({ ms, turns }: TurnTime) => perTurn(Math.round(ms / turns / 1000));
 
 // Where someone is in the ranking of a game, or how many turns they still need for that.
 export function rankInWords(ranking: TurnRank[], { place, toGo }: TurnRank): string {

@@ -5,7 +5,7 @@ import { Piece } from '../parts/pieces.tsx';
 import { Popup } from '../parts/Popup.tsx';
 import { photosOf } from '../photos.ts';
 import { busy, closePopup, drawNow, focusOn, isOnScreen, nameX, problemIn, release, setProblem, setRules, showScreen } from '../popups.ts';
-import { closeFinish, eveningAt, eveningOf, localDate, lowestWins, ordinal, placeOf, playNameFit, same, wonBy } from '../stats.ts';
+import { averageTurn, closeFinish, eveningAt, eveningOf, localDate, lowestWins, ordinal, placeOf, playNameFit, same, wonBy } from '../stats.ts';
 import { createStore } from '../store.ts';
 import { toast } from '../toast.ts';
 import type { Change, Play, SavedPlay } from '../types.ts';
@@ -105,8 +105,8 @@ function changeInWords({ kind, name, at }: Change): string {
 
 /** Everyone in the order they came in. Without an order they stay as logged. */
 function Finish({ play }: { play: Play }) {
-  const finish = play.players.map((name, index) => ({ name, place: placeOf(play, name), score: play.scores[index] ?? null })).sort((a, b) => Number(a.place) - Number(b.place));
-  return finish.map(({ name, place, score }) => {
+  const finish = play.players.map((name, index) => ({ name, place: placeOf(play, name), score: play.scores[index] ?? null, time: play.times?.[index] })).sort((a, b) => Number(a.place) - Number(b.place));
+  return finish.map(({ name, place, score, time }) => {
     const won = wonBy(play, name);
     const { kind, width } = playNameFit(widestWord(name));
     return (
@@ -116,6 +116,7 @@ function Finish({ play }: { play: Play }) {
           <span>{won ? `${name} won` : name}</span>
           {Number(place) > 1 && <em>{ordinal(place!)}</em>}
           {score !== null && <small>{score.toLocaleString('en')}</small>}
+          {time && <i>{averageTurn(time)}</i>}
         </button>
       </li>
     );

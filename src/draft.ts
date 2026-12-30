@@ -2,7 +2,7 @@
 // so the tests can run it too.
 
 import { alike, gamesOf, lowestWins, matchingGames, outscored, plain, listNames, same, tagsOf } from './stats.ts';
-import type { ChangePlayRequest, Day, Group, Play, PlayDetails, Team } from './types.ts';
+import type { ChangePlayRequest, Day, Group, Play, PlayDetails, Team, TurnTime } from './types.ts';
 
 /** How it ended, when it didn't come down to who won. */
 export type Ending = '' | 'won' | 'lost' | 'nobody';
@@ -28,6 +28,10 @@ export interface Draft {
   scoring: { game: string; lowest: boolean } | null;
   date: Day;
   note: string;
+  /** How long everyone's turns took, if they were timed, in the order of these players. */
+  timed?: { players: string[]; times: (TurnTime | null)[] } | null;
+  /** They took the times off. */
+  untimed?: boolean;
   /** The result as it was saved, to tell whether an edit changes it. */
   resultBefore?: string;
 }
@@ -116,6 +120,28 @@ function teamResult(group: Group, draft: Draft): Team {
   return draft.ending === 'nobody' ? '' : draft.ending;
 }
 
+/**
+ * Everyone's turn times, in the order of who's playing now. If one name made way for one other, that's the same person
+ * under the right name, as the server has it.
+ */
+export function draftTimes(draft: Draft): (TurnTime | null)[] {
+  const { players: before, times } = draft.timed ?? { players: [], times: [] };
+  const players = chosenPlayers(draft);
+  const isIn = (names: string[], name: string) => names.some(other => same(other) === same(name));
+  const gone = before.filter(name => !isIn(players, name));
+  const added = players.filter(name => !isIn(before, name));
+  const was = (name: string) => (gone.length === 1 && added.length === 1 && name === added[0] ? gone[0] : name);
+  return players.map(name => times[before.findIndex(other => same(other) === same(was(name)))] ?? null);
+}
+
+/** What to say about the times. A game that's being changed keeps what it has, unless they took them off. */
+function timesToSend(draft: Draft): Pick<PlayDetails, 'times'> {
+  if (!draft.timed) return {};
+  if (draft.editing) return draft.untimed ? { times: [] } : {};
+  const times = draft.untimed ? [] : draftTimes(draft);
+  return times.some(Boolean) ? { times } : {};
+}
+
 /** The game as it will be saved. */
 export function detailsOf(group: Group, draft: Draft): PlayDetails {
   const scores = draftScores(draft);
@@ -126,6 +152,7 @@ export function detailsOf(group: Group, draft: Draft): PlayDetails {
     winners: winnersOf(draft),
     team: teamResult(group, draft),
     scores: scores.every(score => score === null) ? [] : scores, // How the server keeps a game without scores.
+    ...timesToSend(draft),
     note: draft.note.trim().slice(0, 500),
   };
 }

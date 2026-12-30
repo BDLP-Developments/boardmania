@@ -138,10 +138,12 @@ export interface OnTable {
   seenGame: string;
   /** The moment the sand ran out that made a sound last. */
   rung: number;
+  /** The id the game gets once it's logged, so that trying again doesn't log it twice, and whether it was sent like this. */
+  log: { id: string; sent: boolean } | null;
 }
 
 /** What to save. Getting ready only lasts for one evening. */
-export const savedTable = ({ setup, game, seen, seenGame, rung }: OnTable, evening: string) => JSON.stringify(game ? { game, seen, seenGame, rung } : { setup, seen, seenGame, evening });
+export const savedTable = ({ setup, game, seen, seenGame, rung, log }: OnTable, evening: string) => JSON.stringify(game ? { game, seen, seenGame, rung, log } : { setup, seen, seenGame, evening });
 
 export function readTable(saved: string | null, evening: string, now: number): OnTable {
   let entry: Record<string, unknown> | null = null;
@@ -155,8 +157,13 @@ export function readTable(saved: string | null, evening: string, now: number): O
   const game = entry?.game ? readTimedGame(JSON.stringify(entry.game), now) : null;
   const old = entry?.evening === evening ? entry.setup as Partial<Record<keyof Setup, unknown>> | null : null;
   const setup = game || !old ? NOTHING : { game: text(old.game), order: names(old.order).slice(0, 20), first: text(old.first), guests: names(old.guests) };
-  return { setup, game, seen, seenGame: text(entry?.seenGame), rung: typeof entry?.rung === 'number' ? entry.rung : 0 };
+  const { id, sent } = (entry?.log ?? {}) as { id?: unknown; sent?: unknown };
+  const log = game && typeof id === 'string' && /^[a-f0-9]{24}$/.test(id) ? { id, sent: sent === true } : null;
+  return { setup, game, seen, seenGame: text(entry?.seenGame), rung: typeof entry?.rung === 'number' ? entry.rung : 0, log };
 }
+
+/** Whether the group has this game now, just as it was sent. If they went on playing after that, there's more to log. */
+export const isLogged = ({ game, log }: OnTable, group: Group) => Boolean(game?.ended && log?.sent && group.plays.some(({ id }) => id === log.id));
 
 /**
  * The same table with the names people and the game have in the group now. Someone who was in a logged game is found there
