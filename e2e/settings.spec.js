@@ -1,4 +1,5 @@
 const { test, expect, GAMES, open, popup, gear } = require('./app');
+const hourglass = require('./timer');
 
 const LIGHT = { theme: 'light', table: 'rgb(255, 208, 46)', scheme: 'light', bars: ['#ffd02e'], chevron: true };
 const DARK = { theme: 'dark', table: 'rgb(27, 16, 41)', scheme: 'dark', bars: ['#1b1029'], chevron: false };
@@ -73,12 +74,12 @@ test('follows the device if what’s saved makes no sense', async ({ page }) => 
   await expect(choice(page, 'Same as device')).toBeChecked();
 });
 
-test('a choice counts until the page is closed if the browser won’t keep anything', async ({ page }) => {
+test('a choice counts until the page is closed if the browser won’t keep anything', async ({ page, newGroup }) => {
   await page.addInitScript(() => {
     for (const name of ['getItem', 'setItem', 'removeItem']) Storage.prototype[name] = () => { throw new Error('No storage here'); };
   });
   await page.emulateMedia({ colorScheme: 'light' });
-  await page.goto('/');
+  await open(page, await newGroup());
   await looks(page, LIGHT);
   await gear(page).click();
   await tap(page, 'Dark');
@@ -86,6 +87,15 @@ test('a choice counts until the page is closed if the browser won’t keep anyth
   await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange'))); // They looked at something else for a moment.
   await looks(page, DARK);
   await expect(choice(page, 'Dark')).toBeChecked();
+
+  await hourglass.choice(page).click();
+  await hourglass.closeSettings(page);
+  await hourglass.opener(page).click();
+  await hourglass.choose(page, '2 minutes');
+  await hourglass.button(page, 'Start').click();
+  await hourglass.later(page, 30);
+  await hourglass.close(page);
+  await expect(hourglass.opener(page)).toHaveText('1:30');
 });
 
 test('another open tab changes along', async ({ page, context }) => {

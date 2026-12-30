@@ -2,7 +2,10 @@
 const { test, expect, popup } = require('./app');
 
 const NOW = Date.parse('2025-12-30T20:00:00+01:00'); // As in app.js.
+/** The page finds out by itself, up to a second later. */
 const at = (page, seconds) => page.clock.setFixedTime(NOW + seconds * 1000);
+/** The same, but it looks at once, as when they come back to it. That's quicker if it's not about the clock itself. */
+const later = async (page, seconds) => { await at(page, seconds); await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange'))); };
 
 const opener = page => page.getByRole('button', { name: /^Timer/ });
 const timer = page => popup(page, 'Timer');
@@ -49,4 +52,4 @@ const noticed = page => page.evaluate(() => window.noticed);
 const notes = async page => (await noticed(page)).notes;
 const awake = (page, times) => expect.poll(async () => (await noticed(page)).awake).toBe(times);
 
-module.exports = { NOW, at, opener, timer, button, length, choose, left, close, choice, closeSettings, alreadyOn, notice, noticed, notes, awake };
+module.exports = { NOW, at, later, opener, timer, button, length, choose, left, close, choice, closeSettings, alreadyOn, notice, noticed, notes, awake };

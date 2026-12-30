@@ -1,5 +1,5 @@
 const { test, expect, GAMES, open, gear } = require('./app');
-const { NOW, at, opener, timer, button, left, close, choice, closeSettings, notice, notes, awake } = require('./timer');
+const { NOW, at, later, opener, timer, button, left, close, choice, closeSettings, notice, notes, awake } = require('./timer');
 
 for (const kind of ['play-along', 'just-watch']) {
   test(`shows and hides it with a ${kind} link, and is remembered`, async ({ page, newGroup }) => {
@@ -10,7 +10,8 @@ for (const kind of ['play-along', 'just-watch']) {
     const log = page.getByRole('button', { name: 'Log a game' });
     const widths = async () => (kind === 'just-watch' ? null : (await log.boundingBox()).width);
     await expect(opener(page)).toHaveCount(0);
-    if (kind === 'play-along') expect(await widths()).toBe(350); // All of the 390 but the edges, as without a timer.
+    if (kind === 'just-watch') await expect(log).toHaveCount(0);
+    else expect(await widths()).toBe(350); // All of the 390 but the edges, as without a timer.
 
     await gear(page).click();
     await expect(choice(page)).not.toBeChecked();
@@ -24,7 +25,11 @@ for (const kind of ['play-along', 'just-watch']) {
     await page.reload();
     await opener(page).click();
     await left(page, '1:00');
+    await button(page, 'Start').click();
+    await later(page, 5);
+    await left(page, '0:55');
     await close(page);
+    await expect(opener(page)).toHaveText('0:55');
     await gear(page).click();
     await expect(choice(page)).toBeChecked();
     await choice(page).focus();
