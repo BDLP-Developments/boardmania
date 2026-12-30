@@ -589,11 +589,22 @@ async function handle(request, { DB: db, PHOTOS: bucket }, context) {
     const playId = body?.id ?? randomId(12);
     if (typeof playId !== 'string' || !/^[a-f0-9]{24}$/.test(playId)) return send(400, { error: 'Invalid request.' });
     const details = readPlay(body);
+    // A timed game says which version of it this is. It goes up when they play on after logging it.
+    const { version = null } = body;
+    if (version !== null && !(Number.isInteger(version) && version >= 1 && version <= 1e6)) return send(400, { error: 'Invalid request.' });
+    if (version) details.version = version;
+    const find = async () => (await readPlays(db, id)).find(play => play.id === playId);
+    // One that has arrived already stays as it is, because a friend may have changed it since.
+    const already = async play => send(200, { ...withPlaces(play), changes: (await changesOf(db, id, playId).all()).results, already: true });
+    const before = version && await find();
+    if (before && before.version >= version) return already(before);
     const tags = body.tags === undefined ? [] : [saveTags(db, id, details.game, readTags(body.tags), { onlyIfNone: true })];
     const scoring = body.lowestWins === undefined ? [] : [saveScoring(db, id, details.game, readScoring(body.lowestWins))];
     // The page picks the id, so a retry after a lost reply updates the game instead of adding it again.
-    const saved = await db.batch([db.prepare('INSERT INTO plays (group_id, id, details) VALUES (?, ?, ?) ON CONFLICT (group_id, id) DO UPDATE SET details = excluded.details')
-      .bind(id, playId, JSON.stringify(details)), noteChange(db, id, playId, 'logged', body), ...tags, ...scoring, changesOf(db, id, playId)]);
+    const saved = await db.batch([db.prepare(`INSERT INTO plays (group_id, id, details) VALUES (?1, ?2, ?3) ON CONFLICT (group_id, id) DO UPDATE SET details = excluded.details
+      WHERE ?4 IS NULL OR COALESCE(json_extract(plays.details, '$.version'), 0) < ?4`)
+      .bind(id, playId, JSON.stringify(details), version), noteChange(db, id, playId, before ? 'changed' : 'logged', body), ...tags, ...scoring, changesOf(db, id, playId)]);
+    if (!saved[0].meta.changes) return already(await find()); // Sent twice at the same moment.
     return send(201, { ...withPlaces({ id: playId, places: [], ...details }), changes: saved.at(-1).results });
   }
   if (method === 'PUT' && playInUrl) {
@@ -608,6 +619,7 @@ async function handle(request, { DB: db, PHOTOS: bucket }, context) {
     if (body.note === undefined) details.note = before.note;
     // The same goes for turn times. Someone who takes them off sends an empty list.
     if (body.times === undefined) details.times = keptTimes(before, details);
+    if (before.version) details.version = before.version; // So the phone it was timed on still knows it.
     details.places = keptPlaces(before, details);
     // A corrected name keeps its ratings, unless the old name is still in use for another play.
     const corrected = !sameName(before.game, details.game) && !plays.some(play => play !== before && sameName(play.game, before.game));

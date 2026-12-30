@@ -30,6 +30,8 @@ export interface Play {
   /** How long each player's turns took, in the same order, or null for someone without any. Empty if nobody was timed. */
   times?: (TurnTime | null)[];
   note?: string;
+  /** Which version of a timed game this is, for the phone that timed it. */
+  version?: number;
 }
 
 /** What belongs to a game, whoever played it. */
@@ -118,7 +120,8 @@ export interface Group {
 export type NewGroup = Group & { id: string };
 
 /** The reply to logging or changing a game. */
-export type SavedPlay = Play & { changes?: Change[] };
+/** `already`: this version was logged before, so nothing changed. */
+export type SavedPlay = Play & { changes?: Change[]; already?: boolean };
 
 export interface PlayDetails {
   game: string;

@@ -3,7 +3,7 @@
 
 import { currentNames, same } from './stats.ts';
 import { readTimedGame, type TimedGame } from './timedGame.ts';
-import type { Group, PlayDetails } from './types.ts';
+import type { Group, Play } from './types.ts';
 
 // ---------- The seats ----------
 
@@ -138,8 +138,8 @@ export interface OnTable {
   seenGame: string;
   /** The moment the sand ran out that made a sound last. */
   rung: number;
-  /** The id the game gets once it's logged, so that trying again doesn't log it twice, and what was sent, or nothing if they changed it since. */
-  log: { id: string; sent: string } | null;
+  /** The id the game gets once it's logged, so that trying again doesn't log it twice, and which version it is: one more every time they play on or change what counts. */
+  log: { id: string; version: number } | null;
 }
 
 /** What to save. Getting ready only lasts for one evening. */
@@ -157,18 +157,16 @@ export function readTable(saved: string | null, evening: string, now: number): O
   const game = entry?.game ? readTimedGame(JSON.stringify(entry.game), now) : null;
   const old = entry?.evening === evening ? entry.setup as Partial<Record<keyof Setup, unknown>> | null : null;
   const setup = game || !old ? NOTHING : { game: text(old.game), order: names(old.order).slice(0, 20), first: text(old.first), guests: names(old.guests) };
-  const { id, sent } = (entry?.log ?? {}) as { id?: unknown; sent?: unknown };
-  const log = game && typeof id === 'string' && /^[a-f0-9]{24}$/.test(id) ? { id, sent: text(sent) } : null;
+  const { id, version } = (entry?.log ?? {}) as { id?: unknown; version?: unknown };
+  const log = game && typeof id === 'string' && /^[a-f0-9]{24}$/.test(id) ? { id, version: Number.isInteger(version) ? version as number : 1 } : null;
   return { setup, game, seen, seenGame: text(entry?.seenGame), rung: typeof entry?.rung === 'number' ? entry.rung : 0, log };
 }
 
-/** Everything about a logged game that would be lost if only an earlier try got through. */
-export const asSent = ({ game, date, players, winners, team, scores, times = [], note = '' }: Omit<PlayDetails, 'note'> & { note?: string }) => (
-  JSON.stringify([same(game), date, players.map(same), winners.map(same).sort(), team, scores, times, note])
-);
-
-/** Whether the group has this game now, just as it was sent last. An earlier try may have got through without what they changed since. */
-export const isLogged = ({ game, log }: OnTable, group: Group) => Boolean(game?.ended && log?.sent && group.plays.some(play => play.id === log.id && asSent(play) === log.sent));
+/**
+ * Whether the group has this version of the game, or a newer one. A friend may have changed anything about it since, except
+ * the version. A server from before versions existed doesn't send one, so that only counts as the first.
+ */
+export const isLogged = ({ log }: OnTable, plays: Pick<Play, 'id' | 'version'>[]) => Boolean(log && plays.some(({ id, version = 1 }) => id === log.id && version >= log.version));
 
 /**
  * The same table with the names people and the game have in the group now. Someone who was in a logged game is found there

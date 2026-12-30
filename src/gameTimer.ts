@@ -63,7 +63,7 @@ function show(table: Partial<OnTable>) {
 function followGroup() {
   if (!page.get().group || !isHere()) return;
   const table = store.get();
-  if (isLogged(table, page.get().group!)) { // It got through after all, or another tab logged it.
+  if (isLogged(table, page.get().group!.plays)) { // It got through after all, or another tab logged it.
     toast(`${table.game!.game} is in the books.`);
     return change(EMPTY);
   }
@@ -150,7 +150,7 @@ export function play(rule: (game: TimedGame, now: number) => TimedGame): boolean
   const after = game && rule(game, Date.now());
   if (!after || after === game) return false;
   if (after.past.length !== game.past.length) store.set({ turns: turns + 1 });
-  change({ game: after, log: log && { ...log, sent: '' } });
+  change({ game: after, log: log && { ...log, version: log.version + 1 } });
   return true;
 }
 
@@ -165,22 +165,16 @@ export function clearTable() {
 // ---------- Logging it ----------
 // It stays on the phone until the group has it, so nothing is lost when that goes wrong.
 
-/** The id to log it under. */
-export function logId(): string {
-  const log = store.get().log ?? { id: randomId(12), sent: '' };
+/** What to log it under. */
+export function logAs() {
+  const log = store.get().log ?? { id: randomId(12), version: 1 };
   change({ log });
-  return log.id;
+  return log;
 }
 
-/** It's on its way. From here on, seeing the same in the group means that it's logged. */
-export function sendingTable(id: string, sent: string) {
-  if (store.get().log?.id === id) change({ log: { id, sent } });
-}
-
-/** It's logged. If they went on playing meanwhile, or sent something else, it stays. */
-export function tableIsLogged(id: string, sent: string) {
-  const { game, log } = store.get();
-  if (log?.id === id && log.sent === sent && game?.ended) change(EMPTY);
+/** This version is logged. If they went on playing meanwhile, it stays. */
+export function tableIsLogged(id: string, version: number) {
+  if (isLogged(store.get(), [{ id, version }])) change(EMPTY);
 }
 
 /** For a part that shows the table: the screen stays on meanwhile. Gives back what to do when it's gone. */

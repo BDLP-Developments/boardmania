@@ -662,6 +662,78 @@ test('turn times are kept with a game, and only sensible ones', async () => {
   assert.deepEqual((await request(group)).data, before); // A bad request saves nothing.
 });
 
+test('a timed game is logged once, whatever gets lost, and never over what a friend changed', async () => {
+  const { isLogged } = require('../src/roundTable.ts');
+  const { data: { id: key } } = await request('/api/groups', 'POST', { name: 'Timers' });
+  const group = `/api/groups/${key}`;
+  const times = [{ ms: 60000, turns: 3 }, { ms: 50000, turns: 2 }, { ms: 9000, turns: 1 }];
+  const azul = { game: 'Azul', date: '2026-12-30', players: ['Mira', 'Otis', 'Wren'], winners: ['Mira'], team: '', scores: [], times, note: '' };
+  const plays = async () => (await request(group)).data.plays;
+  let count = 0;
+  /** What the phone does: it sends a version, and looks in the group whether that one is there. */
+  const timed = () => {
+    const id = (++count).toString(16).padStart(24, '0');
+    return {
+      id,
+      send: (version, some) => request(`${group}/plays`, 'POST', { id, version, ...azul, ...some }),
+      change: some => request(`${group}/plays/${id}`, 'PUT', { ...azul, ...some, by: 'Otis' }),
+      isDone: async version => isLogged({ log: { id, version } }, await plays()),
+      now: async () => (await plays()).filter(play => play.id === id),
+    };
+  };
+
+  // However it ended, the phone sees that it's logged, also if the answer got lost.
+  const endings = [{}, { team: 'won', winners: [] }, { team: 'lost', winners: [] }, { winners: [] }, { team: 'side', winners: ['Mira', 'Wren'] }, { winners: ['Mira', 'Otis'], scores: [30, 30, null] }, { times: [] }];
+  for (const ending of endings) {
+    const game = timed();
+    assert.equal(await game.isDone(1), false);
+    assert.equal((await game.send(1, ending)).status, 201);
+    assert.equal(await game.isDone(1), true, JSON.stringify(ending));
+  }
+
+  // The answer got lost, and a friend was first to change it. Trying again leaves that alone, and says so.
+  const friends = [
+    game => game.change({ winners: ['Otis'] }),
+    game => game.change({ times: [] }),
+    game => request(`${group}/plays/${game.id}`, 'PATCH', { note: 'What a night' }),
+    () => request(`${group}/rename-player`, 'POST', { from: 'Wren', to: 'Wrenna' }),
+    () => request(`${group}/rename-game`, 'POST', { from: 'Azul', to: 'Azul Mini' }),
+  ];
+  for (const change of friends) {
+    const game = timed();
+    await game.send(1);
+    assert.equal((await change(game)).status, 200);
+    assert.equal(await game.isDone(1), true);
+    const changed = await game.now();
+    const history = (await request(group)).data.changes.filter(({ play }) => play === game.id);
+    const { status, data: { already, ...play }, changes } = await game.send(1);
+    assert.deepEqual([status, already, [play], await game.now()], [200, true, changed, changed]);
+    assert.deepEqual(changes, history);
+  }
+
+  // They played on after the first try, or ticked another turn. Only the newer one counts, whichever arrives last.
+  const longer = [{ ms: 99000, turns: 4 }, ...times.slice(1)];
+  const game = timed();
+  await game.send(1);
+  await game.change({ winners: ['Otis'] });
+  assert.equal(await game.isDone(2), false);
+  const { data: newer, changes } = await game.send(2, { times: longer });
+  assert.deepEqual([newer.times, newer.already, changes.map(({ kind }) => kind)], [longer, undefined, ['logged', 'changed', 'changed']]); // So the page can say that it replaced something.
+  assert.equal(await game.isDone(2), true);
+  assert.equal((await game.send(1)).data.already, true);
+  assert.deepEqual((await game.now()).map(play => play.times), [longer]);
+  const both = timed(); // From two tabs at once.
+  await Promise.all([both.send(1), both.send(1)]);
+  assert.equal((await both.now()).length, 1);
+
+  // A friend removed it before the phone heard back. It's still there to log again.
+  await request(`${group}/plays/${game.id}`, 'DELETE');
+  assert.equal(await game.isDone(2), false);
+  assert.equal((await game.send(2)).status, 201);
+
+  for (const bad of [0, -1, 1.5, '2', {}, 1e9]) assert.equal((await timed().send(bad)).status, 400, String(bad));
+});
+
 test('a page that doesn’t know turn times leaves them with whoever they belong to', async () => {
   const group = await newGroup();
   const azul = { game: 'Azul', date: '2026-02-28', players: ['Mira', 'Otis', 'Wren'], winners: ['Otis'] };

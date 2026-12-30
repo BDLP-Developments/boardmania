@@ -3,7 +3,7 @@ import {
   chosenPlayers, detailsOf, draftLowest, draftTimes, extrasOf, jointWin, resultOf, runnersUp, scoreProblem, settled, spelling, suggestions, withName,
   type Draft, type Ending, type Joint,
 } from '../draft.ts';
-import { logId, sendingTable, tableIsLogged, theTable, useTable } from '../gameTimer.ts';
+import { logAs, tableIsLogged, theTable, useTable } from '../gameTimer.ts';
 import { addressOf, catchUp, isOpen, openGroup, page, regulars, request, RequestError, setNewNames, setPlays, signature, theGroup, theGroupId, useGroup, watching } from '../group.ts';
 import { toTop } from '../keyboard.ts';
 import { addTyped, Chip, MOST_TAGS, onSubmit, OptionPicker, Problem, ScoringPicker, TAG_LENGTH, tagOptions, TaskButton, Tile, type Options } from '../parts/form.tsx';
@@ -13,7 +13,6 @@ import { CloseButton, Icon, Popup } from '../parts/Popup.tsx';
 import { MOST_PHOTOS, photosOf, photoUrl, savePhoto, shrinkPhoto } from '../photos.ts';
 import { busy, closePopup, drawNow, focusOn, isOnScreen, isRunning, isSaving, lastScreen, markSaved, nameX, openPopup, release, setProblem, setRules } from '../popups.ts';
 import { averageTurn, closeFinish, eveningAt, eveningOf, gamesOf, localDate, lowestWins, matchingGames, same, tagsInUse, tagsOf, whatChanged } from '../stats.ts';
-import { asSent } from '../roundTable.ts';
 import { createStore } from '../store.ts';
 import { totalsFor } from '../timedGame.ts';
 import { toast } from '../toast.ts';
@@ -51,8 +50,8 @@ interface LogDraft extends Draft {
   scoresShown: boolean;
   noteShown: boolean;
   photos: DraftPhoto[];
-  /** It's the timed game on this phone, which stays there until this is saved. */
-  fromTable: boolean;
+  /** Which version of the timed game on this phone it is, or 0 if it's another game. That stays there until this is saved. */
+  fromTable: number;
   /** The ids of saved photos they took off. */
   removed: string[];
   /** Photos are being made ready, which keeps the button busy too, but nothing is on its way yet. */
@@ -115,14 +114,14 @@ function open(some: Partial<LogDraft>) {
   const draft: LogDraft = {
     id: randomId(12), form: {}, editing: false, was: '', step: 1, recent: recentGames(theGroup()), game: '', typedGame: '', tags: noTags(), carried: [], fresh: true,
     names: regulars(), playing: new Set(), typedPlayer: '', winners: new Set(), ending: '', joint: '', scores: new Map(), scoresShown: false, scoring: null,
-    note: '', noteShown: false, date: localDate(), photos: [], fromTable: false, removed: [], shrinking: false, unsure: false, noted: false, sending: '',
+    note: '', noteShown: false, date: localDate(), photos: [], fromTable: 0, removed: [], shrinking: false, unsure: false, noted: false, sending: '',
     ...some,
   };
   dealToNewNames(draft.names);
   log.set({ draft });
   release('log/next');
   openPopup('log');
-  nameX('log', draft.fromTable);
+  nameX('log', draft.fromTable > 0);
   goToStep(1);
 }
 
@@ -133,22 +132,21 @@ export function startLog(game = '', people: string[] = [], atWinner = false) {
 
 /** Starts with everything the timed game on this phone knows. Its people may be new to the group, and so may the game. */
 export function logTimedGame() {
-  const id = logId();
+  const { id, version } = logAs();
   begin(theTable().game!.game, true, () => {
     const { game, log } = theTable();
-    if (!game || log?.id !== id) return null;
+    if (!game || log?.id !== id || log.version !== version) return null;
     const known = regulars();
     const { order } = game;
     const added = order.filter(name => !known.some(other => same(other) === same(name)));
-    return { id, fromTable: true, names: [...known, ...added], playing: new Set(order.map(same)), timed: { players: order, times: totalsFor(game, order) } };
+    return { id, fromTable: version, names: [...known, ...added], playing: new Set(order.map(same)), timed: { players: order, times: totalsFor(game, order) } };
   });
 }
 
 /** Whether another tab logged this game, or went on with it, since they opened this. Then what's on this screen is old. */
-function hasLeftTable({ fromTable, noted, id, timed }: LogDraft): boolean {
-  if (!fromTable || noted) return false;
-  const { game, log } = theTable();
-  return !game?.ended || log?.id !== id || JSON.stringify(totalsFor(game, game.order)) !== JSON.stringify(timed!.times);
+function hasLeftTable({ fromTable, noted, id }: LogDraft): boolean {
+  const { log } = theTable();
+  return fromTable > 0 && !noted && (log?.id !== id || log.version !== fromTable);
 }
 
 function stopLogging({ id, game, typedGame }: LogDraft) {
@@ -337,11 +335,10 @@ async function saveLog() {
   const photosChanged = newPhotos && !draft.noted ? { photosChanged: true } : {}; // Trying again isn't another change.
   const plays = `${addressOf(id)}/plays`;
   if (hasLeftTable(draft)) return stopLogging(draft); // Before it could replace what's logged or newer.
-  const sent = asSent(details);
-  if (draft.fromTable) sendingTable(draft.id, sent);
+  const version = draft.fromTable ? { version: draft.fromTable } : {};
   let reply: SavedPlay;
   try {
-    reply = editing ? await request(`${plays}/${draft.id}`, 'PUT', { ...details, ...extras, ...photosChanged, by }) : await request(plays, 'POST', { id: draft.id, ...details, ...extras, by });
+    reply = editing ? await request(`${plays}/${draft.id}`, 'PUT', { ...details, ...extras, ...photosChanged, by }) : await request(plays, 'POST', { id: draft.id, ...version, ...details, ...extras, by });
   } catch (error) {
     if (editing && error instanceof RequestError && error.status === 404 && !error.noGroup) {
       if (stillOpen()) closePopup('log');
@@ -355,7 +352,7 @@ async function saveLog() {
     }
     // The reply may be all that got lost, so look before saying anything.
     const current = await catchUp();
-    const entry = isOpen(id) ? page.get().group?.plays.find(play => play.id === draft.id) : undefined;
+    const entry = isOpen(id) ? page.get().group?.plays.find(play => play.id === draft.id && (play.version ?? 1) >= draft.fromTable) : undefined;
     if (editing) {
       const changed = entry && (Object.keys(details) as (keyof typeof details)[]).every(key => JSON.stringify(entry[key]) === JSON.stringify(details[key]));
       toast(changed ? `${game} is updated.` : `${game} may not have been updated. Open it again to check.`);
@@ -364,8 +361,8 @@ async function saveLog() {
     else toast(`${game} may not have been saved. Reload the page before logging it again.`);
     return;
   }
-  const { changes, ...play } = reply;
-  if (draft.fromTable) tableIsLogged(draft.id, sent);
+  const { changes, already, ...play } = reply;
+  if (draft.fromTable) tableIsLogged(draft.id, draft.fromTable);
   change({ noted: true }, form);
   let missed = false; // The game is saved by now, whatever happens to its photos.
   if (newPhotos) {
@@ -399,6 +396,8 @@ async function saveLog() {
   }
   setPlays([...theGroup().plays.filter(entry => entry.id !== play.id), play], changes);
   toTop();
+  if (!missed && already) return toast(`${play.game} was in the books already. Tap it to change anything.`);
+  if (!missed && changes?.some(({ kind }) => kind === 'changed')) return toast(`${play.game} is updated. This took the place of what was logged before.`);
   toast(missed ? MISSED : cheer(play), missed ? undefined : {
     label: 'Play again',
     onClick: () => { if (isOpen(id) && page.get().group && !watching()) startLog(play.game, play.players.map(same), true); },
@@ -582,6 +581,7 @@ function TheWinner() {
         : <div id="ending-tiles" className="endings" role="group" aria-label="Or it ended another way">{endings.map(([value, words]) => <Tile key={value} name={words} checked={ending === value} onChange={checked => pick({ winners: new Set(), ending: checked ? value : '' })} />)}</div>}
       <Extras />
       <Times />
+      {draft.fromTable > 0 && group.plays.some(({ id }) => id === draft.id) && <p className="log-again">It’s logged already. Saving puts this one in its place.</p>}
       <label htmlFor="date">Played on</label>
       <input id="date" type="date" aria-describedby="log-error" value={draft.date} onChange={event => change({ date: event.target.value as Day })} />
       <p id="log-as" className="log-as" hidden={!me}><span>{`${editing ? 'Changing this' : 'Logging this'} as ${me}.`}</span> <button id="log-as-other" type="button" onClick={() => askWhoIAm(() => {}, peopleHere(players), true)}>Not you?</button></p>
