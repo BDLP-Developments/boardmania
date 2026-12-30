@@ -19,6 +19,7 @@ import { RoundTable, TableGame, TableOrder, TablePlayer } from './screens/RoundT
 import { SeasonOver, Seasons } from './screens/Seasons.tsx';
 import { Settings } from './screens/Settings.tsx';
 import { Timer } from './screens/Timer.tsx';
+import { TurnTimes } from './screens/TurnTimes.tsx';
 
 export function App() {
   return (
@@ -44,6 +45,7 @@ export function App() {
       <TableGame />
       <TablePlayer />
       <TableOrder />
+      <TurnTimes />
       <Leave />
     </>
   );
