@@ -1,6 +1,6 @@
 # Working on Boardmania
 
-Instructions for coding agents. The [README](README.md) says what the app does and how it runs, and [How to write a screen](docs/screens.md) how the page is put together. Read that guide before changing anything in `src`.
+Instructions for coding agents. The [README](README.md) says what the app does and how it runs, and [How to write a screen](docs/screens.md) how the page is put together. Read that guide before changing anything in `src`. [CONTRIBUTING.md](CONTRIBUTING.md) has the steps from issue to merge, including pull requests on top of each other.
 
 ## Never
 

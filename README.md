@@ -16,6 +16,8 @@ A mobile-friendly website for keeping score of game night. Start a group, share 
 
 ## Run locally
 
+Want to help? [CONTRIBUTING.md](CONTRIBUTING.md) says how a change gets from an idea to the live app.
+
 Requires Node.js 22.19 or newer.
 
 ```sh
