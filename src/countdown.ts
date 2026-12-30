@@ -17,6 +17,8 @@ export interface Countdown {
   left?: number;
   /** Whether this phone has said that the time is up. */
   told?: boolean;
+  /** Whether it has made its sound. */
+  rung?: boolean;
 }
 
 export type State = 'ready' | 'running' | 'paused' | 'up';
@@ -53,6 +55,14 @@ export const withLength = (countdown: Countdown, length: number, now: number): C
 
 const FORGET = 12 * 60 * 60 * 1000; // Nobody needs to hear in the morning that last night's turn is over.
 
+/** The same, unless it ended too long ago to matter, or the clock was put back and it would run for longer than the whole time. */
+export function sensible(countdown: Countdown, now: number): Countdown {
+  const { length, endsAt } = countdown;
+  if (endsAt === undefined) return countdown;
+  if (endsAt <= now - FORGET) return { length };
+  return endsAt > now + length * 1000 ? { ...countdown, endsAt: now + length * 1000 } : countdown;
+}
+
 /** What a phone saved. Anything that makes no sense is left out. */
 export function readCountdown(saved: string | null, now: number): Countdown {
   let entry: Partial<Record<keyof Countdown, unknown>> | null = null;
@@ -60,8 +70,8 @@ export function readCountdown(saved: string | null, now: number): Countdown {
   const length = LENGTHS.find(known => known === entry?.length) ?? 60;
   const fresh = { length };
   if (length !== entry?.length) return fresh;
-  const { endsAt, left, told } = entry;
-  if (typeof endsAt === 'number') return endsAt > now - FORGET && endsAt <= now + length * 1000 ? { length, endsAt, ...(told === true && { told }) } : fresh;
+  const { endsAt, left, told, rung } = entry;
+  if (typeof endsAt === 'number') return sensible({ length, endsAt, ...(told === true && { told }), ...(rung === true && { rung }) }, now);
   return typeof left === 'number' && left > 0 && left <= length * 1000 ? { length, left } : fresh;
 }
 

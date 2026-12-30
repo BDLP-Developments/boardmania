@@ -1,18 +1,22 @@
 // The timer on this phone: running it, remembering it, its sound, and keeping the screen on. It's never sent anywhere.
 // What it looks like and where it opens are up to `screens/Timer.tsx`.
 
-import { leftOf, paused, readCountdown, started, stateOf, turnedOver, withLength, type Countdown } from './countdown.ts';
+import { leftOf, paused, readCountdown, sensible, started, stateOf, turnedOver, withLength, type Countdown } from './countdown.ts';
 import { keep, read } from './phone.ts';
-import { getSoundReady, ring, wakeSound } from './sound.ts';
+import { getSoundReady, hasSound, ring, wakeSound } from './sound.ts';
 import { createStore } from './store.ts';
 import { toastAfter } from './toast.ts';
 
 const LATE = 2000; // After this many milliseconds, the sound would no longer say anything.
 
+const turnedOn = () => read('timer', 'on') === 'yes';
 const remembered = () => readCountdown(read('timer', 'countdown'), Date.now());
 const soundOn = () => read('timer', 'sound') !== 'off';
+const isSeen = () => document.visibilityState === 'visible';
 
 const store = createStore({
+  /** Whether they want it, from Settings. */
+  on: turnedOn(),
   countdown: remembered(),
   /** When this page last looked at the clock. */
   now: Date.now(),
@@ -23,35 +27,60 @@ const store = createStore({
 
 let watching = 0; // how many places have the timer itself on screen
 let next: number | undefined;
-let toldOf = store.get().countdown.told ? store.get().countdown.endsAt : undefined; // the end this page has told them about
 
-/** Looks at the clock again, and does so once more when the next second starts. */
+const isUp = () => store.get().on && stateOf(store.get().countdown, Date.now()) === 'up';
+
+/** Looks at the clock again, and does so once more when the next second starts, or at the end if nobody sees it. */
 function look() {
   clearTimeout(next);
   const now = Date.now();
-  let { countdown } = store.get();
-  const state = stateOf(countdown, now);
-  if (state === 'up' && toldOf !== countdown.endsAt) {
-    toldOf = countdown.endsAt;
-    countdown = { ...countdown, told: true };
-    remember(countdown);
-    if (store.get().sound && now - countdown.endsAt! < LATE) void ring();
-    if (!watching) toastAfter('Time’s up!', () => stateOf(store.get().countdown, Date.now()) === 'up');
-  }
+  const before = store.get().countdown;
+  const countdown = sensible(before, now);
   store.set({ countdown, now });
-  if (state === 'running') next = window.setTimeout(look, leftOf(countdown, now) % 1000 || 1000);
-  void keepScreenOn(watching > 0 && state === 'running');
+  if (countdown !== before) remember(countdown);
+  const { on } = store.get();
+  const state = on ? stateOf(countdown, now) : 'ready';
+  if (state === 'up') sayItsUp(now);
+  if (state === 'running') {
+    const left = leftOf(countdown, now);
+    // A tab in the background comes a little later, so that the one they're looking at goes first.
+    next = window.setTimeout(look, isSeen() ? left % 1000 || 1000 : left + 300);
+  }
+  void keepScreenOn(watching > 0 && state === 'running' && isSeen());
+}
+
+/** The sound can be heard from the background, but a message would be gone before they're back. Other tabs may have done either. */
+function sayItsUp(now: number) {
+  const { countdown, sound } = store.get();
+  const saved = remembered();
+  const { told, rung } = saved.endsAt === countdown.endsAt ? saved : countdown;
+  const rings = !rung && sound && hasSound() && now - countdown.endsAt! < LATE;
+  const tells = !told && isSeen();
+  if (!rings && !tells) return;
+  const done = { ...countdown, ...((told || tells) && { told: true }), ...((rung || rings) && { rung: true }) };
+  remember(done);
+  store.set({ countdown: done });
+  if (rings) void ring(() => store.get().sound && isUp());
+  if (tells && !watching) toastAfter('Time’s up!', () => !watching && isUp());
 }
 
 const remember = (countdown: Countdown) => keep('timer', 'countdown', JSON.stringify(countdown));
 
 function change(countdown: Countdown) {
+  refused = false;
   remember(countdown);
   store.set({ countdown });
   look();
 }
 
 // ---------- What someone can do ----------
+
+/** Shows or hides it on this phone. Turning it off also stops and forgets what was running. */
+export function chooseTimer(on: boolean) {
+  keep('timer', 'on', on ? 'yes' : 'no');
+  store.set({ on });
+  change({ length: store.get().countdown.length });
+}
 
 export function startTimer() {
   if (store.get().sound) getSoundReady();
@@ -78,6 +107,7 @@ export function chooseSound(sound: boolean) {
 /** For a part that shows the timer itself: the screen stays on meanwhile. Gives back what to do when it's gone. */
 export function watchTimer() {
   watching++;
+  refused = false;
   look();
   return () => {
     watching--;
@@ -89,38 +119,42 @@ export function watchTimer() {
 
 /** The timer, for a part that draws it. `left` is in milliseconds, and `part` is how much that is of the whole, from 1 to 0. */
 export function useTimer() {
-  const { countdown, now, sound, turns } = store.use();
+  const { on, countdown, now, sound, turns } = store.use();
   const left = leftOf(countdown, now);
-  return { state: stateOf(countdown, now), length: countdown.length, left, part: left / (countdown.length * 1000), sound, turns };
+  return { on, state: stateOf(countdown, now), length: countdown.length, left, part: left / (countdown.length * 1000), sound, turns };
 }
 
 // ---------- Keeping the screen on ----------
 
 let wanted = false;
 let asking = false;
+let refused = false; // Then it isn't asked again until they do something with the timer, or come back.
 let lock: WakeLockSentinel | null = null;
 
 /** Not every browser can, and a phone that's low on power may refuse. */
 async function keepScreenOn(on: boolean) {
   wanted = on;
   if (!on) {
-    void lock?.release();
+    lock?.release().catch(() => {});
     lock = null;
-  } else if (!asking && (!lock || lock.released) && document.visibilityState === 'visible') {
+  } else if (!asking && !refused && (!lock || lock.released)) {
     asking = true;
     try {
       lock = await navigator.wakeLock.request('screen');
       if (!wanted) void keepScreenOn(false); // It stopped meanwhile.
-    } catch { /* Then it turns off like it always does. */ }
+    } catch {
+      refused = true; // Then it turns off like it always does.
+    }
     asking = false;
   }
 }
 
 // ---------- Coming back ----------
 
+/** Also when they leave: then the screen may turn off, and nothing has to be drawn. */
 function comeBack() {
-  if (document.visibilityState !== 'visible') return;
-  if (store.get().sound) wakeSound();
+  if (isSeen() && store.get().sound) wakeSound();
+  refused = false;
   look();
 }
 
@@ -129,14 +163,14 @@ window.addEventListener('pageshow', comeBack);
 
 // After reloading, any tap gets the sound ready for a timer that's still running.
 document.addEventListener('click', () => {
-  const { countdown, sound } = store.get();
-  if (sound && stateOf(countdown, Date.now()) === 'running') getSoundReady();
+  const { on, countdown, sound } = store.get();
+  if (on && sound && stateOf(countdown, Date.now()) === 'running') getSoundReady();
 }, true);
 
 // Another tab changed it.
 window.addEventListener('storage', ({ key }) => {
   if (key !== null && !key.startsWith('boardmania.timer.')) return;
-  store.set({ countdown: remembered(), sound: soundOn() });
+  store.set({ on: turnedOn(), countdown: remembered(), sound: soundOn() });
   look();
 });
 

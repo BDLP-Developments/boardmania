@@ -477,7 +477,7 @@ dialog::backdrop { background: var(--backdrop); }
 .turn .hourglass { height: clamp(116px, 100dvh - 440px, 230px); }
 #timer-left { display: flex; align-items: center; height: 1.1em; font: 400 clamp(84px, 29vw, 116px)/1.1 var(--title); white-space: nowrap; }
 #timer-left span { width: .6em; text-align: center; } /* Every number as wide as the next, so they don't jump. */
-#timer-left span:first-child { text-align: right; }
+#timer-left span:first-child { width: auto; } /* It only changes once a minute, and a narrow 1 would leave a gap. */
 #timer-left .colon { width: .3em; }
 .turn.up { background: var(--danger); color: #fff; }
 .turn.up #timer-left { height: calc(1.1 * clamp(84px, 29vw, 116px)); font-size: clamp(46px, 15vw, 66px); }
@@ -501,6 +501,14 @@ dialog::backdrop { background: var(--backdrop); }
 .theme-picture i { position: absolute; inset: 0; background: linear-gradient(var(--table) 62%, var(--paper) 62%); }
 .theme-picture i + i { clip-path: polygon(62% 0, 100% 0, 100% 100%, 38% 100%); }
 .theme-picture .piece { position: absolute; bottom: 14px; left: calc(50% - 14px); width: 28px; height: 49px; margin: 0; }
+#timer-on { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 52px; margin-top: 20px; padding: 0; border: 0; border-radius: 12px; background: none; text-align: left; }
+#timer-on span { flex: 1; }
+#timer-on strong { display: block; font-size: 17px; font-weight: 800; }
+#timer-on small { display: block; margin-top: 2px; color: var(--soft); font-size: 15px; line-height: 1.35; }
+#timer-on i { position: relative; flex: none; width: 56px; height: 34px; border: 3px solid var(--soft); border-radius: 17px; transition: background .15s, border-color .15s; }
+#timer-on i::after { content: ''; position: absolute; top: 4px; left: 4px; width: 20px; height: 20px; border-radius: 50%; background: var(--soft); transition: transform .15s, background .15s; }
+#timer-on[aria-checked='true'] i { border-color: var(--accent); background: var(--accent); }
+#timer-on[aria-checked='true'] i::after { background: var(--paper); transform: translateX(22px); }
 #open-news { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 52px; margin-top: 18px; padding: 8px 0 0; border: 0; border-top: 2px solid var(--pale); background: none; font-weight: 800; text-align: left; }
 #open-news::after { content: ''; flex: none; width: 10px; height: 10px; margin: 0 4px 0 auto; border: solid var(--accent); border-width: 4px 4px 0 0; border-radius: 2px; transform: rotate(45deg); }
 

@@ -2,6 +2,7 @@ import { page, useGroup, watching } from '../group.ts';
 import { Icon } from '../parts/Popup.tsx';
 import { Link } from '../parts/Link.tsx';
 import { standings } from '../stats.ts';
+import { useTimer } from '../timer.ts';
 import { count } from '../words.ts';
 import { showGames } from './Games.tsx';
 import { openInvite } from './Invite.tsx';
@@ -41,13 +42,21 @@ export function GroupPage() {
           <button id="open-recap" className="link" type="button" onClick={() => openRecap()}>Recap</button>
         </nav>
         <Race />
-        <div className="log-bar">
-          <button id="open-log" className="button big edits" type="button" onClick={() => startLog()}>Log a game</button>
-          <TimerButton />
-        </div>
+        <LogBar />
       </section>
       <Nights />
     </main>
+  );
+}
+
+/** A part of its own, because a running timer draws it again every second. */
+function LogBar() {
+  const { on } = useTimer();
+  return (
+    <div className={on ? 'log-bar' : 'log-bar edits'}>
+      <button id="open-log" className="button big edits" type="button" onClick={() => startLog()}>Log a game</button>
+      {on && <TimerButton />}
+    </div>
   );
 }
 

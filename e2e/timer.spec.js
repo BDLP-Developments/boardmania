@@ -1,33 +1,9 @@
-const { test, expect, GAMES, open, popup, said, tapTile } = require('./app');
+const { test, expect, GAMES, open, popup, said, tapTile, gear } = require('./app');
+const { NOW, at, opener, timer, button, length, choose, left, close, choice, closeSettings, notice, notes, awake, alreadyOn } = require('./timer');
 
-const NOW = Date.parse('2025-12-30T20:00:00+01:00'); // As in app.js.
-const at = (page, seconds) => page.clock.setFixedTime(NOW + seconds * 1000);
+alreadyOn();
 
-const opener = page => page.getByRole('button', { name: /^Timer/ });
-const timer = page => popup(page, 'Timer');
-const button = (page, name) => timer(page).getByRole('button', { name, exact: true });
-const length = (page, name) => timer(page).getByRole('radio', { name, exact: true });
-const choose = (page, name) => length(page, name).locator('..').click();
-const left = (page, time) => expect(timer(page).getByRole('timer')).toHaveText(time);
 const heard = (page, words) => expect(timer(page).getByRole('status')).toHaveText(words);
-const close = page => button(page, 'Close').click();
-
-/** Notes sounds and the screen staying on, which a test can't hear or see. */
-async function notice(page) {
-  await page.addInitScript(() => {
-    window.noticed = { notes: 0, awake: 0 };
-    const node = { connect: next => next };
-    window.AudioContext = class { state = 'running'; currentTime = 0; destination = node; resume = async () => {}; };
-    window.GainNode = class { gain = { setValueAtTime() {}, linearRampToValueAtTime() {}, exponentialRampToValueAtTime() {} }; connect = node.connect; };
-    window.OscillatorNode = class { connect = node.connect; start() { window.noticed.notes++; } stop() {} };
-    Object.defineProperty(navigator, 'wakeLock', { value: { request: async () => {
-      window.noticed.awake++;
-      return { released: false, async release() { if (!this.released) window.noticed.awake--; this.released = true; } };
-    } } });
-  });
-}
-const notes = page => page.evaluate(() => window.noticed.notes);
-const awake = (page, times) => expect.poll(() => page.evaluate(() => window.noticed.awake)).toBe(times);
 
 test('starts, pauses, goes on and turns over for the next turn', async ({ page, newGroup }) => {
   await notice(page);
@@ -235,6 +211,9 @@ test('still works if the browser won’t keep anything', async ({ page, newGroup
     for (const name of ['getItem', 'setItem', 'removeItem']) Storage.prototype[name] = () => { throw new Error('No storage here'); };
   });
   await open(page, await newGroup());
+  await gear(page).click();
+  await choice(page).click();
+  await closeSettings(page);
   await opener(page).click();
   await choose(page, '2 minutes');
   await button(page, 'Start').click();
@@ -331,5 +310,42 @@ for (const width of [320, 390]) {
     await at(page, 301);
     await expect(opener(page)).toHaveText('0:00');
     await fits();
+  });
+}
+
+for (const width of [320, 390]) {
+  test(`the number is in the middle at ${width} pixels, and stays there while it counts`, async ({ page, newGroup }) => {
+    await page.setViewportSize({ width, height: 844 });
+    await open(page, await newGroup());
+    await opener(page).click();
+    await page.evaluate(() => document.fonts.ready);
+    // Where the first and last number are drawn, which a pen can tell better than their boxes.
+    const drawn = () => timer(page).getByRole('timer').evaluate(line => {
+      const pen = document.createElement('canvas').getContext('2d');
+      const style = getComputedStyle(line);
+      pen.font = `${style.fontSize} ${style.fontFamily}`;
+      const edges = [...line.children].map(sign => {
+        const box = sign.getBoundingClientRect();
+        const { width: wide, actualBoundingBoxLeft, actualBoundingBoxRight } = pen.measureText(sign.textContent);
+        const from = box.left + (box.width - wide) / 2;
+        return { left: from - actualBoundingBoxLeft, right: from + actualBoundingBoxRight, box: box.left };
+      });
+      const card = line.parentElement.getBoundingClientRect();
+      return { off: (edges[0].left + edges.at(-1).right) / 2 - (card.left + card.width / 2), places: edges.map(({ box }) => box) };
+    });
+    for (const length of ['30 seconds', '1 minute', '2 minutes', '3 minutes', '5 minutes']) {
+      await choose(page, length);
+      expect(Math.abs((await drawn()).off), length).toBeLessThan(4);
+    }
+    await choose(page, '2 minutes');
+    await button(page, 'Start').click();
+    await at(page, 1);
+    await left(page, '1:59');
+    const { places } = await drawn();
+    for (const [second, time] of [[9, '1:51'], [20, '1:40'], [49, '1:11']]) {
+      await at(page, second);
+      await left(page, time);
+      expect((await drawn()).places).toEqual(places);
+    }
   });
 }

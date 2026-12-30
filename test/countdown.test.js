@@ -42,14 +42,24 @@ test('there’s never more left than the whole time, even if the clock was put b
   assert.equal(rules.leftOf(running, NOW - 3600000), 60000);
 });
 
+test('a clock that was put back, or a turn from last night, doesn’t confuse it', () => {
+  assert.equal(rules.sensible(running, NOW), running);
+  assert.equal(rules.sensible(minute, NOW), minute);
+  assert.deepEqual(rules.sensible(running, NOW - 3600000), { length: 60, endsAt: NOW - 3540000 });
+  assert.deepEqual(rules.readCountdown(JSON.stringify(running), NOW - 3600000), { length: 60, endsAt: NOW - 3540000 });
+  const over = { ...running, told: true, rung: true };
+  assert.equal(rules.sensible(over, NOW + 11 * 3600000), over);
+  assert.deepEqual(rules.sensible(over, NOW + 13 * 3600000), minute);
+});
+
 test('a phone gets back what it saved, and starts afresh if that makes no sense', () => {
-  for (const saved of [minute, running, { length: 300, left: 1200 }, { length: 30, endsAt: NOW - 60000, told: true }]) {
+  for (const saved of [minute, running, { length: 300, left: 1200 }, { length: 30, endsAt: NOW - 60000, told: true, rung: true }]) {
     assert.deepEqual(rules.readCountdown(JSON.stringify(saved), NOW), saved);
   }
   for (const saved of [null, '', 'lots', 'null', '[]', '7', '{"length":61}', '{"length":"60"}', '{"length":45,"left":1000}']) {
     assert.deepEqual(rules.readCountdown(saved, NOW), minute, saved);
   }
-  for (const more of [{ left: 0 }, { left: 120001 }, { left: '9' }, { endsAt: NOW + 120001 }, { endsAt: 'soon' }, { endsAt: NOW - 13 * 3600000 }]) {
+  for (const more of [{ left: 0 }, { left: 120001 }, { left: '9' }, { endsAt: 'soon' }, { endsAt: NOW - 13 * 3600000 }]) {
     assert.deepEqual(rules.readCountdown(JSON.stringify({ length: 120, ...more }), NOW), { length: 120 }, JSON.stringify(more));
   }
 });

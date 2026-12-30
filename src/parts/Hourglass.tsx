@@ -5,11 +5,11 @@ const MIDDLE = 75;
 const HALF = 53;
 
 /** An hourglass. `part` is how much of the time is left, from 1 with all the sand on top to 0. */
-export function Hourglass({ part, running = false, turned = false }: { part: number; running?: boolean; turned?: boolean }) {
+export function Hourglass({ part, running = false, turned = false, onTurned }: { part: number; running?: boolean; turned?: boolean; onTurned?: () => void }) {
   const id = useId();
   const { above, below } = sandAt(part);
   return (
-    <svg className={`hourglass${turned ? ' turned' : ''}`} viewBox="8 2 104 149" aria-hidden="true">
+    <svg className={`hourglass${turned ? ' turned' : ''}`} viewBox="8 2 104 149" aria-hidden="true" onAnimationEnd={({ animationName }) => { if (animationName === 'turn-over') onTurned?.(); }}>
       <clipPath id={`${id}above`}><path d="M27 20C27 52 55 59 55 75H65C65 59 93 52 93 20z" /></clipPath>
       <clipPath id={`${id}below`}><path d="M27 130C27 98 55 91 55 75H65C65 91 93 98 93 130z" /></clipPath>
       <path className="glass" d="M23 18C23 53 51 60 51 75S23 97 23 132H97C97 97 69 90 69 75S97 53 97 18z" />

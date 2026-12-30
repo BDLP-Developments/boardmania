@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { clock, inWords, LENGTHS } from '../countdown.ts';
 import { Hourglass } from '../parts/Hourglass.tsx';
 import { Icon, Popup } from '../parts/Popup.tsx';
-import { showScreen } from '../popups.ts';
+import { closePopup, showScreen } from '../popups.ts';
 import { chooseLength, chooseSound, nextTurn, pauseTimer, startTimer, useTimer, watchTimer } from '../timer.ts';
 
 const openTimer = () => showScreen({ popup: 'turn-timer', title: 'timer-title', show: openTimer, first: true });
@@ -24,10 +24,11 @@ export function Timer() {
 }
 
 function TurnTimer() {
-  const { state, length, left, part, sound, turns } = useTimer();
-  const [turnsBefore] = useState(turns);
+  const { on, state, length, left, part, sound, turns } = useTimer();
+  const [turnsDone, setTurnsDone] = useState(turns); // Or it would spin again after every other animation.
   const [said, say] = useState({ times: 0, words: '' });
   useEffect(watchTimer, []);
+  useEffect(() => { if (!on) closePopup('turn-timer'); }, [on]); // In another tab.
 
   const sayStarted = (time: number) => say({ times: said.times + 1, words: `Started, ${inWords(time)}` });
   const turnOver = () => { nextTurn(); sayStarted(length * 1000); };
@@ -43,7 +44,7 @@ function TurnTimer() {
       </div>
       <div className={`turn ${state}`}>
         <button id="timer-turn" type="button" aria-label="Turn the hourglass over" onClick={turnOver}>
-          <Hourglass key={turns} part={part} running={state === 'running'} turned={turns > turnsBefore} />
+          <Hourglass key={turns} part={part} running={state === 'running'} turned={turns > turnsDone} onTurned={() => setTurnsDone(turns)} />
         </button>
         <p id="timer-left" role="timer" aria-label={state === 'up' ? undefined : `${inWords(left)} left`}>
           {state === 'up' ? 'Time’s up!' : [...clock(left)].map((sign, at) => <span key={at} className={sign === ':' ? 'colon' : undefined}>{sign}</span>)}
