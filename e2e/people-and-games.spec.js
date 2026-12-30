@@ -398,3 +398,20 @@ test('an empty list has adding right under it, and a just-watch link has no bar'
     await dialog.getByRole('button', { name: 'Close' }).click();
   }
 });
+
+// Sam and Kim have a rank in Azul, and Alex needs more turns. Nobody was timed in Uno.
+const TIMED = [
+  { game: 'Azul', date: '2025-12-05', players: ['Sam', 'Kim', 'Alex', 'Lee'], winners: ['Sam'], times: [{ ms: 700000, turns: 20 }, { ms: 650000, turns: 10 }, { ms: 60000, turns: 3 }, null] },
+  { game: 'Uno', date: '2025-12-12', players: ['Sam', 'Kim'], winners: ['Kim'] },
+];
+
+test('average turns, with a link to just watch', async ({ page, newGroup }) => {
+  const { viewKey } = await newGroup({ plays: TIMED });
+  await open(page, viewKey);
+  const sam = await openPlayer(page, 'Sam');
+  await expect(sam.getByRole('list', { name: 'Average turn' }).getByRole('listitem')).toHaveText(['Azul35 seconds a turn1st of 2. 20 turns timed.']);
+  await sam.getByRole('button', { name: 'Back' }).click();
+  await page.locator('#player-list button').filter({ hasText: 'Lee' }).click();
+  await expect(popup(page, 'Lee').locator('#player-wins')).toBeVisible();
+  await expect(popup(page, 'Lee')).not.toContainText('Average turn');
+});

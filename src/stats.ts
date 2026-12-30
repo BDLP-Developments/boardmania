@@ -286,9 +286,10 @@ export function winsByTag(group: Group, name: string): TagRecord[] {
   return [...tags.values()].sort((a, b) => b.plays - a.plays || a.tag.localeCompare(b.tag));
 }
 
-// 1st, 2nd, 3rd and so on. Works up to 20, the most players a game can have.
+// 1st, 2nd, 3rd and so on.
 export function ordinal(place: number): string {
-  return `${place}${['th', 'st', 'nd', 'rd'][place] || 'th'}`;
+  const teen = place % 100 > 10 && place % 100 < 14;
+  return `${place}${(!teen && ['th', 'st', 'nd', 'rd'][place % 10]) || 'th'}`;
 }
 
 // Who has the best score, if that's better than one of the winners has. The best is the highest, or the lowest if `lowest`. Winners without a score aren't checked, and
@@ -351,6 +352,37 @@ export function turnRanking(plays: Play[], game: string): TurnRank[] {
   const ranked = averages.filter(({ toGo }) => !toGo);
   return averages.map(entry => ({ ...entry, place: entry.toGo ? null : 1 + ranked.filter(({ seconds }) => seconds < entry.seconds).length }))
     .sort((a, b) => a.toGo - b.toGo || (a.place ?? 0) - (b.place ?? 0) || a.name.localeCompare(b.name));
+}
+
+// The games someone was timed in, most played first.
+export function timedGames(plays: Play[]): string[] {
+  const timed = new Set(plays.filter(play => play.times?.some(Boolean)).map(play => same(play.game)));
+  return gamesPlayed(plays).map(({ name }) => name).filter(name => timed.has(same(name)));
+}
+
+// An average turn, such as "35 seconds a turn".
+export function perTurn(seconds: number): string {
+  const [minutes, rest] = [Math.floor(seconds / 60), seconds % 60];
+  if (!seconds) return 'less than a second a turn';
+  return `${[minutes && times(minutes, 'minute'), rest && times(rest, 'second')].filter(Boolean).join(' ')} a turn`;
+}
+
+// Where someone is in the ranking of a game, or how many turns they still need for that.
+export function rankInWords(ranking: TurnRank[], { place, toGo }: TurnRank): string {
+  if (!place) return `${times(toGo, 'more turn')} for a rank`;
+  const ranked = ranking.filter(other => other.place);
+  if (ranked.length === 1) return 'The first with a rank';
+  const tied = ranked.filter(other => other.place === place).length > 1;
+  return `${tied ? 'Tied for ' : ''}${ordinal(place)} of ${ranked.length}`;
+}
+
+// How long someone takes per turn in each game they were timed in.
+export function turnsOf(plays: Play[], name: string): (TurnAverage & { game: string; rank: string })[] {
+  return timedGames(plays).flatMap(game => {
+    const ranking = turnRanking(plays, game);
+    const entry = ranking.find(other => same(other.name) === same(name));
+    return entry ? [{ ...entry, game, rank: rankInWords(ranking, entry) }] : [];
+  });
 }
 
 // Did the first player do better than the second in this game? By place needs a finishing order, or one of them winning.

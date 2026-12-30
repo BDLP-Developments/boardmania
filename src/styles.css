@@ -430,6 +430,11 @@ dialog::backdrop { background: var(--backdrop); }
 .progress-choices select, #rivals select, #recap-period { width: auto; min-height: 44px; padding: 0 34px 0 14px; appearance: none; border-radius: 13px; background: var(--lilac) var(--chevron) no-repeat right 12px center / 14px; font-weight: 800; text-overflow: ellipsis; }
 .progress-choices #progress-by { flex: none; }
 .progress-note { margin-top: 6px; }
+.average-turns { display: grid; gap: 8px; margin-top: 8px; }
+.average-turns li { padding: 10px 14px; border-radius: 14px; background: var(--pale); overflow-wrap: anywhere; }
+.average-turns strong { display: block; font: 400 19px/1.2 var(--title); }
+.average-turns span { display: block; font-weight: 800; text-wrap: balance; }
+.average-turns small { display: block; color: var(--soft); font-size: 15px; line-height: 1.35; }
 .duel { margin-top: 22px; }
 .duel-score { display: grid; grid-template-columns: 1fr auto 1fr; justify-items: center; align-items: center; gap: 10px; }
 .duel-names { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 6px; }
