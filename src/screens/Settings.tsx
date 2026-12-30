@@ -2,7 +2,7 @@ import { DrawnPiece } from '../parts/pieces.tsx';
 import { Icon, Popup } from '../parts/Popup.tsx';
 import { showScreen } from '../popups.ts';
 import { chooseTheme, theme, type Choice } from '../theme.ts';
-import { chooseTimer, useTimer } from '../timer.ts';
+import { chooseTimer, useTimerOn } from '../timer.ts';
 import { NewsLink, useUnseen } from './News.tsx';
 
 const openSettings = () => showScreen({ popup: 'settings', title: 'settings-title', show: openSettings, first: true });
@@ -27,7 +27,6 @@ const CHOICES: { choice: Choice; words: string; tables: string[] }[] = [
 
 export function Settings() {
   const { choice: chosen } = theme.use();
-  const { on } = useTimer();
   return (
     <Popup id="settings" labelledBy="settings-title">
       <h2 id="settings-title" tabIndex={-1}>Settings</h2>
@@ -44,14 +43,21 @@ export function Settings() {
           </label>
         ))}
       </div>
-      <button id="timer-on" type="button" role="switch" aria-checked={on} aria-labelledby="timer-on-name" aria-describedby="timer-on-hint" onClick={() => chooseTimer(!on)}>
-        <span>
-          <strong id="timer-on-name">Hourglass</strong>
-          <small id="timer-on-hint">Time each turn, from the bottom of your group’s page. Only on this device.</small>
-        </span>
-        <i />
-      </button>
+      <HourglassSwitch />
       <NewsLink />
     </Popup>
+  );
+}
+
+function HourglassSwitch() {
+  const on = useTimerOn();
+  return (
+    <button id="timer-on" type="button" role="switch" aria-checked={on} aria-labelledby="timer-on-name" aria-describedby="timer-on-hint" onClick={() => chooseTimer(!on)}>
+      <span>
+        <strong id="timer-on-name">Hourglass</strong>
+        <small id="timer-on-hint">Time each turn, from the bottom of your group’s page. Only on this device.</small>
+      </span>
+      <i />
+    </button>
   );
 }

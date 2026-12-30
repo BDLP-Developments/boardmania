@@ -476,8 +476,8 @@ dialog::backdrop { background: var(--backdrop); }
 .turn button { padding: 0 24px; border: 0; border-radius: 16px; background: none; }
 .turn .hourglass { height: clamp(116px, 100dvh - 440px, 230px); }
 #timer-left { display: flex; align-items: center; height: 1.1em; font: 400 clamp(84px, 29vw, 116px)/1.1 var(--title); white-space: nowrap; }
-#timer-left span { width: .6em; text-align: center; } /* Every number as wide as the next, so they don't jump. */
-#timer-left span:first-child { width: auto; } /* It only changes once a minute, and a narrow 1 would leave a gap. */
+#timer-left span { width: .6em; text-align: center; } /* Every second as wide as the next, so nothing moves within a minute. */
+#timer-left span:first-child { width: auto; } /* A narrow 1 would leave a gap. So when the minute changes, the whole number moves a little to stay in the middle. */
 #timer-left .colon { width: .3em; }
 .turn.up { background: var(--danger); color: #fff; }
 .turn.up #timer-left { height: calc(1.1 * clamp(84px, 29vw, 116px)); font-size: clamp(46px, 15vw, 66px); }

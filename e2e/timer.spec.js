@@ -314,7 +314,7 @@ for (const width of [320, 390]) {
 }
 
 for (const width of [320, 390]) {
-  test(`the number is in the middle at ${width} pixels, and stays there while it counts`, async ({ page, newGroup }) => {
+  test(`the number is in the middle at ${width} pixels, and nothing moves within a minute`, async ({ page, newGroup }) => {
     await page.setViewportSize({ width, height: 844 });
     await open(page, await newGroup());
     await opener(page).click();

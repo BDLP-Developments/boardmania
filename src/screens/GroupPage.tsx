@@ -2,7 +2,7 @@ import { page, useGroup, watching } from '../group.ts';
 import { Icon } from '../parts/Popup.tsx';
 import { Link } from '../parts/Link.tsx';
 import { standings } from '../stats.ts';
-import { useTimer } from '../timer.ts';
+import { useTimerOn } from '../timer.ts';
 import { count } from '../words.ts';
 import { showGames } from './Games.tsx';
 import { openInvite } from './Invite.tsx';
@@ -49,9 +49,9 @@ export function GroupPage() {
   );
 }
 
-/** A part of its own, because a running timer draws it again every second. */
+/** Log a game, and the hourglass for those who want it. */
 function LogBar() {
-  const { on } = useTimer();
+  const on = useTimerOn();
   return (
     <div className={on ? 'log-bar' : 'log-bar edits'}>
       <button id="open-log" className="button big edits" type="button" onClick={() => startLog()}>Log a game</button>

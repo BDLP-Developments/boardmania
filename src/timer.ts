@@ -117,6 +117,9 @@ export function watchTimer() {
   };
 }
 
+/** Whether they want it. A part that needs nothing else isn't drawn again every second. */
+export const useTimerOn = () => store.useOnly('on');
+
 /** The timer, for a part that draws it. `left` is in milliseconds, and `part` is how much that is of the whole, from 1 to 0. */
 export function useTimer() {
   const { on, countdown, now, sound, turns } = store.use();
