@@ -7,13 +7,14 @@ import { addTyped, MOST_TAGS, onSubmit, OptionPicker, optionsFrom, Problem, Scor
 import { Die, Piece, Star } from '../parts/pieces.tsx';
 import { InfoButton, InfoNote, useInfo } from '../parts/Info.tsx';
 import { Popup } from '../parts/Popup.tsx';
-import { busy, dialogOf, drawNow, focusOn, isOnScreen, markSaved, problemIn, release, setProblem, showScreen, type Screen } from '../popups.ts';
-import { averageStars, championsOf, gamesOf, lowestWins, ownersOf, ratingsOf, same, standings, tagsInUse, tagsOf, type GameEntry } from '../stats.ts';
+import { busy, closePopup, dialogOf, drawNow, focusOn, isOnScreen, markSaved, problemIn, release, setProblem, showScreen, type Screen } from '../popups.ts';
+import { averageStars, championsOf, gamesOf, lowestWins, ownersOf, ratingsOf, same, standings, tagsInUse, tagsOf, timedGames, type GameEntry } from '../stats.ts';
 import { createStore } from '../store.ts';
 import { toast } from '../toast.ts';
 import { count, dayName, list, onDay, ownedBy } from '../words.ts';
 import { askWhoIAm } from './Me.tsx';
 import { renameOnTable } from './table.ts';
+import { showTurnTimes } from './TurnTimes.tsx';
 
 /** What's filled in so far on the form for a game, a new one or one they're editing. */
 interface Form {
@@ -140,6 +141,7 @@ function GamePage() {
       {plays > 0 && <Stars game={name} />}
       <Problem id="game-error" />
       <div className="actions">
+        {timedGames(group.plays).some(game => same(game) === same(name)) && <button id="game-turns" className="button second" type="button" onClick={() => { closePopup('games'); showTurnTimes(name); }}>See the turn times</button>}
         <button id="game-edit" className="link edits" type="button" onClick={editGame}>Edit</button>
         {plays === 0 && <TaskButton id="game-remove" task="games/remove" className="link edits" onClick={() => busy('games/remove', removeGame, problemIn('game-error'))}>Take it off the list</TaskButton>}
       </div>

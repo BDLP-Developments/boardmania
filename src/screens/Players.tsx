@@ -14,6 +14,7 @@ import { toast } from '../toast.ts';
 import type { Group, Look } from '../types.ts';
 import { count, list, namesIn } from '../words.ts';
 import { showDuel } from './Rivals.tsx';
+import { showTurnTimes } from './TurnTimes.tsx';
 
 interface Players {
   /** Who they want to add. */
@@ -284,15 +285,21 @@ function GettingBetter({ group, name }: { group: Group; name: string }) {
 function AverageTurns({ group, name }: { group: Group; name: string }) {
   const games = turnsOf(group.plays, name);
   if (!games.length) return null;
+  const compare = (game: string) => {
+    closePopup('players');
+    showTurnTimes(game);
+  };
   return (
     <section id="player-turns">
       <h3 id="player-turns-title">Average turn</h3>
       <ul className="average-turns" aria-labelledby="player-turns-title">
         {games.map(({ game, seconds, turns, rank }) => (
           <li key={same(game)}>
-            <strong>{game}</strong>
-            <span>{perTurn(seconds)}</span>
-            <small>{`${rank}. ${count(turns, 'turn')} timed.`}</small>
+            <button type="button" onClick={() => compare(game)}>
+              <strong>{game}</strong>
+              <span>{perTurn(seconds)}</span>
+              <small>{`${rank}. ${count(turns, 'turn')} timed.`}</small>
+            </button>
           </li>
         ))}
       </ul>

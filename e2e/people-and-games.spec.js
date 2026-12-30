@@ -405,12 +405,24 @@ const TIMED = [
   { game: 'Uno', date: '2025-12-12', players: ['Sam', 'Kim'], winners: ['Kim'] },
 ];
 
-test('average turns, with a link to just watch', async ({ page, newGroup }) => {
+test('average turns and the ranking for a game, with a link to just watch', async ({ page, newGroup }) => {
   const { viewKey } = await newGroup({ plays: TIMED });
   await open(page, viewKey);
   const sam = await openPlayer(page, 'Sam');
   await expect(sam.getByRole('list', { name: 'Average turn' }).getByRole('listitem')).toHaveText(['Azul35 seconds a turn1st of 2. 20 turns timed.']);
-  await sam.getByRole('button', { name: 'Back' }).click();
+  await sam.getByRole('button', { name: /^Azul/ }).click();
+  const ranking = popup(page, 'Turn times');
+  await expect(ranking.getByRole('heading', { name: 'Turn times' })).toBeFocused();
+  await expect(ranking.getByRole('group', { name: 'Game' }).getByRole('button')).toHaveText(['Azul']); // Not Uno.
+  await expect(ranking.getByRole('list', { name: 'From quickest to slowest' }).getByRole('button')).toHaveText(['35sSSam1st', '1:05KKim2nd']);
+  await expect(ranking.getByRole('button', { name: 'Kim, 2nd, 1 minute 5 seconds a turn' })).toBeVisible();
+  await expect(ranking.getByRole('list', { name: 'Not enough turns for a rank yet' }).getByRole('listitem')).toHaveText(['AAlex20 seconds a turn7 more turns for a rank']);
+  await ranking.getByRole('button', { name: /Alex/ }).click();
+  await expect(ranking).toBeHidden();
+  await popup(page, 'Alex').getByRole('button', { name: /^Azul/ }).click();
+  await ranking.getByRole('button', { name: 'Back' }).click();
+  await expect(popup(page, 'Alex').getByRole('heading', { name: 'Alex' })).toBeFocused();
+  await popup(page, 'Alex').getByRole('button', { name: 'Back' }).click(); // To the list they came from.
   await page.locator('#player-list button').filter({ hasText: 'Lee' }).click();
   await expect(popup(page, 'Lee').locator('#player-wins')).toBeVisible();
   await expect(popup(page, 'Lee')).not.toContainText('Average turn');
