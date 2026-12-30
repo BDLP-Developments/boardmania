@@ -180,6 +180,12 @@ test('a forgotten turn is over 5 minutes and over 4 times the middle one', () =>
   assert.deepEqual(rules.questionsOf(over(['Mira', 400])).map(({ why }) => why), ['forgotten']);
   assert.deepEqual(forgotten(['Mira', 60], ['Otis', 400], ['Juno', 400]), [1, 2]); // Of an even number, the shorter middle one.
 
+  // A last turn that was only a tap says nothing about it either.
+  const beforeTap = (...turns) => rules.questionsOf(over(...turns, ['Wren', 1])).map(({ at: place, why }) => [place, why]);
+  assert.deepEqual(beforeTap(['Mira', 400], ['Otis', 500]), [[0, 'forgotten'], [1, 'forgotten'], [2, 'last']]); // Still too few to compare.
+  assert.deepEqual(beforeTap(['Mira', 100], ['Otis', 450], ['Juno', 450]), [[3, 'last']]); // The middle one is 450.
+  assert.deepEqual(rules.questionsOf(over(['Mira', 100], ['Otis', 450], ['Juno', 450], ['Wren', 3])).map(({ why }) => why), ['forgotten', 'forgotten', 'last']);
+
   // Skipped turns say nothing about how long a turn takes.
   const game = over(['Mira', 400], ['Otis', 1], ['Otis', 1], ['Otis', 1], ['Juno', 400], ['Wren', 400]);
   game.past = game.past.map(turn => (turn.who === 'Otis' ? { ...turn, skipped: true } : turn));
@@ -197,6 +203,11 @@ test('forgotten and skipped turns only count if they say so', () => {
   assert.deepEqual(rules.questionsOf(all).map(({ counts }) => counts), [true, true, true]);
   assert.deepEqual(totals(all), [[45, 2], [1200, 1], [30, 1], [40, 1]]);
   assert.deepEqual(totals(rules.answered(all, 1, false)), [[45, 2], null, [30, 1], [40, 1]]); // They changed their mind.
+
+  // A skipped turn stays a skipped one, however long it took.
+  const long = over(['Mira', 20], ['Otis', 1200], ['Juno', 30], ['Wren', 40]);
+  long.past[1].skipped = true;
+  assert.deepEqual(rules.questionsOf(long).map(({ who, why }) => [who, why]), [['Otis', 'skipped'], ['Wren', 'last']]);
 
   // The same when the last turn is the forgotten one.
   assert.deepEqual(totals(over(['Mira', 20], ['Otis', 30], ['Juno', 1200])), [[20, 1], [30, 1], null, null]);
@@ -243,6 +254,10 @@ test('a phone gets back the game it saved', () => {
   for (const game of [start, without, rules.paused(without, at(9)), ended, rules.answered(rules.answered(ended, 0, true), 2, false), rules.ended(rules.paused(start, at(5)), at(9))]) {
     assert.deepEqual(read(game), game);
   }
+  const quick = rules.passed(start, NOW); // Twice within the same millisecond.
+  assert.deepEqual(read(quick), quick);
+  const full = rules.begun('Azul', Array.from({ length: 20 }, (_, more) => `Guest ${more}`), 'Guest 0', NOW); // As many as a game can have.
+  assert.deepEqual(read(full), full);
   // Nobody touched it since yesterday. The turns before that are still there.
   const old = rules.readTimedGame(JSON.stringify(passes(start, 12, 20, 30)), NOW + 2 * DAY);
   assert.deepEqual(totals(rules.ended(old, NOW + 2 * DAY)), [[12, 1], [8, 1], [10, 1], null]);

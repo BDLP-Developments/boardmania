@@ -160,13 +160,14 @@ const turnsOf = ({ past, who, spent, counts }: TimedGame): Turn[] => [...past, {
 /** The turns of a game that has ended which may not count. All others do. */
 export function questionsOf(game: TimedGame): Question[] {
   const turns = turnsOf(game);
-  const lengths = turns.filter(turn => !turn.skipped).map(({ ms }) => ms).sort((a, b) => a - b);
+  const isTap = (ms: number, at: number) => at === game.past.length && ms < SLIP;
+  const lengths = turns.filter(({ skipped, ms }, at) => !skipped && !isTap(ms, at)).map(({ ms }) => ms).sort((a, b) => a - b);
   const middle = lengths[Math.floor((lengths.length - 1) / 2)];
   // With only one or two turns there's nothing to compare with.
   const isForgotten = (ms: number) => ms > LONG && (lengths.length < 3 || ms > MUCH_LONGER * middle);
   return turns.flatMap(({ who, ms, skipped, counts }, at) => {
     const why = skipped ? 'skipped' : isForgotten(ms) ? 'forgotten' : at === game.past.length ? 'last' : null;
-    return why ? [{ at, who, ms, why, counts: counts ?? (why === 'last' && ms >= SLIP) }] : [];
+    return why ? [{ at, who, ms, why, counts: counts ?? (why === 'last' && !isTap(ms, at)) }] : [];
   });
 }
 
