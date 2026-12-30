@@ -362,6 +362,9 @@ dialog::backdrop { background: var(--backdrop); }
 #player-owns { margin-top: 14px; }
 #games { margin-top: 16px; } /* So the stars stay put when a rating makes the page longer. */
 .watching-only #invite-words { margin-top: 8px; }
+.code-card { width: min(100%, 280px, max(200px, 42svh)); margin: 14px auto 0; color: var(--soft); font-size: 15px; text-align: center; text-wrap: balance; } /* On a short screen, the link still peeks out below. */
+.code { display: block; width: 100%; margin-bottom: 8px; border-radius: 16px; fill: #000; } /* The same in dark mode: cameras need dark on light. */
+.code-paper { fill: #fff; }
 .kinds { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 16px 0 12px; padding: 5px; border-radius: 16px; background: var(--pale); }
 .card .kinds label { margin: 0; }
 .kinds input { position: absolute; width: 1px; min-height: 0; height: 1px; margin: 0; opacity: 0; }
