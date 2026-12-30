@@ -303,7 +303,7 @@ const photosOf = (db, groupId, playId) => db.prepare('SELECT id, play_id AS play
 
 // Makes room for a file and gives it a name, or says why there's no room. All in one go, so photos that are
 // sent at the same moment can't go over a limit together.
-async function reserveFile(db, size) {
+async function reserveFile(db, bucket, size, again = true) {
   const file = `${randomId(24)}.jpg`; // Not the group's id, which can be the secret in its link.
   // Photos that are still in the database count too, because they'll move.
   const used = 'bytes + (SELECT COALESCE(SUM(length(jpeg)), 0) FROM photos WHERE file IS NULL)';
@@ -315,6 +315,8 @@ async function reserveFile(db, size) {
     db.prepare(`SELECT ${used} + ?1 >= ?2 AS full FROM photo_totals`).bind(size, PHOTO_ROOM),
   ]);
   if (reserved.meta.changes) return file;
+  // Files that couldn't be deleted earlier may be all that's in the way.
+  if (full && again && await deleteUnusedFiles(db, bucket)) return reserveFile(db, bucket, size, false);
   throw full ? problem(507, NO_ROOM) : problem(429, 'Too many photos were added today. Please try again tomorrow.');
 }
 
@@ -327,20 +329,31 @@ function removePhotos(db, groupId, playId, photoId = null) {
   ].map(sql => db.prepare(sql).bind(groupId, playId, photoId));
 }
 
+// Lets go of a file that didn't get its photo, now or after an hour. If the upload took so long that a clean-up came first,
+// the file may have arrived after it was deleted. So it's listed and counted again, and a clean-up that's still busy with
+// it can't strike it off any more.
+const giveUpFile = (db, file, size, wait) => db.batch([
+  db.prepare('UPDATE photo_totals SET bytes = bytes + ?2 WHERE NOT EXISTS (SELECT 1 FROM unused_files WHERE file = ?1)').bind(file, size),
+  db.prepare(`INSERT INTO unused_files (file, size, delete_after) VALUES (?, ?, datetime('now', ?))
+    ON CONFLICT (file) DO UPDATE SET delete_after = excluded.delete_after, clean_up = NULL`).bind(file, size, wait),
+]);
+
 // Deletes the files that no photo needs, also ones that were left when something went wrong earlier. If R2 is down, the
-// next time a photo comes or goes tries again.
+// next time a photo comes or goes tries again. Says how many it deleted.
 async function deleteUnusedFiles(db, bucket) {
   try {
-    const { results } = await db.prepare("SELECT file FROM unused_files WHERE delete_after <= datetime('now') ORDER BY delete_after LIMIT 100").all();
-    if (!results.length) return;
-    const files = results.map(({ file }) => file);
-    await bucket.delete(files);
-    // Someone else may have just deleted the same ones, and their room is given back once.
-    const these = 'FROM unused_files WHERE file IN (SELECT value FROM json_each(?))';
-    await db.batch([`UPDATE photo_totals SET bytes = bytes - (SELECT COALESCE(SUM(size), 0) ${these})`, `DELETE ${these}`]
-      .map(sql => db.prepare(sql).bind(JSON.stringify(files))));
+    // Takes them first, so no upload can still use one. Two clean-ups can take the same file, and the last one strikes it off.
+    const cleanUp = randomId(12);
+    const { results } = await db.prepare(`UPDATE unused_files SET clean_up = ? WHERE file IN
+      (SELECT file FROM unused_files WHERE delete_after <= datetime('now') ORDER BY delete_after LIMIT 100) RETURNING file`).bind(cleanUp).all();
+    if (!results.length) return 0;
+    await bucket.delete(results.map(({ file }) => file));
+    const these = 'FROM unused_files WHERE clean_up = ?';
+    await db.batch([`UPDATE photo_totals SET bytes = bytes - (SELECT COALESCE(SUM(size), 0) ${these})`, `DELETE ${these}`].map(sql => db.prepare(sql).bind(cleanUp)));
+    return results.length;
   } catch (error) {
     console.error(error);
+    return 0;
   }
 }
 
@@ -509,35 +522,40 @@ async function handle(request, { DB: db, PHOTOS: bucket }, context) {
   }
   if (method === 'PUT' && photoId) {
     const jpeg = await readPhoto(request);
-    const [play, before] = await db.batch([db.prepare('SELECT 1 FROM plays WHERE group_id = ? AND id = ?').bind(id, playInUrl), photosOf(db, id, playInUrl)]);
+    const findPlay = db.prepare('SELECT 1 FROM plays WHERE group_id = ? AND id = ?').bind(id, playInUrl);
+    const [play, before, same] = await db.batch([findPlay, photosOf(db, id, playInUrl), db.prepare('SELECT 1 FROM photos WHERE group_id = ? AND id = ?').bind(id, photoId)]);
     if (!play.results.length) return send(404, { error: 'Play not found.' });
     // The page picks the id, so a retry after a lost reply doesn't add it twice.
     const isSaved = photos => photos.some(photo => photo.id === photoId);
     if (isSaved(before.results)) return send(200, { photos: before.results });
+    if (same.results.length) return send(409, { error: 'That photo is already in another game.' });
     const tooMany = { error: `A game can have up to ${PHOTOS_PER_PLAY} photos.` };
+    const notSaved = { error: 'We couldn’t save that photo. Please try again.' };
     if (before.results.length >= PHOTOS_PER_PLAY) return send(409, tooMany);
     if (before.meta.size_after > DATABASE_ROOM) return send(507, { error: NO_ROOM });
-    const file = await reserveFile(db, jpeg.length);
+    const file = await reserveFile(db, bucket, jpeg.length);
     try {
       await bucket.put(file, jpeg, { httpMetadata: { contentType: 'image/jpeg' } });
     } catch (error) {
-      // It may still have arrived, so its hour runs out before it's deleted.
       console.error(error);
-      return send(503, { error: 'We couldn’t save that photo. Please try again.' });
+      await giveUpFile(db, file, jpeg.length, '+1 hour'); // It may still arrive.
+      return send(503, notSaved);
     }
     // One statement adds it, so two friends adding photos at once can't go over the limit, or add one to a game that was just removed.
-    const saved = (await db.batch([
+    const [added, , playNow, after] = await db.batch([
       db.prepare(`INSERT INTO photos (group_id, play_id, id, jpeg, file, size) SELECT ?1, ?2, ?3, x'', file, size FROM unused_files
-        WHERE file = ?4 AND EXISTS (SELECT 1 FROM plays WHERE group_id = ?1 AND id = ?2) AND (SELECT COUNT(*) FROM photos WHERE group_id = ?1 AND play_id = ?2) < ?5
+        WHERE file = ?4 AND clean_up IS NULL AND EXISTS (SELECT 1 FROM plays WHERE group_id = ?1 AND id = ?2) AND (SELECT COUNT(*) FROM photos WHERE group_id = ?1 AND play_id = ?2) < ?5
         ON CONFLICT (group_id, id) DO NOTHING`).bind(id, playInUrl, photoId, file, PHOTOS_PER_PLAY),
       db.prepare('DELETE FROM unused_files WHERE file = ?1 AND EXISTS (SELECT 1 FROM photos WHERE group_id = ?2 AND id = ?3 AND file = ?1)').bind(file, id, photoId),
-      // Still there, so it wasn't needed: the game is full or gone, or the same photo was sent twice at once.
-      db.prepare("UPDATE unused_files SET delete_after = datetime('now') WHERE file = ?").bind(file),
+      findPlay,
       photosOf(db, id, playInUrl),
-    ])).at(-1).results;
+    ]);
+    // The game is full or gone, the same photo was sent twice at once, or it took so long that the file was cleaned up.
+    if (!added.meta.changes) await giveUpFile(db, file, jpeg.length, '+0 hours');
     tidyFiles();
-    if (isSaved(saved)) return send(200, { photos: saved });
-    return saved.length < PHOTOS_PER_PLAY ? send(404, { error: 'Play not found.' }) : send(409, tooMany);
+    if (isSaved(after.results)) return send(200, { photos: after.results });
+    if (!playNow.results.length) return send(404, { error: 'Play not found.' });
+    return after.results.length < PHOTOS_PER_PLAY ? send(503, notSaved) : send(409, tooMany);
   }
   // Removing one that's gone already is fine: a friend may have been first.
   if (method === 'DELETE' && photoId) {

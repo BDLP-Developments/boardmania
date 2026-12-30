@@ -10,7 +10,8 @@ CREATE INDEX photos_in_database ON photos (length(jpeg)) WHERE file IS NULL;
 CREATE TABLE unused_files (
   file TEXT PRIMARY KEY,
   size INTEGER NOT NULL,
-  delete_after TEXT NOT NULL -- In UTC. A file on its way has an hour to get its photo.
+  delete_after TEXT NOT NULL, -- In UTC. A file on its way has an hour to get its photo.
+  clean_up TEXT -- Which clean-up is deleting it. From then on, no photo can use it.
 );
 
 -- One row, so that nobody has to add up every photo to know if there's room for another.

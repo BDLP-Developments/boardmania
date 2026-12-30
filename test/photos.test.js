@@ -18,6 +18,24 @@ import app from ${JSON.stringify(path.join(root, 'server.js'))};
 
 const wait = () => new Promise(done => setTimeout(done, 300));
 const fail = async () => { throw new Error('R2 is down.'); };
+// Stops at a named moment until the test lets it go on, to try things in every order.
+const reached = new Set();
+const released = new Set();
+const hold = async (steps, moment) => {
+  if (!steps.includes(moment)) return;
+  reached.add(moment);
+  while (!released.has(moment)) await new Promise(done => setTimeout(done, 10));
+};
+const holding = (bucket, steps) => ({
+  get: file => bucket.get(file),
+  put: async (...photo) => { await hold(steps, 'before-put'); await bucket.put(...photo); await hold(steps, 'after-put'); },
+  delete: async files => {
+    if (steps.includes('no-delete')) return fail();
+    await hold(steps, 'before-delete');
+    await bucket.delete(files);
+    await hold(steps, 'after-delete');
+  },
+});
 const buckets = {
   down: () => ({ get: fail, put: fail, delete: fail }),
   missing: () => undefined,
@@ -33,7 +51,14 @@ export default {
       if (request.method === 'DELETE') await env.PHOTOS.delete(await request.text());
       return Response.json((await env.PHOTOS.list()).objects.map(({ key, size }) => ({ file: key, size })));
     }
-    const bucket = buckets[request.headers.get('X-Bucket')];
+    if (pathname === '/test/moments') {
+      const moment = await request.text();
+      if (moment === 'forget') [reached, released].forEach(moments => moments.clear());
+      else if (moment) released.add(moment);
+      return Response.json([...reached]);
+    }
+    const kind = request.headers.get('X-Bucket');
+    const bucket = kind?.startsWith('hold ') ? real => holding(real, kind.split(' ')) : buckets[kind];
     return app.fetch(request, bucket ? { ...env, PHOTOS: bucket(env.PHOTOS) } : env, context);
   },
 };
@@ -75,6 +100,15 @@ after(async () => {
 const sql = async query => (await fetch(`${address}/test/sql`, { method: 'POST', body: query })).json();
 const files = async () => (await fetch(`${address}/test/files`)).json();
 const loseFile = file => fetch(`${address}/test/files`, { method: 'DELETE', body: file });
+
+const moments = async (what = '') => (await fetch(`${address}/test/moments`, { method: 'POST', body: what })).json();
+async function until(check) {
+  for (let tries = 0; tries < 200; tries++) {
+    if (await check()) return;
+    await new Promise(done => setTimeout(done, 20));
+  }
+  assert.fail(`This never happened: ${check}`);
+}
 
 async function send(url, method = 'GET', body, bucket) {
   const response = await fetch(address + url, { method, body: body && !Buffer.isBuffer(body) ? JSON.stringify(body) : body, headers: bucket ? { 'X-Bucket': bucket } : {} });
@@ -123,7 +157,26 @@ async function settle() {
   assert.equal(found[2], found[3]);
 }
 
-afterEach(settle);
+// Pretends there are more bytes in R2 than there are.
+async function pretend(bytes, during) {
+  await sql(`UPDATE photo_totals SET bytes = bytes + ${bytes}`);
+  try {
+    await during();
+  } finally {
+    await sql(`UPDATE photo_totals SET bytes = bytes - ${bytes}`);
+  }
+}
+
+afterEach(async () => {
+  try {
+    await settle();
+  } catch (error) {
+    // So one test that fails doesn't take the next ones along.
+    for (const { file } of await files()) await loseFile(file);
+    for (const query of ['DELETE FROM photos', 'DELETE FROM unused_files', 'UPDATE photo_totals SET bytes = 0']) await sql(query);
+    throw error;
+  }
+});
 
 test('a new photo is a file, and everyone with a link can see it', async () => {
   const group = await newGroup();
@@ -206,24 +259,52 @@ test('photos stop before 9 GB, together with the ones still in the database', as
   const [{ bytes }] = await sql('SELECT bytes FROM photo_totals');
   const old = (await sql('SELECT SUM(length(jpeg)) AS old FROM photos WHERE file IS NULL'))[0].old;
   const filler = 9_000_000_000 - bytes - old - 3001;
-  await sql(`UPDATE photo_totals SET bytes = bytes + ${filler}`);
+  await pretend(filler, async () => {
 
-  const others = [await newPlay(group), await newPlay(group)];
-  const sent = await Promise.all([2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map(number => others[number % 2].add(number, 'slow')));
-  const refused = sent.filter(({ status }) => status !== 200);
-  assert.equal(refused.length, 7);
-  for (const { status, data } of refused) assert.deepEqual([status, data.error], [507, 'There’s no room for more photos. Remove some old ones first.']);
+    const others = [await newPlay(group), await newPlay(group)];
+    const sent = await Promise.all([2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map(number => others[number % 2].add(number, 'slow')));
+    const refused = sent.filter(({ status }) => status !== 200);
+    assert.equal(refused.length, 7);
+    for (const { status, data } of refused) assert.deepEqual([status, data.error], [507, 'There’s no room for more photos. Remove some old ones first.']);
 
-  // Games can still be logged, and removing a photo makes room for another.
-  const more = await newPlay(group);
-  assert.equal((await more.add(12)).status, 507);
-  await play.remove(1); // This one was in the database.
-  assert.equal((await more.add(12, undefined, jpeg(12, 5000))).status, 200);
-  assert.equal((await more.add(13)).status, 507);
-  await more.remove(12);
-  for (let tries = 0; (await more.add(13)).status === 507 && tries < 50; tries++) await new Promise(done => setTimeout(done, 100));
-  assert.equal((await rowsOf(more)).length, 1);
-  await sql(`UPDATE photo_totals SET bytes = bytes - ${filler}`);
+    // Games can still be logged, and removing a photo makes room for another.
+    const more = await newPlay(group);
+    assert.equal((await more.add(12)).status, 507);
+    await play.remove(1); // This one was in the database.
+    assert.equal((await more.add(12, undefined, jpeg(12, 5000))).status, 200);
+    assert.equal((await more.add(13)).status, 507);
+    await more.remove(12);
+    for (let tries = 0; (await more.add(13)).status === 507 && tries < 50; tries++) await new Promise(done => setTimeout(done, 100));
+    assert.equal((await rowsOf(more)).length, 1);
+  });
+});
+
+test('files that were left make room again when it’s full', async () => {
+  const play = await newPlay(await newGroup());
+  await play.add(1);
+  await play.remove(1, 'down');
+  const [{ bytes }] = await sql('SELECT bytes FROM photo_totals');
+  const filler = 9_000_000_000 - bytes - 1;
+  await pretend(filler, async () => {
+    assert.equal((await play.add(2, 'down')).status, 507);
+    assert.equal((await play.add(2)).status, 200);
+    assert.equal((await play.add(3)).status, 507);
+  });
+});
+
+test('a photo can’t be in two games', async () => {
+  const group = await newGroup();
+  const [play, other] = [await newPlay(group), await newPlay(group)];
+  await play.add(1);
+  await addOld(group, play, 2);
+  const before = await uploads();
+  for (const number of [1, 2]) assert.deepEqual(await other.add(number), { status: 409, data: { error: 'That photo is already in another game.' } });
+  assert.equal(await uploads(), before); // Nothing was written.
+  assert.equal((await rowsOf(play)).length, 2);
+
+  // Both at once: one gets it.
+  const sent = await Promise.all([play.add(3, 'slow'), other.add(3, 'slow')]);
+  assert.deepEqual(sent.map(({ status }) => status).sort(), [200, 503]);
 });
 
 test('1,000 photos a day, for every group together', async () => {
@@ -236,10 +317,14 @@ test('1,000 photos a day, for every group together', async () => {
   assert.equal(await uploads(), 1000);
 
   // Removing one doesn't help, and what was sent already can be sent again.
-  const [saved] = await rowsOf(first);
-  await first.remove(6);
-  assert.equal((await first.add(7)).status, 429);
-  if (saved) assert.equal((await send(`${first.at}/photos/${saved.id}`, 'PUT', jpeg(1))).status, 200);
+  const saved = (await Promise.all([first, second].map(async play => (await rowsOf(play)).map(({ id }) => ({ play, number: Number(id) }))))).flat();
+  assert.equal(saved.length, 4);
+  const [removed, kept] = saved;
+  await removed.play.remove(removed.number);
+  await settle();
+  assert.equal((await removed.play.add(7)).status, 429);
+  assert.equal((await kept.play.add(kept.number)).status, 200);
+  assert.equal(await uploads(), 1000);
   const later = await newPlay(await newGroup()); // Games can still be logged.
 
   await sql("UPDATE photo_totals SET day = date('now', '-1 day')");
@@ -300,4 +385,50 @@ test('a photo whose file is gone says it was removed', async () => {
   await loseFile((await rowsOf(play))[0].file);
   assert.deepEqual(await send(`${group.url}/photos/${photo(1)}`), { status: 404, data: { error: 'That photo was removed.' } });
   assert.equal((await play.remove(1)).status, 200);
+});
+
+// An upload can take longer than the hour it gets. Then its file may be deleted just before, while or after it's saved.
+for (const put of ['before-put', 'after-put']) {
+  for (const cleaning of ['before-delete', 'after-delete']) {
+    for (const first of ['upload', 'clean-up']) {
+      for (const then of ['', ' no-delete']) {
+        test(`an upload that takes too long: ${put}, ${cleaning}, ${first} goes on first${then && ', and R2 fails'}`, async () => {
+          await moments('forget');
+          const group = await newGroup();
+          const [play, other] = [await newPlay(group), await newPlay(group)];
+          const upload = play.add(1, `hold ${put}${then}`);
+          await until(async () => (await moments()).includes(put));
+          await sql("UPDATE unused_files SET delete_after = datetime('now', '-1 minute')");
+          await other.remove(9, `hold ${cleaning}`); // Any photo that comes or goes starts a clean-up.
+          await until(async () => (await moments()).includes(cleaning));
+          if (first === 'clean-up') {
+            await moments(cleaning);
+            await until(async () => !(await sql('SELECT file FROM unused_files')).length);
+          }
+          await moments(put);
+          assert.deepEqual(await upload, { status: 503, data: { error: 'We couldn’t save that photo. Please try again.' } });
+          await moments(cleaning);
+          assert.deepEqual(await rowsOf(play), []);
+          await new Promise(done => setTimeout(done, 50));
+          await other.remove(9);
+          await settle();
+          assert.equal((await play.add(1)).status, 200); // Trying again works.
+        });
+      }
+    }
+  }
+}
+
+test('an upload that takes too long is still saved if its file is there', async () => {
+  await moments('forget');
+  const group = await newGroup();
+  const play = await newPlay(group);
+  const upload = play.add(1, 'hold after-put');
+  await until(async () => (await moments()).includes('after-put'));
+  await sql("UPDATE unused_files SET delete_after = datetime('now', '-1 minute')");
+  await moments('after-put');
+  assert.equal((await upload).status, 200);
+  await play.remove(9);
+  await settle();
+  assert.deepEqual((await see(group.url, 1)).bytes, jpeg(1));
 });
