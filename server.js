@@ -305,14 +305,12 @@ const photosOf = (db, groupId, playId) => db.prepare('SELECT id, play_id AS play
 // sent at the same moment can't go over a limit together.
 async function reserveFile(db, bucket, size, again = true) {
   const file = `${randomId(24)}.jpg`; // Not the group's id, which can be the secret in its link.
-  // Photos that are still in the database count too, because they'll move.
-  const used = 'bytes + (SELECT COALESCE(SUM(length(jpeg)), 0) FROM photos WHERE file IS NULL)';
   const [reserved, , { results: [{ full }] }] = await db.batch([
     db.prepare(`INSERT INTO unused_files (file, size, delete_after) SELECT ?1, ?2, datetime('now', '+1 hour') FROM photo_totals
-      WHERE ${used} + ?2 < ?3 AND (day <> date('now') OR uploads < ?4)`).bind(file, size, PHOTO_ROOM, UPLOADS_A_DAY),
+      WHERE bytes + ?2 < ?3 AND (day <> date('now') OR uploads < ?4)`).bind(file, size, PHOTO_ROOM, UPLOADS_A_DAY),
     db.prepare(`UPDATE photo_totals SET bytes = bytes + ?2, uploads = CASE WHEN day = date('now') THEN uploads + 1 ELSE 1 END, day = date('now')
       WHERE EXISTS (SELECT 1 FROM unused_files WHERE file = ?1)`).bind(file, size),
-    db.prepare(`SELECT ${used} + ?1 >= ?2 AS full FROM photo_totals`).bind(size, PHOTO_ROOM),
+    db.prepare('SELECT bytes + ?1 >= ?2 AS full FROM photo_totals').bind(size, PHOTO_ROOM),
   ]);
   if (reserved.meta.changes) return file;
   // Files that couldn't be deleted earlier may be all that's in the way.
@@ -324,7 +322,7 @@ async function reserveFile(db, bucket, size, again = true) {
 function removePhotos(db, groupId, playId, photoId = null) {
   const these = 'group_id = ?1 AND play_id = ?2 AND (?3 IS NULL OR id = ?3)';
   return [
-    `INSERT INTO unused_files (file, size, delete_after) SELECT file, size, datetime('now') FROM photos WHERE file IS NOT NULL AND ${these}`,
+    `INSERT INTO unused_files (file, size, delete_after) SELECT file, size, datetime('now') FROM photos WHERE ${these}`,
     `DELETE FROM photos WHERE ${these}`,
   ].map(sql => db.prepare(sql).bind(groupId, playId, photoId));
 }
@@ -361,22 +359,12 @@ async function deleteUnusedFiles(db, bucket) {
 async function openPhoto(db, bucket, groupId, photoId) {
   const photo = await db.prepare('SELECT file FROM photos WHERE group_id = ? AND id = ?').bind(groupId, photoId).first();
   if (!photo) return null;
-  let failed = false;
-  if (photo.file) {
-    try {
-      const stored = await bucket.get(photo.file);
-      if (stored) return stored.body;
-    } catch (error) {
-      console.error(error);
-      failed = true;
-    }
+  try {
+    return (await bucket.get(photo.file))?.body ?? null;
+  } catch (error) {
+    console.error(error);
+    throw problem(503, 'We can’t open that photo right now. Please try again.');
   }
-  // Photos from before R2 are still in the database. As text, because D1 hands over raw bytes as a long list of numbers,
-  // which is slow to read.
-  const old = await db.prepare('SELECT hex(jpeg) AS jpeg FROM photos WHERE group_id = ? AND id = ? AND length(jpeg) > 0').bind(groupId, photoId).first();
-  if (old) return Uint8Array.fromHex(old.jpeg);
-  if (failed) throw problem(503, 'We can’t open that photo right now. Please try again.');
-  return null;
 }
 
 const sameName = (a, b) => a.toLowerCase() === b.toLowerCase();
@@ -543,7 +531,7 @@ async function handle(request, { DB: db, PHOTOS: bucket }, context) {
     }
     // One statement adds it, so two friends adding photos at once can't go over the limit, or add one to a game that was just removed.
     const [added, , playNow, after] = await db.batch([
-      db.prepare(`INSERT INTO photos (group_id, play_id, id, jpeg, file, size) SELECT ?1, ?2, ?3, x'', file, size FROM unused_files
+      db.prepare(`INSERT INTO photos (group_id, play_id, id, file, size) SELECT ?1, ?2, ?3, file, size FROM unused_files
         WHERE file = ?4 AND clean_up IS NULL AND EXISTS (SELECT 1 FROM plays WHERE group_id = ?1 AND id = ?2) AND (SELECT COUNT(*) FROM photos WHERE group_id = ?1 AND play_id = ?2) < ?5
         ON CONFLICT (group_id, id) DO NOTHING`).bind(id, playInUrl, photoId, file, PHOTOS_PER_PLAY),
       db.prepare('DELETE FROM unused_files WHERE file = ?1 AND EXISTS (SELECT 1 FROM photos WHERE group_id = ?2 AND id = ?3 AND file = ?1)').bind(file, id, photoId),

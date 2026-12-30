@@ -132,10 +132,7 @@ async function newPlay(group) {
   return { id: data.id, at, add: (number, bucket, bytes = jpeg(number)) => send(`${at}/photos/${photo(number)}`, 'PUT', bytes, bucket), remove: (number, bucket) => send(`${at}/photos/${photo(number)}`, 'DELETE', undefined, bucket) };
 }
 
-// Puts a photo in the way the app did before R2, with only the columns it knew.
-const addOld = (group, play, number, size) => sql(`INSERT INTO photos (group_id, play_id, id, jpeg) VALUES ('${group.id}', '${play.id}', '${photo(number)}', x'${jpeg(number, size).toString('hex')}')`);
-
-const rowsOf = play => sql(`SELECT id, file, size, length(jpeg) AS kept FROM photos WHERE play_id = '${play.id}' ORDER BY position`);
+const rowsOf = play => sql(`SELECT id, file, size FROM photos WHERE play_id = '${play.id}' ORDER BY position`);
 const uploads = async () => (await sql("SELECT CASE WHEN day = date('now') THEN uploads ELSE 0 END AS uploads FROM photo_totals"))[0].uploads;
 
 async function see(link, number, bucket) {
@@ -186,7 +183,7 @@ test('a new photo is a file, and everyone with a link can see it', async () => {
   const [row] = await rowsOf(play);
   assert.match(row.file, /^[a-f0-9]{48}\.jpg$/);
   assert.ok(!row.file.includes(group.id)); // That's the secret in the group's link.
-  assert.deepEqual([row.size, row.kept], [1000, 0]);
+  assert.equal(row.size, 1000);
 
   // Again after a lost reply: nothing is sent to R2, so it doesn't count.
   assert.equal((await play.add(1)).data.photos.length, 1);
@@ -251,16 +248,14 @@ test('photos that arrive at once don’t go over a game’s limit, and those tha
   assert.deepEqual([late.status, (await rowsOf(removed)).length], [404, 0]);
 });
 
-test('photos stop before 9 GB, together with the ones still in the database', async () => {
+test('photos stop before 9 GB', async () => {
   const group = await newGroup();
   const play = await newPlay(group);
-  await addOld(group, play, 1, 5000);
+  await play.add(1, undefined, jpeg(1, 5000));
   // Room for 3 more photos of 1000 bytes, if they stay under 9 GB.
   const [{ bytes }] = await sql('SELECT bytes FROM photo_totals');
-  const old = (await sql('SELECT SUM(length(jpeg)) AS old FROM photos WHERE file IS NULL'))[0].old;
-  const filler = 9_000_000_000 - bytes - old - 3001;
+  const filler = 9_000_000_000 - bytes - 3001;
   await pretend(filler, async () => {
-
     const others = [await newPlay(group), await newPlay(group)];
     const sent = await Promise.all([2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map(number => others[number % 2].add(number, 'slow')));
     const refused = sent.filter(({ status }) => status !== 200);
@@ -270,7 +265,7 @@ test('photos stop before 9 GB, together with the ones still in the database', as
     // Games can still be logged, and removing a photo makes room for another.
     const more = await newPlay(group);
     assert.equal((await more.add(12)).status, 507);
-    await play.remove(1); // This one was in the database.
+    await play.remove(1);
     assert.equal((await more.add(12, undefined, jpeg(12, 5000))).status, 200);
     assert.equal((await more.add(13)).status, 507);
     await more.remove(12);
@@ -296,11 +291,10 @@ test('a photo can’t be in two games', async () => {
   const group = await newGroup();
   const [play, other] = [await newPlay(group), await newPlay(group)];
   await play.add(1);
-  await addOld(group, play, 2);
   const before = await uploads();
-  for (const number of [1, 2]) assert.deepEqual(await other.add(number), { status: 409, data: { error: 'That photo is already in another game.' } });
+  assert.deepEqual(await other.add(1), { status: 409, data: { error: 'That photo is already in another game.' } });
   assert.equal(await uploads(), before); // Nothing was written.
-  assert.equal((await rowsOf(play)).length, 2);
+  assert.equal((await rowsOf(play)).length, 1);
 
   // Both at once: one gets it.
   const sent = await Promise.all([play.add(3, 'slow'), other.add(3, 'slow')]);
@@ -332,31 +326,15 @@ test('1,000 photos a day, for every group together', async () => {
   assert.equal(await uploads(), 1);
 });
 
-test('photos from before R2 still open, and go when they’re removed', async () => {
+test('without R2, games are logged, and photos can be tried again', async () => {
   const group = await newGroup();
   const play = await newPlay(group);
-  for (const number of [1, 2, 3]) await addOld(group, play, number);
-  assert.equal((await play.add(4)).data.photos.length, 4);
-  for (const link of [group.url, group.watch]) assert.deepEqual(await see(link, 1), { status: 200, cache: 'private, max-age=31536000, immutable', type: 'image/jpeg', bytes: jpeg(1) });
-  assert.equal((await play.add(1)).data.photos.length, 4); // Sent again after a lost reply, just when R2 came.
-  assert.equal((await rowsOf(play))[0].file, null);
-  assert.equal((await play.remove(1)).data.photos.length, 3);
-  assert.equal((await see(group.url, 1)).status, 404);
-  await send(play.at, 'DELETE');
-  assert.deepEqual(await rowsOf(play), []);
-});
-
-test('without R2, games are logged, old photos open, and the rest can be tried again', async () => {
-  const group = await newGroup();
-  const play = await newPlay(group);
-  await addOld(group, play, 1);
-  await play.add(2);
+  for (const number of [1, 2]) await play.add(number);
   for (const bucket of ['down', 'missing']) {
     const logged = await send(`${group.url}/plays`, 'POST', PLAY, bucket);
     assert.equal(logged.status, 201);
     assert.equal((await send(`${group.url}/plays/${logged.data.id}`, 'PUT', { ...PLAY, note: 'Close' }, bucket)).status, 200);
     assert.equal((await send(group.url, 'GET', undefined, bucket)).data.photos.length, 2);
-    assert.deepEqual((await see(group.url, 1, bucket)).bytes, jpeg(1));
     const unseen = await see(group.url, 2, bucket);
     assert.deepEqual([unseen.status, unseen.cache], [503, 'no-store']); // So the phone asks again later.
     assert.deepEqual(await play.add(3, bucket), { status: 503, data: { error: 'We couldn’t save that photo. Please try again.' } });

@@ -37,7 +37,7 @@ Add `-- --project chromium` for one browser, or `-- -g "vote"` for the tests wit
 
 Boardmania is a [Cloudflare Worker](https://developers.cloudflare.com/workers/) (`server.js`) with a [D1](https://developers.cloudflare.com/d1/) database for the records and an [R2](https://developers.cloudflare.com/r2/) bucket for the photos. All three fit what Cloudflare gives for free. The page is drawn with [React](https://react.dev) and built by [Vite](https://vite.dev) from `index.html`, `src` and `public` into `dist`, and Cloudflare serves it from there. Tables are created by the files in `migrations`: to change one, add a new file and leave the old ones as they are.
 
-The page makes each photo smaller before sending it, which also leaves out where it was taken. The photo is then a file in the bucket, with a row in the database that says which game it belongs to. The bucket has no public address, so a photo only opens through a group's link. Photos from before the bucket are still in the database, and open from there. If R2 is down, games can still be logged.
+The page makes each photo smaller before sending it, which also leaves out where it was taken. The photo is then a file in the bucket, with a row in the database that says which game it belongs to. The bucket has no public address, so a photo only opens through a group's link. If R2 is down, games can still be logged.
 
 R2 charges for what goes over its free allowance, so the app stops before that:
 
@@ -72,6 +72,20 @@ To run a separate copy on another account:
 2. Add R2 to the account in Cloudflare's dashboard. It's a subscription of its own, which is free up to its allowance.
 3. Create the bucket with `npx wrangler r2 bucket create boardmania-photos`. Leave its storage class at Standard, because the free allowance doesn't cover the other one, and don't give it a public address.
 
+### Old photos
+
+This is only for a separate copy that was online before photos were kept in R2. If any photo is still in its database, `npm run deploy` stops with "Some photos are still in the database". Nothing is lost then: the photos are still there, and the app that was online still is. To move them:
+
+1. Create the bucket, as above. Then put the version from in between online, which opens old photos and saves new ones in the bucket: run `git checkout 3b9624f`, put your own `database_id` in `wrangler.jsonc`, and run `npm ci` and `npm run deploy`. That deploy doesn't stop.
+2. See which games have old photos:
+
+   ```sh
+   npx wrangler d1 execute boardmania --remote --command "SELECT groups.name, json_extract(plays.details, '$.game') AS game, json_extract(plays.details, '$.date') AS date, COUNT(*) AS photos FROM photos JOIN plays ON plays.group_id = photos.group_id AND plays.id = photos.play_id JOIN groups ON groups.id = photos.group_id WHERE photos.file IS NULL OR length(photos.jpeg) > 0 GROUP BY plays.position"
+   ```
+
+3. Open each of those games in the app and save its old photos on your device. Then change the game: take them off, and add them again.
+4. Go back to an up-to-date `main` with your own `database_id`, and run `npm ci` and `npm run deploy` again.
+
 ### What’s new
 
 The list players see under **What’s new** is written by hand in `src/news.ts`, and goes live with the change it’s about. [AGENTS.md](AGENTS.md#whats-new) says what gets an entry and how to write one.
@@ -84,7 +98,7 @@ Cloudflare keeps the database's full history for the last 7 days on the free pla
 npx wrangler d1 time-travel restore boardmania --timestamp="2027-01-31T20:00:00Z"
 ```
 
-Anything logged after that time is lost, but the command prints a bookmark you can restore to if you change your mind.
+Anything logged after that time is lost, but the command prints a bookmark you can restore to if you change your mind. The tables go back too, so run `npm run deploy` from an up-to-date `main` right after it.
 
 **This doesn't bring back photos.** R2 keeps no history, so a photo that was removed is really gone:
 
@@ -95,14 +109,14 @@ Anything logged after that time is lost, but the command prints a bookmark you c
   npx wrangler d1 execute boardmania --remote --command "UPDATE photo_totals SET bytes = MAX(bytes, 1200000000)"
   ```
 
-Don't go back to a version of the app from before the bucket either: it can't show the photos in it.
+**Don't go back to an older version of the app.** One from before the bucket can't show any photo, and one from before the database stopped keeping photos can't add any. If something is wrong, repair it with a new change.
 
 To keep a copy for longer, copy both the database and the bucket, in that order:
 
 1. Run `npx wrangler d1 export boardmania --remote --output=backup.sql`. It says which photo belongs to which game.
 2. Set up [rclone](https://developers.cloudflare.com/r2/examples/rclone/) with an R2 token that can only read this bucket, and run `rclone copy r2:boardmania-photos ../boardmania-photos`. Running it again only gets what's new. Every file it gets counts as one of R2's 10 million free reads a month.
 
-Keep both private: the first contains the links to every group, and the second their photos. Photos from before the bucket are still in the first one. They make some lines longer than the 100 KB that D1 accepts in one statement, so a file with such photos can't be loaded back into D1 as it is. The 7-day history has no such limit.
+Keep both private: the first contains the links to every group, and the second their photos.
 
 ## Fonts
 
