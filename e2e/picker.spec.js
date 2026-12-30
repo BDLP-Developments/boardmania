@@ -238,6 +238,23 @@ test('rolling for who goes first from games and after a game roll', async ({ pag
   await first.getByRole('button', { name: 'Back' }).click();
   await expect(picked).toHaveAccessibleName(chosenGame);
   await expect(picked.getByRole('heading', { level: 2 })).toHaveText(chosenGame);
+
+  // Time it from there: with this game and these people, and whoever the die chose starts.
+  await page.evaluate(() => { Math.random = () => 0.99; });
+  await picked.getByRole('button', { name: 'Who goes first?' }).click();
+  const starts = await heading.textContent();
+  await first.getByRole('button', { name: 'Back' }).click();
+  const timeIt = picked.getByRole('button', { name: 'Time this game Turns on this phone’s hourglass' });
+  await page.setViewportSize({ width: 320, height: 568 });
+  const [outside, inside] = [await timeIt.boundingBox(), await timeIt.locator('small').boundingBox()];
+  expect(inside.x > outside.x && inside.x + inside.width < outside.x + outside.width).toBe(true);
+  await timeIt.click();
+  const table = page.locator('#round-table');
+  await expect(table.getByRole('button', { name: chosenGame, exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect(table.getByRole('button', { name: /tap to take them off$/ })).toHaveCount(2);
+  await expect(table.getByRole('button', { name: `${starts} starts. Roll for who starts` })).toBeVisible();
+  await table.getByRole('button', { name: 'Close' }).click();
+  await expect(page.getByRole('button', { name: /^Timer/ })).toBeVisible(); // The hourglass is on now.
 });
 
 test('rolling for who goes first asks who’s here when skipped or fewer than two ticked, and works after a vote', async ({ page, newGroup }) => {
@@ -301,8 +318,9 @@ test('rolling for who goes first asks who’s here when skipped or fewer than tw
   // Now that 2+ people are ticked, rolling again skips the question and Back goes straight to the vote result.
   await result.getByRole('button', { name: 'Who goes first?' }).click();
   await expect(first).toHaveAccessibleName(/^(Sam|Alex)$/);
+  await expect(first.getByRole('button', { name: /^Time this game/ })).toBeVisible();
   await first.getByRole('button', { name: 'Back' }).click();
-  await expect(result).toBeVisible();
+  await expect(result.getByRole('button', { name: /^Time this game/ })).toBeVisible();
 });
 
 test('who goes first is hidden with fewer than two players and works on just-watch links', async ({ page, newGroup }) => {
@@ -330,9 +348,11 @@ test('who goes first is hidden with fewer than two players and works on just-wat
   await games.getByRole('button', { name: 'Roll the die' }).click();
   await expect(picked).toHaveAccessibleName(/^(Root|Azul)$/);
   await expect(picked.getByRole('button', { name: 'Log this game' })).toBeHidden();
+  await expect(picked.getByRole('button', { name: /^Time this game/ })).toBeHidden();
   await picked.getByRole('button', { name: 'Who goes first?' }).click();
   const first = page.getByRole('dialog');
   await expect(first).toHaveAccessibleName(/^(Sam|Kim)$/);
+  await expect(first.getByRole('button', { name: /^Time this game/ })).toBeHidden();
   await expect(first.locator('.picked-piece .piece')).toBeVisible();
 });
 

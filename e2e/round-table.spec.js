@@ -179,6 +179,41 @@ test('a piece moves to another seat by dragging, with the keys or in the list, a
   await expect(button(page, 'End Alex’s turn. Then Kim')).toBeVisible();
 });
 
+test('Pick a game never replaces a timed game without asking, and the same people sit as last time', async ({ page, newGroup }) => {
+  await setTable(page, await newGroup({ plays: GAMES, games: ['Azul', 'Uno'].map(game => ({ game, owners: ['Kim'] })) }));
+  const close = () => table(page).getByRole('button', { name: 'Close' }).click();
+  await close();
+  await page.getByRole('button', { name: 'Pick a game' }).click();
+  for (const name of ['Alex', 'Kim', 'Sam']) await tapTile(popup(page, 'Who’s here?'), name);
+  await page.getByRole('button', { name: 'See the games' }).click();
+  await page.getByRole('button', { name: 'Roll the die' }).click();
+  const timeIt = page.getByRole('button', { name: 'Time this game', exact: true }); // The hourglass is on already.
+  await timeIt.click();
+  const taken = popup(page, 'You’re still timing Azul');
+  await taken.getByRole('button', { name: 'Close' }).click();
+  expect(await seats(page)).toEqual(['Alex', 'Sam', 'Kim']);
+  await timeIt.click();
+  await taken.getByRole('button', { name: 'Throw them away' }).click();
+  await heading(page, 'Set the table');
+  await page.getByRole('button', { name: 'Bring it back' }).click();
+  await heading(page, 'Azul');
+
+  await button(page, 'End the game').click();
+  await button(page, 'Don’t keep it').click();
+  await opener(page).click();
+  await timer(page).getByRole('button', { name: 'Time a whole game' }).click();
+  await button(page, 'Uno').click();
+  for (const name of ['Alex', 'Kim']) await button(page, `${name} is playing`).click();
+  await expect(button(page, 'Same as last time')).toHaveCount(0); // Sam was there too.
+  await button(page, 'Sam is playing').click();
+  await page.setViewportSize({ width: 320, height: 568 });
+  for (const name of ['Same as last time', 'Change the order']) expect((await button(page, name).boundingBox()).height).toBe(44); // Each on one line.
+  await button(page, 'Same as last time').click();
+  await expect(button(page, 'Same as last time')).toHaveCount(0);
+  await button(page, 'Start playing').click();
+  expect(await seats(page)).toEqual(['Alex', 'Sam', 'Kim']);
+});
+
 test('a second tab follows, through a new name and a new link, and only one makes a sound', async ({ page, context, newGroup }) => {
   const group = await newGroup({ plays: GAMES });
   const other = await context.newPage();

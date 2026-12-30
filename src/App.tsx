@@ -15,7 +15,7 @@ import { Players } from './screens/Players.tsx';
 import { Recap } from './screens/Recap.tsx';
 import { RenameGroup } from './screens/RenameGroup.tsx';
 import { Rivals } from './screens/Rivals.tsx';
-import { RoundTable, TableGame, TableOrder, TablePlayer } from './screens/RoundTable.tsx';
+import { RoundTable, TableGame, TableOrder, TablePlayer, TableTaken } from './screens/RoundTable.tsx';
 import { SeasonOver, Seasons } from './screens/Seasons.tsx';
 import { Settings } from './screens/Settings.tsx';
 import { Timer } from './screens/Timer.tsx';
@@ -45,6 +45,7 @@ export function App() {
       <TableGame />
       <TablePlayer />
       <TableOrder />
+      <TableTaken />
       <TurnTimes />
       <Leave />
     </>

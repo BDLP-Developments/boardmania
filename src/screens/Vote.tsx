@@ -10,6 +10,7 @@ import type { Group, Mark, Vote } from '../types.ts';
 import { list, ownedBy } from '../words.ts';
 import { startLog } from './Log.tsx';
 import { askWhoIAm } from './Me.tsx';
+import { TimeThisGame } from './RoundTable.tsx';
 import { table } from './table.ts';
 
 const MARKS: [Mark, string][] = [['want', 'Want'], ['ok', 'OK'], ['pass', 'Pass']];
@@ -200,18 +201,20 @@ function Tally({ vote: { games, tally } }: { vote: Vote }) {
 
 // ---------- What won ----------
 
+const hereOrVoted = () => (table.get().here.length ? table.get().here : theGroup().vote!.voters.filter(playerCalled).map(same));
+
 function logVoted() {
-  const { here } = table.get();
-  const { games, winner, voters } = theGroup().vote!;
+  const { games, winner } = theGroup().vote!;
   closePopup('picker');
-  startLog(games[winner!], here.length ? here : voters.filter(playerCalled).map(same));
+  startLog(games[winner!], hereOrVoted());
 }
 
-export function VoteResult({ onAgain, onFirst }: { onAgain: () => void; onFirst: () => void }) {
+export function VoteResult({ onAgain, onFirst }: { onAgain: () => void; onFirst: (game: string) => void }) {
   const group = useGroup();
   const { vote } = useVote();
   if (!vote || vote.winner === null) return null;
   const game = vote.games[vote.winner];
+  const { first } = table.get();
   const { want, pass } = vote.tally![vote.winner];
   const owners = ownersOf(group, game);
   return (
@@ -222,7 +225,8 @@ export function VoteResult({ onAgain, onFirst }: { onAgain: () => void; onFirst:
       <p id="result-owners" hidden={!owners.length}>{ownedBy(owners)}.</p>
       <div className="actions">
         <button id="result-log" className="button edits" type="button" onClick={logVoted}>Log this game</button>
-        {regulars().length >= 2 && <button id="result-first" className="link" type="button" onClick={onFirst}>Who goes first?</button>}
+        <TimeThisGame game={game} people={hereOrVoted()} first={first} />
+        {regulars().length >= 2 && <button id="result-first" className="link" type="button" onClick={() => onFirst(game)}>Who goes first?</button>}
         <button id="result-again" className="link" type="button" onClick={onAgain}>Pick another game</button>
       </div>
       <ul id="result-tally" className="tally-list"><Tally vote={vote} /></ul>

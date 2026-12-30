@@ -9,7 +9,7 @@ interface KnownGroup {
   watching?: boolean;
 }
 
-type Kind = 'me' | 'guest' | 'phone' | 'table' | 'season' | 'replaced' | 'news' | 'theme' | 'timer' | 'game';
+type Kind = 'me' | 'guest' | 'phone' | 'table' | 'season' | 'replaced' | 'news' | 'theme' | 'timer' | 'game' | 'seats';
 
 const unkept = new Map<string, string>(); // for when the browser won't keep it
 
@@ -96,7 +96,7 @@ export function newestLink(id: string): string {
 export function movePhone(from: string, to: string) {
   const mine = myGroups();
   if (mine.some(({ id }) => id === from)) saveMyGroups(mine.filter(({ id }) => id !== to).map(entry => (entry.id === from ? { ...entry, id: to } : entry)));
-  for (const kind of ['me', 'guest', 'table', 'phone', 'season', 'game'] as const) {
+  for (const kind of ['me', 'guest', 'table', 'phone', 'season', 'game', 'seats'] as const) {
     const value = read(kind, from);
     if (value !== null) keep(kind, to, value);
     drop(kind, from);

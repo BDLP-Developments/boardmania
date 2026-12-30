@@ -88,6 +88,11 @@ export function chooseTimer(on: boolean) {
   change({ length: store.get().countdown.length });
 }
 
+/** Starting a timed game somewhere else shows it from then on. */
+export function turnOnTimer() {
+  if (!store.get().on) chooseTimer(true);
+}
+
 export function startTimer() {
   if (store.get().sound) getSoundReady();
   change(started(store.get().countdown, Date.now()));

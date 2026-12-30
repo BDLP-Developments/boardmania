@@ -77,6 +77,21 @@ test('someone who gets another name keeps their seat and their turns', () => {
   assert.deepEqual(rules.renamed(ready, new Map([['Zed', 'Zelda']])).setup, { game: 'Azul', order: ['Mira', 'Zelda'], first: 'Zelda', guests: ['Zelda'] });
 });
 
+test('the same people can sit as they did last time, also when someone has another name since', () => {
+  const plays = [{ id: 'p0', game: 'Azul', date: EVENING, players: ['Mira', 'Otis', 'Zed'], winners: [], team: '', scores: [] }];
+  const group = { plays, games: [], players: [] };
+  const sat = (...order) => ({ order, seen: [] });
+  const last = (seated, order, now = group) => rules.lastSeats(seated, order, now, now.plays[0].players);
+  const seated = rules.withSeated(rules.withSeated(rules.withSeated([], sat('Mira', 'Otis', 'Zed')), sat('Mira', 'Otis')), { order: ['zed', 'Otis', 'Mira'], seen: [['Mira', 'p0', 0]] });
+  assert.deepEqual(seated.map(({ order }) => order), [['zed', 'Otis', 'Mira'], ['Mira', 'Otis']]); // Only the last time for the same people.
+  assert.deepEqual(rules.readSeated(JSON.stringify(seated)), seated);
+  assert.deepEqual(last(seated, ['Otis', 'Zed', 'Mira']), ['Otis', 'Mira', 'Zed']); // Otis stays first, so they still start.
+  assert.equal(last(seated, ['Otis', 'Mira', 'Zed']), null); // They sit that way already.
+  assert.equal(last(seated, ['Otis', 'Zed', 'Nora']), null);
+  assert.deepEqual(last(seated, ['Otis', 'Zed', 'Mirre'], { ...group, plays: [{ ...plays[0], players: ['Mirre', 'Otis', 'Zed'] }] }), ['Otis', 'Mirre', 'Zed']);
+  for (const broken of [null, '{', '{}', '[null, {"order": [1]}, {}]']) assert.deepEqual(rules.readSeated(broken), []);
+});
+
 test('says how much sand is left, how long ago it ran out, and how long a turn took', () => {
   assert.deepEqual([0, 1, 59000, 59999, 60000, 60999, 61000, 185000].map(spent => rules.sandLeft(spent, 60)), ['1:00', '1:00', '0:01', '0:01', '+0:00', '+0:00', '+0:01', '+2:05']);
   const each = ms => [rules.perTurn({ ms: ms * 3, turns: 3 }), rules.perTurn({ ms: ms * 3, turns: 3 }, true)];

@@ -145,6 +145,8 @@ export interface OnTable {
 /** What to save. Getting ready only lasts for one evening. */
 export const savedTable = ({ setup, game, seen, seenGame, rung, log }: OnTable, evening: string) => JSON.stringify(game ? { game, seen, seenGame, rung, log } : { setup, seen, seenGame, evening });
 
+const readSeen = (value: unknown): SeenAs[] => (Array.isArray(value) ? value : []).filter((one): one is SeenAs => Array.isArray(one) && typeof one[0] === 'string' && typeof one[1] === 'string' && Number.isInteger(one[2]));
+
 export function readTable(saved: string | null, evening: string, now: number): OnTable {
   let entry: Record<string, unknown> | null = null;
   try { entry = JSON.parse(saved ?? 'null'); } catch { /* Then it's empty. */ }
@@ -153,7 +155,7 @@ export function readTable(saved: string | null, evening: string, now: number): O
     return [...new Map(known.map(name => [same(name), name])).values()];
   };
   const text = (value: unknown) => (typeof value === 'string' ? value : '');
-  const seen = (Array.isArray(entry?.seen) ? entry.seen : []).filter((one): one is SeenAs => Array.isArray(one) && typeof one[0] === 'string' && typeof one[1] === 'string' && Number.isInteger(one[2]));
+  const seen = readSeen(entry?.seen);
   const game = entry?.game ? readTimedGame(JSON.stringify(entry.game), now) : null;
   const old = entry?.evening === evening ? entry.setup as Partial<Record<keyof Setup, unknown>> | null : null;
   const setup = game || !old ? NOTHING : { game: text(old.game), order: names(old.order).slice(0, 20), first: text(old.first), guests: names(old.guests) };
@@ -225,4 +227,34 @@ export function perTurn({ ms, turns }: { ms: number; turns: number }, inSentence
   const seconds = ms / turns / 1000;
   const number = seconds < 9.95 ? seconds.toFixed(1) : seconds < 59.5 ? String(Math.round(seconds)) : minutes(Math.round(seconds));
   return seconds < 59.5 ? `${number}${inSentence ? ' sec' : 's'}` : `${number}${inSentence ? ' min' : ''}`;
+}
+
+// ---------- Same as last time ----------
+
+/** How people sat in a timed game, and where to find them if they get another name. */
+export type Seated = Pick<OnTable, 'seen'> & { order: string[] };
+
+const MOST_SEATED = 10;
+const together = (names: string[]) => names.map(same).sort().join('\n');
+
+/** Adds how they sit now. It takes the place of the last time with the same people. */
+export const withSeated = (before: Seated[], { order, seen }: Seated): Seated[] => [{ order, seen }, ...before.filter(other => together(other.order) !== together(order))].slice(0, MOST_SEATED);
+
+export function readSeated(saved: string | null): Seated[] {
+  let entries: unknown;
+  try { entries = JSON.parse(saved ?? '[]'); } catch { return []; }
+  return Array.isArray(entries) ? entries.filter(entry => Array.isArray(entry?.order) && entry.order.every((name: unknown) => typeof name === 'string')).map(({ order, seen }) => ({ order, seen: readSeen(seen) })) : [];
+}
+
+/** The order exactly these people sat in last time, or null if there's none or they already sit that way. The first one stays put, so nobody else starts. */
+export function lastSeats(seated: Seated[], order: string[], group: Group, players: string[]): string[] | null {
+  const empty = { game: null, seenGame: '', rung: 0, log: null };
+  for (const { order: names, seen } of seated) {
+    const before = withNewNames({ ...empty, setup: { ...NOTHING, order: names }, seen }, group, players).setup.order;
+    if (together(before) !== together(order)) continue;
+    const from = before.findIndex(name => same(name) === same(order[0]));
+    const after = [...before.slice(from), ...before.slice(0, from)].map(name => order.find(other => same(other) === same(name))!);
+    return after.every((name, at) => name === order[at]) ? null : after;
+  }
+  return null;
 }

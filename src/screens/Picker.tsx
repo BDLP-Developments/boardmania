@@ -7,6 +7,7 @@ import { eveningEnd, gamesOf, ownedGames, same } from '../stats.ts';
 import type { Group } from '../types.ts';
 import { startLog, tonight } from './Log.tsx';
 import { followNames, lastPlay, rememberTable, savedTable, table } from './table.ts';
+import { TimeThisGame } from './RoundTable.tsx';
 import { onNoVote, pollVote, showVote, tonightsVote, VoteForm, VoteResult, VoteWait } from './Vote.tsx';
 
 const show = (screen: string, title: string, again: () => void, more?: Partial<Screen>) => showScreen({ popup: 'picker', screen, title, show: again, ...more });
@@ -41,6 +42,7 @@ export function openPicker() {
     here: (saved.here.length && saved.last === lastPlay() ? saved.here : tonight()).filter(playerCalled),
     picked: '',
     first: '',
+    firstIn: '',
     typed: '',
   });
   setProblem('picker-error');
@@ -197,7 +199,7 @@ function GamesToPick() {
       <div className="actions">
         <button className="button" type="submit">Roll the die</button>
         <TaskButton id="picker-vote" task="picker/vote" className="button second edits" onClick={() => busy('picker/vote', startVote, problemIn('picker-error'))}>Let everyone vote</TaskButton>
-        {regulars().length >= 2 && <button id="picker-first" className="link" type="button" onClick={rollForPlayer}>Who goes first?</button>}
+        {regulars().length >= 2 && <button id="picker-first" className="link" type="button" onClick={() => rollForPlayer()}>Who goes first?</button>}
       </div>
     </form>
   );
@@ -205,7 +207,7 @@ function GamesToPick() {
 
 function Picked() {
   useGroup();
-  const { picked, here } = table.use();
+  const { picked, here, first } = table.use();
   return (
     <div id="picked" className="picked">
       <div id="picked-die"><Die rolling /></div>
@@ -213,7 +215,8 @@ function Picked() {
       <h2 id="picked-game" tabIndex={-1} aria-live="polite">{picked}</h2>
       <div className="actions">
         <button id="picked-play" className="button edits" type="button" onClick={() => { closePopup('picker'); startLog(picked, here); }}>Log this game</button>
-        {regulars().length >= 2 && <button id="picked-first" className="link" type="button" onClick={rollForPlayer}>Who goes first?</button>}
+        <TimeThisGame game={picked} people={here} first={first} />
+        {regulars().length >= 2 && <button id="picked-first" className="link" type="button" onClick={() => rollForPlayer(picked)}>Who goes first?</button>}
         <button id="picked-again" className="link" type="button" onClick={rollForGame}>Roll again</button>
       </div>
     </div>
@@ -230,7 +233,9 @@ function askWhoPlaysFirst() {
   show('first-here', 'first-here-title', askWhoPlaysFirst);
 }
 
-function rollForPlayer() {
+/** `game` is the one they're about to play, if they know it already. */
+function rollForPlayer(game = '') {
+  table.set({ firstIn: game });
   const people = peopleHere();
   if (people.length < 2) {
     if (regulars().length < 2) return;
@@ -242,7 +247,7 @@ function rollForPlayer() {
 
 function confirmFirstPlayers() {
   if (peopleHere().length < 2) return setProblem('first-here-error', 'Pick at least two people to roll for.');
-  rollForPlayer();
+  rollForPlayer(table.get().firstIn);
 }
 
 function FirstWhosHere() {
@@ -267,7 +272,7 @@ function FirstWhosHere() {
 }
 
 function FirstPlayer() {
-  const { first } = table.use();
+  const { first, firstIn, here } = table.use();
   return (
     <div id="first" className="picked">
       <div id="first-die"><Die rolling /></div>
@@ -275,7 +280,8 @@ function FirstPlayer() {
       <div className="picked-piece"><Piece name={first} /></div>
       <h2 id="first-player" tabIndex={-1} aria-live="polite">{first}</h2>
       <div className="actions">
-        <button id="first-again" className="button" type="button" onClick={rollForPlayer}>Roll again</button>
+        <button id="first-again" className="button" type="button" onClick={() => rollForPlayer(firstIn)}>Roll again</button>
+        {firstIn && <TimeThisGame game={firstIn} people={here} first={first} />}
       </div>
     </div>
   );

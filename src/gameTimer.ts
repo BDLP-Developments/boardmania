@@ -5,7 +5,7 @@ import { askAgain, keepScreenOn } from './awake.ts';
 import { isOpen, onEnter, onGroupChange, page, theGroupId, watching } from './group.ts';
 import { dealToNewNames } from './parts/pieces.tsx';
 import { drop, keep, myGroups, newestLink, read } from './phone.ts';
-import { isLogged, NOTHING, readTable, renamed, savedTable, withNewNames, type OnTable, type Setup } from './roundTable.ts';
+import { isLogged, lastSeats, NOTHING, readSeated, readTable, renamed, savedTable, withNewNames, withSeated, type OnTable, type Setup } from './roundTable.ts';
 import { getSoundReady, hasSound, ring } from './sound.ts';
 import { eveningAt, playersOf, same } from './stats.ts';
 import { createStore } from './store.ts';
@@ -142,7 +142,20 @@ export function startGame(who: string) {
   store.set({ turns: store.get().turns + 1 });
   change({ game: begun(setup.game, setup.order, who, Date.now()), rung: 0, log: null });
   followGroup(); // So they can be found again, if someone gets another name.
+  rememberSeats();
 }
+
+// ---------- Same as last time ----------
+
+const seated = () => readSeated(read('seats', place()));
+
+function rememberSeats() {
+  const { game, seen } = store.get();
+  if (game) keep('seats', place(), JSON.stringify(withSeated(seated(), { order: game.order, seen })));
+}
+
+/** How the people who sit down now sat last time, or null if there's nothing to change. */
+export const seatsLastTime = () => lastSeats(seated(), store.get().setup.order, page.get().group!, playersOf(page.get().group!).map(({ name }) => name));
 
 /** Follows one of the rules, such as `play(passed)`. Says whether anything changed. */
 export function play(rule: (game: TimedGame, now: number) => TimedGame): boolean {
@@ -151,6 +164,7 @@ export function play(rule: (game: TimedGame, now: number) => TimedGame): boolean
   if (!after || after === game) return false;
   if (after.past.length !== game.past.length) store.set({ turns: turns + 1 });
   change({ game: after, log: log && { ...log, version: log.version + 1 } });
+  if (after.order !== game.order) rememberSeats();
   return true;
 }
 
