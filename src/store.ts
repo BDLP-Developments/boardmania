@@ -21,3 +21,10 @@ export function createStore<State extends object>(initial: State) {
     use: () => useSyncExternalStore(subscribe, get),
   };
 }
+
+/**
+ * Wait for this after an answer from the browser, before changing anything. Safari sometimes handles one halfway through
+ * someone's typing: the text is in the box, but the page hasn't heard yet. Drawing the page then puts the old text back.
+ * What a timer starts always comes before or after, never in between.
+ */
+export const ownTurn = () => new Promise<void>(done => { setTimeout(done); });

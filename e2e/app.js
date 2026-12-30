@@ -69,6 +69,25 @@ async function open(page, group, heading = 'The Table') {
   await expect(page.getByRole('heading', { level: 1, name: heading })).toBeVisible();
 }
 
+// A friend's change arrives halfway through the next thing someone types: it's in the box, but the page hasn't heard yet.
+// Safari does that by itself, about once in 200 times. Holding the answer back until then makes it happen every time.
+async function friendChangesHalfway(page, group, name) {
+  await group.send('POST', 'rename', { name });
+  await page.evaluate(() => new Promise(arrived => {
+    const { fetch } = window;
+    const typed = new Promise(done => { window.addEventListener('input', done, { capture: true, once: true }); });
+    window.fetch = async (...asked) => {
+      const reply = await fetch(...asked);
+      const data = await reply.json();
+      window.fetch = fetch;
+      arrived();
+      await typed;
+      return { ok: reply.ok, status: reply.status, json: async () => data };
+    };
+    window.dispatchEvent(new Event('online')); // Asks for the group again.
+  }));
+}
+
 const popup = (page, name) => page.getByRole('dialog', { name });
 const said = (page, words) => expect(page.getByRole('status')).toHaveText(words);
 
@@ -82,4 +101,4 @@ async function openNews(page) {
   await popup(page, 'Settings').getByRole('button', { name: /^What’s new/ }).click();
 }
 
-module.exports = { test, expect, GAMES, open, popup, said, tapTile, gear, openNews };
+module.exports = { test, expect, GAMES, open, friendChangesHalfway, popup, said, tapTile, gear, openNews };
