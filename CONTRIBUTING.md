@@ -11,11 +11,11 @@ Work is tracked in [issues](https://github.com/donpuz/boardmania/issues), labell
 - **Start with what a player gets:** "As a …, I want …, so …".
 - **Under "Done when",** write what someone can see or do, so anyone can check it.
 - **Ask first if it's big or something is unclear.** Comment on the issue before you build. A new library always needs a yes from the owner.
-- **For a new screen or look, make a few prototypes first.** The owner picks one, and the choice goes in the issue.
+- **For a new screen or look, make a few prototypes first.** Simple pictures or a mockup will do. Share them in a comment on the issue, and the owner picks one.
 
 ## Get it running
 
-You need Node.js 22.19 or newer.
+You need Node.js 22.19 or newer. If you can't push to this repository, fork it on GitHub first, and clone your fork instead.
 
 ```sh
 git clone https://github.com/donpuz/boardmania.git
@@ -39,7 +39,7 @@ The third line gets the browsers, and you only need it once. The README says [ho
 
 ## Open a pull request
 
-Make a branch from the newest `main`. If you can't push to this repository, work in a fork. The checks on your first pull request may then wait until a maintainer lets them run.
+Make a branch from the newest `main`. In a fork, tap **Sync fork** on GitHub first to get it. The checks on your first pull request from there may wait until a maintainer lets them run.
 
 - **Keep it small:** one story, or one step of a big one.
 - **The title becomes the commit on `main`,** so it has a fixed form, such as `feat: join by scanning a code`. A check looks at it. [Titles and commits](AGENTS.md#titles-and-commits) lists the types.
@@ -55,24 +55,25 @@ Pictures never go in the pull request's own branch, so they stay out of `main`. 
 
 ### One pull request on top of another
 
-If a change needs one that isn't merged yet, start from that branch and choose it as the base. Say in the description what it builds on.
+If a change needs one that isn't merged yet, start from that branch and choose it as the base. Say in the description what it builds on. This takes write access. From a fork, wait with the second one until the first is merged.
 
 - **Until the base is `main`, only the title is checked.** Run the other checks yourself.
-- **After the one below is merged,** its commits are on `main` as one new commit, and your branch still has the old ones. First change the base to `main` on GitHub. Then take the old commits out and push:
+- **After the lowest one is merged,** its commits are on `main` as one new commit, and the branches above still have the old ones. On GitHub, change the base of the next one to `main`. Any others keep the branch below them as their base. Then do this for each branch, from the bottom up:
 
   ```sh
   git fetch origin
-  git rebase --onto origin/main <last commit of the branch below>
+  git switch <branch>
+  git rebase --onto origin/<its base> <old commit>
   git push --force-with-lease
   ```
 
-  Use the last commit of that branch that yours was built on. The push starts all the checks, and changing the base alone doesn't. Do the same for each one above, from the bottom up.
+  The old commit is the newest one in the branch's own `git log` that came from the branch below. Once the base is `main`, the push starts all the checks. Changing the base alone doesn't.
 
 ## Review
 
 Every pull request gets at least one review. For now an AI agent does it, and posts what it finds as comments.
 
-Whoever wrote the code fixes what's found, and answers each comment with what changed and in which commit, or why nothing did. Then resolve it.
+Whoever wrote the code fixes what's found, and answers each comment with what changed and in which commit, or why nothing did. A comment is resolved once it's fixed.
 
 ## Merging
 
