@@ -2,6 +2,7 @@ import { page, useGroup, watching } from '../group.ts';
 import { Icon } from '../parts/Popup.tsx';
 import { Link } from '../parts/Link.tsx';
 import { standings } from '../stats.ts';
+import { useTimerOn } from '../timer.ts';
 import { count } from '../words.ts';
 import { showGames } from './Games.tsx';
 import { openInvite } from './Invite.tsx';
@@ -14,6 +15,7 @@ import { openRecap } from './Recap.tsx';
 import { editGroupName } from './RenameGroup.tsx';
 import { showRivals } from './Rivals.tsx';
 import { SettingsButton } from './Settings.tsx';
+import { TimerButton } from './Timer.tsx';
 import { myBallot, tonightsVote } from './Vote.tsx';
 
 export function GroupPage() {
@@ -40,10 +42,21 @@ export function GroupPage() {
           <button id="open-recap" className="link" type="button" onClick={() => openRecap()}>Recap</button>
         </nav>
         <Race />
-        <div className="log-bar edits"><button id="open-log" className="button big" type="button" onClick={() => startLog()}>Log a game</button></div>
+        <LogBar />
       </section>
       <Nights />
     </main>
+  );
+}
+
+/** Log a game, and the hourglass for those who want it. */
+function LogBar() {
+  const on = useTimerOn();
+  return (
+    <div className={on ? 'log-bar' : 'log-bar edits'}>
+      <button id="open-log" className="button big edits" type="button" onClick={() => startLog()}>Log a game</button>
+      {on && <TimerButton />}
+    </div>
   );
 }
 

@@ -13,6 +13,7 @@ export interface News {
 }
 
 export const news: News[] = [
+  { date: '2026-12-29', title: 'An hourglass for slow turns', text: 'Turn on the hourglass under the gear at the top. Then tap it next to Log a game to time a turn, and turn it over for the next one.' },
   { date: '2026-12-29', title: 'Scan to join', text: 'Tap Invite friends and let someone point their phone’s camera at the code. It opens your group, to play along or just watch.' },
   { date: '2026-12-29', title: 'Choose light or dark', text: 'Tap the gear at the top to choose light or dark, or leave it the same as your phone or computer. What’s new is in there now too.' },
   { date: '2026-12-29', title: 'Meet your nemesis', text: 'Tap a player to see who beats them most. Tap that name to compare the two in Rivals.' },

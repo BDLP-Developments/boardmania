@@ -19,6 +19,8 @@ export function createStore<State extends object>(initial: State) {
       for (const listener of [...listeners]) listener();
     },
     use: () => useSyncExternalStore(subscribe, get),
+    /** Reads one thing from it, and the part is only drawn again when that changes. */
+    useOnly: <Key extends keyof State>(key: Key) => useSyncExternalStore(subscribe, () => state[key]),
   };
 }
 
