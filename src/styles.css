@@ -353,8 +353,8 @@ dialog::backdrop { background: var(--backdrop); }
 .picked { text-align: center; }
 .picked .die { width: 84px; height: 91px; }
 .picked p { margin-top: 12px; }
-.time-this { padding-inline: 8px; }
 .time-this small { display: block; font: 700 13px/1.25 Nunito, system-ui, sans-serif; letter-spacing: 0; }
+#table-taken p { overflow-wrap: anywhere; }
 .picked-piece { margin-top: 8px; animation: land .3s .65s both; }
 .picked-piece .piece { display: block; width: 52px; height: 91px; margin: -6px auto 0; }
 .card .picked h2, #me h2, #leave h2 { padding-right: 0; }

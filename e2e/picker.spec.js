@@ -1,4 +1,4 @@
-const { test, expect, GAMES, open, popup, said, tapTile } = require('./app');
+const { test, expect, GAMES, open, popup, said, tapTile, wordsFit } = require('./app');
 
 const SHELF = [{ game: 'Root', owners: ['Kim'] }, { game: 'Azul', owners: ['Sam'] }];
 
@@ -246,8 +246,7 @@ test('rolling for who goes first from games and after a game roll', async ({ pag
   await first.getByRole('button', { name: 'Back' }).click();
   const timeIt = picked.getByRole('button', { name: 'Time this game Turns on this phone’s hourglass' });
   await page.setViewportSize({ width: 320, height: 568 });
-  const [outside, inside] = [await timeIt.boundingBox(), await timeIt.locator('small').boundingBox()];
-  expect(inside.x > outside.x && inside.x + inside.width < outside.x + outside.width).toBe(true);
+  expect(await wordsFit(timeIt)).toBe(true);
   await timeIt.click();
   const table = page.locator('#round-table');
   await expect(table.getByRole('button', { name: chosenGame, exact: true })).toHaveAttribute('aria-pressed', 'true');
@@ -286,9 +285,18 @@ test('rolling for who goes first asks who’s here when skipped or fewer than tw
   await expect(firstHere).toBeVisible();
   await firstHere.getByRole('button', { name: 'Back' }).click();
   await expect(picked).toHaveAccessibleName(chosenGame);
+
+  // The die chose Alex between the two of them. With Sam there too, that no longer counts.
+  await page.evaluate(() => { Math.random = () => 0.99; });
+  await picked.getByRole('button', { name: 'Who goes first?' }).click();
+  await expect(first).toHaveAccessibleName('Alex');
   await page.keyboard.press('Escape');
-  await page.keyboard.press('Escape');
-  await page.keyboard.press('Escape');
+  for (const screen of [picked, games]) await screen.getByRole('button', { name: 'Back' }).click();
+  await tapTile(here, 'Sam');
+  await here.getByRole('button', { name: 'See the games' }).click();
+  await games.getByRole('button', { name: 'Roll the die' }).click();
+  await picked.getByRole('button', { name: /^Time this game/ }).click();
+  await expect(page.locator('#round-table').getByRole('button', { name: 'Kim starts. Roll for who starts' })).toBeVisible();
 
   // After a vote is counted (with Who's here skipped/empty), it asks who's here and returns to the vote result.
   const voteGroup = await newGroup({ plays: GAMES });

@@ -98,6 +98,14 @@ const said = (page, words) => expect(page.getByRole('status')).toHaveText(words)
 // Boxes to tick are drawn as tiles, with the real one lying over the whole tile, out of sight.
 const tapTile = (place, name) => place.getByRole('checkbox', { name, exact: true }).or(place.getByRole('radio', { name, exact: true })).click();
 
+/** Whether a button's words stay inside it. Its own box doesn't show that: it stays the same when they stick out. */
+const wordsFit = button => button.evaluate(element => {
+  const range = document.createRange();
+  range.selectNodeContents(element);
+  const box = element.getBoundingClientRect();
+  return [...range.getClientRects()].every(({ left, right, top, bottom }) => left >= box.left && right <= box.right && top >= box.top && bottom <= box.bottom);
+});
+
 // The gear at the top. It says so when there's something under What's new they haven't seen.
 const gear = page => page.getByRole('button', { name: /^Settings/ });
 async function openNews(page) {
@@ -105,4 +113,4 @@ async function openNews(page) {
   await popup(page, 'Settings').getByRole('button', { name: /^What’s new/ }).click();
 }
 
-module.exports = { test, expect, GAMES, open, friendChangesHalfway, popup, said, tapTile, gear, openNews };
+module.exports = { test, expect, GAMES, open, friendChangesHalfway, popup, said, tapTile, wordsFit, gear, openNews };

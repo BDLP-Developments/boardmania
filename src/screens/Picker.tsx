@@ -6,7 +6,7 @@ import { busy, closePopup, focusOn, isOnScreen, problemIn, release, setProblem, 
 import { eveningEnd, gamesOf, ownedGames, same } from '../stats.ts';
 import type { Group } from '../types.ts';
 import { startLog, tonight } from './Log.tsx';
-import { followNames, lastPlay, rememberTable, savedTable, table } from './table.ts';
+import { followNames, lastPlay, rememberTable, savedTable, setHere, table, tickHere } from './table.ts';
 import { TimeThisGame } from './RoundTable.tsx';
 import { onNoVote, pollVote, showVote, tonightsVote, VoteForm, VoteResult, VoteWait } from './Vote.tsx';
 
@@ -88,12 +88,8 @@ function bringGames() {
 function WhosHere() {
   page.use();
   const { here } = table.use();
-  const tick = (name: string, checked: boolean) => {
-    const others = table.get().here.filter(other => other !== same(name));
-    table.set({ here: checked ? [...others, same(name)] : others });
-  };
   const skip = () => {
-    table.set({ here: [] });
+    setHere([]);
     showGamesToPick();
   };
   return (
@@ -101,7 +97,7 @@ function WhosHere() {
       <h2 id="here-title" tabIndex={-1}>Who’s here?</h2>
       <p>We’ll get their games on the table.</p>
       <div id="here-tiles" className="tiles" data-kept role="group" aria-labelledby="here-title">
-        {regulars().map(name => <Tile key={same(name)} name={name} checked={here.includes(same(name))} onChange={checked => tick(name, checked)}><Piece name={name} /></Tile>)}
+        {regulars().map(name => <Tile key={same(name)} name={name} checked={here.includes(same(name))} onChange={checked => tickHere(name, checked)}><Piece name={name} /></Tile>)}
       </div>
       <div className="actions"><button className="button" type="submit">See the games</button><button id="here-skip" className="link" type="button" onClick={skip}>Skip</button></div>
     </form>
@@ -254,8 +250,7 @@ function FirstWhosHere() {
   page.use();
   const { here } = table.use();
   const tick = (name: string, checked: boolean) => {
-    const others = table.get().here.filter(other => other !== same(name));
-    table.set({ here: checked ? [...others, same(name)] : others });
+    tickHere(name, checked);
     setProblem('first-here-error');
   };
   return (

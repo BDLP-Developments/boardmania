@@ -23,6 +23,15 @@ interface Table {
 
 export const table = createStore<Table>({ here: [], games: [], broughtBy: [], known: null, picked: '', first: '', firstIn: '', typed: '' });
 
+/** Who goes first was between the people who were here then, so with others it no longer counts. */
+export const setHere = (here: string[]) => table.set({ here, first: '' });
+
+/** Ticks someone who's here, or takes them off. */
+export const tickHere = (name: string, checked: boolean) => {
+  const others = table.get().here.filter(other => other !== same(name));
+  setHere(checked ? [...others, same(name)] : others);
+};
+
 export const lastPlay = () => theGroup().plays.at(-1)?.id ?? '';
 
 interface Saved {

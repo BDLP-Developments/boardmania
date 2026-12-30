@@ -9,7 +9,7 @@ import { followMoreBelow } from '../parts/fade.ts';
 import { Die, lookOf, Piece } from '../parts/pieces.tsx';
 import { CloseButton, Icon, Popup } from '../parts/Popup.tsx';
 import { closePopup, dialogOf, drawNow, focusOn, isOnScreen, markSaved, nameX, openPopup, setProblem, setRules, showScreen } from '../popups.ts';
-import { moved, perTurn, sandLeft, seatsFor, type Point, type Setup, type TableTop } from '../roundTable.ts';
+import { MOST_PLAYERS, moved, perTurn, sandLeft, seatedFrom, seatsFor, type Point, type Setup, type TableTop } from '../roundTable.ts';
 import { gamesOf, matchingGames, nameWords, same } from '../stats.ts';
 import { answered, doubtsOf, ended, givenTo, nextOf, passed, paused, questionsOf, reopened, reordered, resumed, skipped, takenOut, totalsFor, undone, type Question } from '../timedGame.ts';
 import { theme } from '../theme.ts';
@@ -19,7 +19,6 @@ import { count, namesIn } from '../words.ts';
 import { logTimedGame, recentGames, tonight } from './Log.tsx';
 import { SandLengths, SoundSwitch } from './Timer.tsx';
 
-const MOST_PLAYERS = 20;
 
 /** They ended the game on this screen just now, so the X goes back to it. Coming in later, it closes the screen. */
 let justEnded = false;
@@ -418,8 +417,8 @@ export function TimeThisGame({ game, people, first }: { game: string; people: st
   const on = useTimerOn();
   const time = () => {
     if (watching()) return;
-    const order = (people.length ? people : tonight()).map(playerCalled).filter(Boolean).slice(0, MOST_PLAYERS); // Just as when they log it.
-    toTime = { game, order, first: order.includes(first) ? first : '' };
+    const everyone = (people.length ? people : tonight()).map(playerCalled).filter(Boolean); // Just as when they log it.
+    toTime = { game, ...seatedFrom(everyone, first) };
     if (!theTable().game) return setTheTable();
     openPopup('table-taken');
     focusOn('table-taken-title');
@@ -463,7 +462,7 @@ function Taken() {
       <h2 id="table-taken-title" tabIndex={-1}>{game.ended ? `${game.game} isn’t logged yet` : `You’re still timing ${game.game}`}</h2>
       <p>{`To time ${toTime.game} now, the turns so far have to go.`}</p>
       <div className="actions">
-        <button className="button" type="button" onClick={goBack}>{`Back to ${game.game}`}</button>
+        <button className="button" type="button" onClick={goBack}>Back to the game</button>
         <button className="link" type="button" onClick={replace}>Throw them away</button>
       </div>
     </>

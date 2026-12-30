@@ -124,7 +124,16 @@ export interface Setup {
   guests: string[];
 }
 
+export const MOST_PLAYERS = 20;
 export const NOTHING: Setup = { game: '', order: [], first: '', guests: [] };
+
+/** Seats these people, as many as fit. `first` won the roll, so they start and always get a seat, but only if they're still here. */
+export function seatedFrom(people: string[], first: string): Pick<Setup, 'order' | 'first'> {
+  const order = people.slice(0, MOST_PLAYERS);
+  if (!people.includes(first)) return { order, first: '' };
+  if (!order.includes(first)) order[MOST_PLAYERS - 1] = first;
+  return { order, first };
+}
 
 /** Where someone was in a logged game, so they can be found again under a new name. */
 export type SeenAs = [name: string, play: string, at: number];
@@ -147,18 +156,19 @@ export const savedTable = ({ setup, game, seen, seenGame, rung, log }: OnTable, 
 
 const readSeen = (value: unknown): SeenAs[] => (Array.isArray(value) ? value : []).filter((one): one is SeenAs => Array.isArray(one) && typeof one[0] === 'string' && typeof one[1] === 'string' && Number.isInteger(one[2]));
 
+function readNames(value: unknown): string[] {
+  const known = (Array.isArray(value) ? value : []).filter((name): name is string => typeof name === 'string' && name.trim() !== '');
+  return [...new Map(known.map(name => [same(name), name])).values()];
+}
+
 export function readTable(saved: string | null, evening: string, now: number): OnTable {
   let entry: Record<string, unknown> | null = null;
   try { entry = JSON.parse(saved ?? 'null'); } catch { /* Then it's empty. */ }
-  const names = (value: unknown): string[] => {
-    const known = (Array.isArray(value) ? value : []).filter((name): name is string => typeof name === 'string' && name.trim() !== '');
-    return [...new Map(known.map(name => [same(name), name])).values()];
-  };
   const text = (value: unknown) => (typeof value === 'string' ? value : '');
   const seen = readSeen(entry?.seen);
   const game = entry?.game ? readTimedGame(JSON.stringify(entry.game), now) : null;
   const old = entry?.evening === evening ? entry.setup as Partial<Record<keyof Setup, unknown>> | null : null;
-  const setup = game || !old ? NOTHING : { game: text(old.game), order: names(old.order).slice(0, 20), first: text(old.first), guests: names(old.guests) };
+  const setup = game || !old ? NOTHING : { game: text(old.game), order: readNames(old.order).slice(0, MOST_PLAYERS), first: text(old.first), guests: readNames(old.guests) };
   const { id, version } = (entry?.log ?? {}) as { id?: unknown; version?: unknown };
   const log = game && typeof id === 'string' && /^[a-f0-9]{24}$/.test(id) ? { id, version: Number.isInteger(version) ? version as number : 1 } : null;
   return { setup, game, seen, seenGame: text(entry?.seenGame), rung: typeof entry?.rung === 'number' ? entry.rung : 0, log };
@@ -235,7 +245,7 @@ export function perTurn({ ms, turns }: { ms: number; turns: number }, inSentence
 export type Seated = Pick<OnTable, 'seen'> & { order: string[] };
 
 const MOST_SEATED = 10;
-const together = (names: string[]) => names.map(same).sort().join('\n');
+const together = (names: string[]) => JSON.stringify(names.map(same).sort());
 
 /** Adds how they sit now. It takes the place of the last time with the same people. */
 export const withSeated = (before: Seated[], { order, seen }: Seated): Seated[] => [{ order, seen }, ...before.filter(other => together(other.order) !== together(order))].slice(0, MOST_SEATED);
@@ -243,18 +253,30 @@ export const withSeated = (before: Seated[], { order, seen }: Seated): Seated[] 
 export function readSeated(saved: string | null): Seated[] {
   let entries: unknown;
   try { entries = JSON.parse(saved ?? '[]'); } catch { return []; }
-  return Array.isArray(entries) ? entries.filter(entry => Array.isArray(entry?.order) && entry.order.every((name: unknown) => typeof name === 'string')).map(({ order, seen }) => ({ order, seen: readSeen(seen) })) : [];
+  return (Array.isArray(entries) ? entries : []).map(entry => ({ order: readNames(entry?.order), seen: readSeen(entry?.seen) })).filter(({ order }) => order.length > 1);
 }
 
+/** Gives people the name they have in the group now, just as at the table. */
+export const seatedNow = (seated: Seated[], group: Group, players: string[]): Seated[] => seated.map(one => {
+  const { setup, seen } = withNewNames(asTable(one), group, players);
+  return { order: setup.order, seen };
+});
+
+/** They gave someone another name on this phone. */
+export const seatedAs = (seated: Seated[], from: string, to: string): Seated[] => seated.map(one => {
+  const was = one.order.find(name => same(name) === same(from));
+  if (!was || one.order.some(name => name !== was && same(name) === same(to))) return one;
+  const { setup, seen } = renamed(asTable(one), new Map([[was, to]]));
+  return { order: setup.order, seen };
+});
+
+const asTable = ({ order, seen }: Seated): OnTable => ({ setup: { ...NOTHING, order }, game: null, seen, seenGame: '', rung: 0, log: null });
+
 /** The order exactly these people sat in last time, or null if there's none or they already sit that way. The first one stays put, so nobody else starts. */
-export function lastSeats(seated: Seated[], order: string[], group: Group, players: string[]): string[] | null {
-  const empty = { game: null, seenGame: '', rung: 0, log: null };
-  for (const { order: names, seen } of seated) {
-    const before = withNewNames({ ...empty, setup: { ...NOTHING, order: names }, seen }, group, players).setup.order;
-    if (together(before) !== together(order)) continue;
-    const from = before.findIndex(name => same(name) === same(order[0]));
-    const after = [...before.slice(from), ...before.slice(0, from)].map(name => order.find(other => same(other) === same(name))!);
-    return after.every((name, at) => name === order[at]) ? null : after;
-  }
-  return null;
+export function lastSeats(seated: Seated[], order: string[]): string[] | null {
+  const before = seated.find(({ order: names }) => together(names) === together(order))?.order;
+  if (!before) return null;
+  const from = before.findIndex(name => same(name) === same(order[0]));
+  const after = [...before.slice(from), ...before.slice(0, from)].map(name => order.find(other => same(other) === same(name))!);
+  return after.every((name, at) => name === order[at]) ? null : after;
 }
