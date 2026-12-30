@@ -166,7 +166,7 @@ export function readTable(saved: string | null, evening: string, now: number): O
  * Whether the group has this version of the game, or a newer one. A friend may have changed anything about it since, except
  * the version. A server from before versions existed doesn't send one, so that only counts as the first.
  */
-export const isLogged = ({ log }: OnTable, plays: Pick<Play, 'id' | 'version'>[]) => Boolean(log && plays.some(({ id, version = 1 }) => id === log.id && version >= log.version));
+export const isLogged = ({ log }: Pick<OnTable, 'log'>, plays: Pick<Play, 'id' | 'version'>[]) => Boolean(log && plays.some(({ id, version = 1 }) => id === log.id && version >= log.version));
 
 /**
  * The same table with the names people and the game have in the group now. Someone who was in a logged game is found there

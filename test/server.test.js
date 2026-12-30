@@ -705,10 +705,11 @@ test('a timed game is logged once, whatever gets lost, and never over what a fri
     assert.equal((await change(game)).status, 200);
     assert.equal(await game.isDone(1), true);
     const changed = await game.now();
-    const history = (await request(group)).data.changes.filter(({ play }) => play === game.id);
-    const { status, data: { already, ...play }, changes } = await game.send(1);
+    const { data: was } = await request(group);
+    const { status, data: { already, ...play }, changes } = await game.send(1, { by: 'Wren', lowestWins: true, tags: ['Party'] });
     assert.deepEqual([status, already, [play], await game.now()], [200, true, changed, changed]);
-    assert.deepEqual(changes, history);
+    assert.deepEqual(changes, was.changes.filter(entry => entry.play === game.id));
+    assert.deepEqual((await request(group)).data, was); // Nothing is left behind, such as who logged it or which score wins.
   }
 
   // They played on after the first try, or ticked another turn. Only the newer one counts, whichever arrives last.
@@ -722,6 +723,7 @@ test('a timed game is logged once, whatever gets lost, and never over what a fri
   assert.equal(await game.isDone(2), true);
   assert.equal((await game.send(1)).data.already, true);
   assert.deepEqual((await game.now()).map(play => play.times), [longer]);
+
   const both = timed(); // From two tabs at once.
   await Promise.all([both.send(1), both.send(1)]);
   assert.equal((await both.now()).length, 1);

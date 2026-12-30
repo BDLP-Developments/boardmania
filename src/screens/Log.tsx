@@ -13,6 +13,7 @@ import { CloseButton, Icon, Popup } from '../parts/Popup.tsx';
 import { MOST_PHOTOS, photosOf, photoUrl, savePhoto, shrinkPhoto } from '../photos.ts';
 import { busy, closePopup, drawNow, focusOn, isOnScreen, isRunning, isSaving, lastScreen, markSaved, nameX, openPopup, release, setProblem, setRules } from '../popups.ts';
 import { averageTurn, closeFinish, eveningAt, eveningOf, gamesOf, localDate, lowestWins, matchingGames, same, tagsInUse, tagsOf, whatChanged } from '../stats.ts';
+import { isLogged } from '../roundTable.ts';
 import { createStore } from '../store.ts';
 import { totalsFor } from '../timedGame.ts';
 import { toast } from '../toast.ts';
@@ -149,12 +150,12 @@ function hasLeftTable({ fromTable, noted, id }: LogDraft): boolean {
   return fromTable > 0 && !noted && (log?.id !== id || log.version !== fromTable);
 }
 
-function stopLogging({ id, game, typedGame }: LogDraft) {
+function stopLogging({ id, fromTable, game, typedGame }: LogDraft) {
   if (isOnScreen('leave')) closePopup('leave');
   closePopup('log');
   const what = typedGame.trim() || game;
   void catchUp().then(() => { // A tab in the background can't look, so it only says what it knows.
-    if (page.get().group?.plays.some(play => play.id === id)) toast(`${what} is in the books.`);
+    if (isLogged({ log: { id, version: fromTable } }, page.get().group?.plays ?? [])) toast(`${what} is in the books.`);
     else toast(theTable().game ? `${what} changed in another tab.` : `${what} isn’t on the table any more.`);
   });
 }
@@ -352,7 +353,7 @@ async function saveLog() {
     }
     // The reply may be all that got lost, so look before saying anything.
     const current = await catchUp();
-    const entry = isOpen(id) ? page.get().group?.plays.find(play => play.id === draft.id && (play.version ?? 1) >= draft.fromTable) : undefined;
+    const entry = isOpen(id) ? page.get().group?.plays.find(play => isLogged({ log: { id: draft.id, version: draft.fromTable } }, [play])) : undefined;
     if (editing) {
       const changed = entry && (Object.keys(details) as (keyof typeof details)[]).every(key => JSON.stringify(entry[key]) === JSON.stringify(details[key]));
       toast(changed ? `${game} is updated.` : `${game} may not have been updated. Open it again to check.`);
