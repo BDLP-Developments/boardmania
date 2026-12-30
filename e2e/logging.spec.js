@@ -306,6 +306,22 @@ test('adding photos to a game, and looking at them', async ({ page, newGroup }) 
   expect((await group.read()).photos).toHaveLength(2);
 });
 
+test('photos are sent while the page is out of sight, where timers may hardly run', async ({ page, newGroup }) => {
+  const group = await newGroup({ plays: GAMES });
+  await open(page, group);
+  await upToWinner(page, 'Chess', ['Sam', 'Kim']);
+  await tap(page, 'Kim');
+  await page.evaluate(() => {
+    Object.defineProperty(document, 'hidden', { value: true });
+    window.setTimeout = () => 0;
+  });
+  await page.locator('input[type=file]').setInputFiles([await picture(page, 'red'), await picture(page, 'green'), await picture(page, 'blue')]);
+  await expect(popup(page, /^Who won/).getByRole('img', { name: /^Photo/ })).toHaveCount(3);
+  await save(page);
+  await notNow(page);
+  await expect.poll(async () => (await group.read()).photos.length).toBe(3);
+});
+
 test('playing again in one tap from the toast and from tonight’s games', async ({ page, newGroup }) => {
   test.slow();
   const group = await newGroup({ plays: GAMES });

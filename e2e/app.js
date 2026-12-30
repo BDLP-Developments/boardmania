@@ -70,22 +70,26 @@ async function open(page, group, heading = 'The Table') {
 }
 
 // A friend's change arrives halfway through the next thing someone types: it's in the box, but the page hasn't heard yet.
-// Safari does that by itself, about once in 200 times. Holding the answer back until then makes it happen every time.
-async function friendChangesHalfway(page, group, name) {
+// Safari does that by itself now and then. Holding the answer back until then makes it happen every time.
+// `ask` is what makes the page ask for the group again.
+async function friendChangesHalfway(page, group, name, ask = () => page.evaluate(() => window.dispatchEvent(new Event('online')))) {
   await group.send('POST', 'rename', { name });
-  await page.evaluate(() => new Promise(arrived => {
+  await page.evaluate(() => {
     const { fetch } = window;
     const typed = new Promise(done => { window.addEventListener('input', done, { capture: true, once: true }); });
-    window.fetch = async (...asked) => {
-      const reply = await fetch(...asked);
-      const data = await reply.json();
-      window.fetch = fetch;
-      arrived();
-      await typed;
-      return { ok: reply.ok, status: reply.status, json: async () => data };
-    };
-    window.dispatchEvent(new Event('online')); // Asks for the group again.
-  }));
+    window.answerIsHere = new Promise(arrived => {
+      window.fetch = async (...asked) => {
+        const reply = await fetch(...asked);
+        const data = await reply.json();
+        window.fetch = fetch;
+        arrived();
+        await typed;
+        return { ok: reply.ok, status: reply.status, json: async () => data };
+      };
+    });
+  });
+  await ask();
+  await page.evaluate(() => window.answerIsHere);
 }
 
 const popup = (page, name) => page.getByRole('dialog', { name });
