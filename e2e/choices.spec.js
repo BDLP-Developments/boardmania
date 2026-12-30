@@ -1,0 +1,64 @@
+const { test, expect, GAMES, open, popup, tapTile } = require('./app');
+
+// Safari on an iPhone can lose quick taps on the words of a choice, but hardly on the button itself. These browsers never
+// lose one, so this looks at what a finger lands on: in the middle, and close to each corner.
+async function landOnTheButtons(page, choices, many) {
+  await expect(choices).toHaveCount(many);
+  for (const choice of await choices.all()) {
+    await choice.scrollIntoViewIfNeeded();
+    const { name, height, missed } = await choice.evaluate(label => {
+      const { left, right, top, bottom, height } = label.getBoundingClientRect();
+      const button = label.querySelector('input');
+      const spots = [[(left + right) / 2, (top + bottom) / 2], ...[left + 7, right - 7].flatMap(x => [top + 7, bottom - 7].map(y => [x, y]))];
+      return { name: label.textContent || button.ariaLabel, height, missed: spots.filter(([x, y]) => document.elementFromPoint(x, y) !== button).length };
+    });
+    expect(missed, `spots on “${name}” that miss its button`).toBe(0);
+    expect(height, `how high “${name}” is`).toBeGreaterThanOrEqual(44);
+  }
+}
+
+for (const width of [320, 390, 1280]) {
+  test(`taps on the ballot land on the buttons themselves, ${width} wide`, async ({ page, newGroup }) => {
+    await page.setViewportSize({ width, height: 844 });
+    const group = await newGroup({ plays: GAMES });
+    await group.send('POST', 'start-vote', { games: ['Azul', 'Uno', 'Pandemic'], ends: '2100-01-01T04:00:00Z' });
+    await open(page, group);
+    await page.getByRole('button', { name: /Vote on tonight’s game/ }).click();
+    await landOnTheButtons(page, popup(page, 'What do you want to play?').locator('#ballot label'), 9);
+  });
+}
+
+test('taps on every other choice land on the buttons themselves', async ({ page, newGroup }) => {
+  const group = await newGroup({ plays: GAMES });
+  await open(page, group);
+  const close = () => page.keyboard.press('Escape');
+
+  await page.getByRole('button', { name: 'Pick a game' }).click();
+  const here = popup(page, 'Who’s here?');
+  await tapTile(here, 'Sam'); // Its check mark is no gap either.
+  await landOnTheButtons(page, here.locator('.tile'), 3);
+  await close();
+
+  await page.getByRole('button', { name: 'Invite friends' }).click();
+  await landOnTheButtons(page, popup(page, 'Invite friends').locator('.kinds label'), 2);
+  await close();
+
+  await page.getByLabel('Count wins from').selectOption('seasons…');
+  await landOnTheButtons(page, popup(page, 'Race in seasons').locator('.kinds label'), 4);
+  await close();
+
+  await page.getByRole('button', { name: /^Settings/ }).click();
+  await landOnTheButtons(page, popup(page, 'Settings').locator('.piece-choice'), 3);
+  await page.getByRole('switch', { name: 'Hourglass' }).click();
+  await close();
+
+  await page.getByRole('button', { name: /^Timer/ }).click();
+  await landOnTheButtons(page, popup(page, 'Timer').locator('.kinds label'), 5);
+  await close();
+
+  await page.getByRole('button', { name: 'Players' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Kim' }).click();
+  await page.getByRole('button', { name: 'Edit this player' }).click();
+  await page.getByRole('button', { name: 'Change piece' }).click();
+  await landOnTheButtons(page, popup(page, 'Kim’s piece').locator('.piece-choice'), 14);
+});

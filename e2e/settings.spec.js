@@ -4,7 +4,7 @@ const LIGHT = { theme: 'light', table: 'rgb(255, 208, 46)', scheme: 'light', bar
 const DARK = { theme: 'dark', table: 'rgb(27, 16, 41)', scheme: 'dark', bars: ['#1b1029'], chevron: false };
 
 const choice = (page, name) => popup(page, 'Settings').getByRole('radio', { name, exact: true });
-const tap = (page, name) => popup(page, 'Settings').getByText(name, { exact: true }).click();
+const tap = (page, name) => choice(page, name).click();
 const saved = page => page.evaluate(() => localStorage.getItem('boardmania.theme.choice'));
 
 /** The page's colors, and those of the browser's own parts: the bar around the page, its menus and scroll bars. */

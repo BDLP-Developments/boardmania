@@ -55,13 +55,13 @@ test('a vote from two phones, from start to result', async ({ page, phone, newGr
   await page.getByRole('button', { name: 'Let everyone vote' }).click();
   const ballot = popup(page, 'What do you want to play?');
   await expect(ballot).toContainText('Nobody has voted yet.');
-  await ballot.getByRole('group', { name: 'Uno' }).getByText('Want').click();
-  await ballot.getByRole('group', { name: 'Azul' }).getByText('Pass').click();
+  await ballot.getByRole('group', { name: 'Uno' }).getByRole('radio', { name: 'Want' }).click();
+  await ballot.getByRole('group', { name: 'Azul' }).getByRole('radio', { name: 'Pass' }).click();
 
   const kim = await phone();
   await open(kim, group);
   await kim.getByRole('button', { name: /Vote on tonight’s game/ }).click();
-  await kim.getByRole('group', { name: 'Azul' }).getByText('Pass').click();
+  await kim.getByRole('group', { name: 'Azul' }).getByRole('radio', { name: 'Pass' }).click();
   await kim.getByRole('button', { name: 'Send my vote' }).click();
   await popup(kim, 'Who are you?').getByRole('button', { name: 'Kim' }).click();
   await expect(popup(kim, 'The vote is on')).toContainText('Kim voted.');
@@ -279,8 +279,8 @@ test('rolling for who goes first asks who’s here when skipped or fewer than tw
   await open(page, voteGroup);
   await page.getByRole('button', { name: /Vote on tonight’s game/ }).click();
   const ballot = popup(page, 'What do you want to play?');
-  await ballot.getByRole('group', { name: 'Azul' }).getByText('Want').click();
-  await ballot.getByRole('group', { name: 'Uno' }).getByText('Pass').click();
+  await ballot.getByRole('group', { name: 'Azul' }).getByRole('radio', { name: 'Want' }).click();
+  await ballot.getByRole('group', { name: 'Uno' }).getByRole('radio', { name: 'Pass' }).click();
   await ballot.getByRole('button', { name: 'Send my vote' }).click();
   await popup(page, 'Who are you?').getByRole('button', { name: 'Kim' }).click();
   await popup(page, 'The vote is on').getByRole('button', { name: 'Count the votes' }).click();
