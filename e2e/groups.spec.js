@@ -103,11 +103,13 @@ test('inviting friends, and replacing a leaked link', async ({ page, phone, newG
   await expect(stranger.getByRole('heading', { name: 'We can’t find that group' })).toBeVisible();
 });
 
-// Reads a code the way a camera would: from a picture of the whole screen.
+// Reads a code from a picture of it, with its own white border. The rest of the screen stays out of the picture: now and then
+// jsQR takes a few letters of the link below for a corner of the code, and then can't read it.
 async function scan(page, ignore) {
   ignore.push(/Refused to apply a stylesheet/); // Playwright adds one for a picture in WebKit, and the security headers refuse it.
-  await expect(page.getByRole('img', { name: /^Code for/ })).toBeInViewport({ ratio: 1 });
-  const picture = (await page.screenshot()).toString('base64');
+  const code = page.getByRole('img', { name: /^Code for/ });
+  await expect(code).toBeInViewport({ ratio: 1 });
+  const picture = (await code.screenshot()).toString('base64');
   const { pixels, width, height } = await page.evaluate(async base64 => {
     const bytes = Uint8Array.from(atob(base64), letter => letter.charCodeAt(0));
     const image = await createImageBitmap(new Blob([bytes], { type: 'image/png' }));
@@ -122,44 +124,48 @@ async function scan(page, ignore) {
   return jsQR(Uint8ClampedArray.from(Buffer.from(pixels, 'base64')), width, height, { inversionAttempts: 'dontInvert' })?.data;
 }
 
-for (const colorScheme of ['light', 'dark']) {
-  for (const [width, height] of [[320, 568], [390, 844], [1280, 800]]) {
-    test(`scanning the code opens the link that’s chosen, ${width} wide and ${colorScheme}`, async ({ page, newGroup, baseURL, ignore }) => {
-      const group = await newGroup();
-      await page.setViewportSize({ width, height });
-      await page.emulateMedia({ colorScheme });
-      await open(page, group);
-      await page.getByRole('button', { name: 'Invite friends' }).click();
-      const invite = popup(page, 'Invite friends');
-      await expect(invite.getByRole('img', { name: 'Code for the play-along link' })).toBeVisible();
-      expect(await scan(page, ignore)).toBe(`${baseURL}/?group=${group.id}`);
+test.describe('scanning', () => {
+  test.use({ deviceScaleFactor: 2 }); // As sharp as a phone. With fewer pixels, jsQR also takes parts of the code itself for a corner.
 
-      await invite.getByText('Just watch').click();
-      await expect(invite.getByRole('img', { name: 'Code for the just-watch link' })).toBeVisible();
-      expect(await scan(page, ignore)).toBe(`${baseURL}/?group=${group.viewKey}`);
+  for (const colorScheme of ['light', 'dark']) {
+    for (const [width, height] of [[320, 568], [390, 844], [1280, 800]]) {
+      test(`scanning the code opens the link that’s chosen, ${width} wide and ${colorScheme}`, async ({ page, newGroup, baseURL, ignore }) => {
+        const group = await newGroup();
+        await page.setViewportSize({ width, height });
+        await page.emulateMedia({ colorScheme });
+        await open(page, group);
+        await page.getByRole('button', { name: 'Invite friends' }).click();
+        const invite = popup(page, 'Invite friends');
+        await expect(invite.getByRole('img', { name: 'Code for the play-along link' })).toBeVisible();
+        expect(await scan(page, ignore)).toBe(`${baseURL}/?group=${group.id}`);
 
-      await invite.getByText('Play along').click();
-      await invite.getByRole('button', { name: 'Replace a leaked link' }).click();
-      await page.getByRole('button', { name: 'Yes, make a new link' }).click();
-      await said(page, 'Here’s the new link. The old one is gone.');
-      const link = await invite.getByLabel('Group link').inputValue();
-      expect(link).not.toContain(group.id);
-      expect(await scan(page, ignore)).toBe(link);
-    });
+        await invite.getByText('Just watch').click();
+        await expect(invite.getByRole('img', { name: 'Code for the just-watch link' })).toBeVisible();
+        expect(await scan(page, ignore)).toBe(`${baseURL}/?group=${group.viewKey}`);
+
+        await invite.getByText('Play along').click();
+        await invite.getByRole('button', { name: 'Replace a leaked link' }).click();
+        await page.getByRole('button', { name: 'Yes, make a new link' }).click();
+        await said(page, 'Here’s the new link. The old one is gone.');
+        const link = await invite.getByLabel('Group link').inputValue();
+        expect(link).not.toContain(group.id);
+        expect(await scan(page, ignore)).toBe(link);
+      });
+    }
   }
-}
 
-test('someone who’s watching only gets the code for watching', async ({ page, phone, newGroup, baseURL, ignore }) => {
-  const group = await newGroup();
-  await open(page, group.viewKey);
-  await page.getByRole('button', { name: 'Invite friends' }).click();
-  await expect(page.getByRole('img', { name: /^Code for/ })).toHaveAccessibleName('Code for the just-watch link');
-  const link = await scan(page, ignore);
-  expect(link).toBe(`${baseURL}/?group=${group.viewKey}`);
+  test('someone who’s watching only gets the code for watching', async ({ page, phone, newGroup, baseURL, ignore }) => {
+    const group = await newGroup();
+    await open(page, group.viewKey);
+    await page.getByRole('button', { name: 'Invite friends' }).click();
+    await expect(page.getByRole('img', { name: /^Code for/ })).toHaveAccessibleName('Code for the just-watch link');
+    const link = await scan(page, ignore);
+    expect(link).toBe(`${baseURL}/?group=${group.viewKey}`);
 
-  const friend = await phone();
-  await friend.goto(link);
-  await expect(friend.getByText('You’re watching. This link can’t change anything.')).toBeVisible();
+    const friend = await phone();
+    await friend.goto(link);
+    await expect(friend.getByText('You’re watching. This link can’t change anything.')).toBeVisible();
+  });
 });
 
 test('replacing a link when the connection drops halfway', async ({ page, newGroup, ignore }) => {
