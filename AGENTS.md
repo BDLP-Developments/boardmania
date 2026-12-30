@@ -25,6 +25,8 @@ Needs Node.js 22.19 or newer. Run `npm ci` first.
 
 Pull requests run `check`, `test` and `test:screens`. Run all three before opening one. There's no linter or formatter, so match the code around yours.
 
+**Titles with `docs` or `chore` skip `checks`, `screens` and the deploy,** but only if every changed file is in `docs`, a Markdown file next to the README, or an issue or pull request template. `.github/can-skip.sh` decides, and on `main` it looks at everything since the last version that went live.
+
 ## Where things go
 
 - `server.js`: the API, a Cloudflare Worker in plain JavaScript.
