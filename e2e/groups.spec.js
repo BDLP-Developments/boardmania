@@ -76,11 +76,11 @@ test('inviting friends, and replacing a leaked link', async ({ page, phone, newG
   const invite = popup(page, 'Invite friends');
   await expect(invite.getByLabel('Group link')).toHaveValue(new RegExp(`/\\?group=${group.id}$`));
   await expect(invite).toContainText('Anyone with this link can see, add, change and remove games.');
-  await invite.getByText('Just watch').click();
+  await invite.getByRole('radio', { name: 'Just watch' }).click();
   await expect(invite.getByLabel('Group link')).toHaveValue(new RegExp(`/\\?group=${group.viewKey}$`));
   await expect(invite).toContainText('Anyone with this link can look around, but not change anything.');
   await expect(invite.getByRole('button', { name: 'Replace a leaked link' })).toBeHidden();
-  await invite.getByText('Play along').click();
+  await invite.getByRole('radio', { name: 'Play along' }).click();
   await invite.getByRole('button', { name: 'Replace a leaked link' }).click();
 
   const replace = popup(page, 'Make a new link?');
@@ -137,11 +137,11 @@ for (const colorScheme of ['light', 'dark']) {
       await expect(invite.getByRole('img', { name: 'Code for the play-along link' })).toBeVisible();
       expect(await scan(page, ignore)).toBe(`${baseURL}/?group=${group.id}`);
 
-      await invite.getByText('Just watch').click();
+      await invite.getByRole('radio', { name: 'Just watch' }).click();
       await expect(invite.getByRole('img', { name: 'Code for the just-watch link' })).toBeVisible();
       expect(await scan(page, ignore)).toBe(`${baseURL}/?group=${group.viewKey}`);
 
-      await invite.getByText('Play along').click();
+      await invite.getByRole('radio', { name: 'Play along' }).click();
       await invite.getByRole('button', { name: 'Replace a leaked link' }).click();
       await page.getByRole('button', { name: 'Yes, make a new link' }).click();
       await said(page, 'Here’s the new link. The old one is gone.');

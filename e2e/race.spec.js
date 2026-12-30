@@ -45,7 +45,7 @@ test('racing in seasons, with a trophy for the last one', async ({ page, newGrou
   await page.getByLabel('Count wins from').selectOption('seasons…');
   const seasons = popup(page, 'Race in seasons');
   await expect(seasons.getByRole('radio', { name: 'No seasons' })).toBeChecked();
-  await seasons.getByText('3 months').click();
+  await seasons.getByRole('radio', { name: '3 months' }).click();
   await expect(seasons).toContainText('This season would be Oct–Dec 2025.');
   await seasons.getByRole('button', { name: 'Save' }).click();
   await said(page, 'The race is on for Oct–Dec 2025.');

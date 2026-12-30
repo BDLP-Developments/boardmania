@@ -239,7 +239,6 @@ dialog::backdrop { background: var(--backdrop); }
 .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); grid-auto-flow: dense; gap: 12px; }
 .tiles:not(:empty) { margin-bottom: 26px; }
 .tile { position: relative; display: flex; flex-direction: column; align-items: center; min-height: 118px; padding: 6px 8px 12px; border-radius: 18px; background: var(--paper); box-shadow: 0 5px 0 var(--log-shadow); color: var(--ink); font-weight: 800; line-height: 1.2; text-align: center; overflow-wrap: anywhere; user-select: none; }
-.tile input { position: absolute; width: 1px; min-height: 0; height: 1px; margin: 0; padding: 0; opacity: 0; }
 .tile:has(:focus-visible) { outline: 3px solid var(--highlight); outline-offset: 3px; }
 .tile .piece { margin-bottom: 6px; }
 .tile .crown-spot { opacity: 0; }
@@ -375,8 +374,10 @@ dialog::backdrop { background: var(--backdrop); }
 .code { display: block; width: 100%; margin-bottom: 8px; border-radius: 16px; fill: #000; } /* The same in dark mode: cameras need dark on light. */
 .code-paper { fill: #fff; }
 .kinds { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 16px 0 12px; padding: 5px; border-radius: 16px; background: var(--pale); }
+/* The real button lies over the whole choice, out of sight, so a tap lands on the button itself. Safari can lose quick taps on the words around it. */
+.kinds input, .tile input, .piece-choice input { position: absolute; z-index: 1; inset: 0; width: 100%; min-height: 0; height: 100%; margin: 0; padding: 0; opacity: 0; cursor: inherit; }
+.kinds label { position: relative; }
 .card .kinds label { margin: 0; }
-.kinds input { position: absolute; width: 1px; min-height: 0; height: 1px; margin: 0; opacity: 0; }
 .kinds span { display: grid; place-items: center; min-height: 44px; border-radius: 12px; }
 .kinds :checked + span { background: var(--violet); color: #fff; }
 .kinds :focus-visible + span { outline: 3px solid var(--ink); outline-offset: 2px; }
@@ -394,7 +395,6 @@ dialog::backdrop { background: var(--backdrop); }
 .piece-choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(44px, 1fr)); gap: 8px; margin-top: 14px; }
 #piece-colors { grid-template-columns: repeat(4, 1fr); }
 .card .piece-choice { position: relative; display: grid; place-items: center; min-height: 52px; margin: 0; border-radius: 13px; background: var(--pale); }
-.piece-choice input { position: absolute; width: 1px; min-height: 0; height: 1px; margin: 0; opacity: 0; }
 /* The shapes are shown in whichever color is picked. */
 .piece-choices .piece { --p: inherit; --s: inherit; width: 26px; height: 46px; margin-top: -8px; }
 .swatch { width: 32px; height: 32px; border-radius: 50%; background: var(--p); box-shadow: 0 3px 0 var(--s); }
