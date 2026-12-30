@@ -90,7 +90,7 @@ function readPlay(body) {
   // One score per player, in the same order. null means that player has none.
   let scores = body?.scores ?? [];
   // How long each player's turns took together, and how many there were, in the same order. null for someone without any.
-  let times = body?.times ?? [];
+  let times = body?.times === undefined ? [] : body.times; // Only an empty list takes them off, so null is refused.
   const note = text(body?.note, 500);
 
   const validDate = /^\d{4}-\d{2}-\d{2}$/.test(date) && !Number.isNaN(Date.parse(`${date}T00:00:00Z`)) && new Date(`${date}T00:00:00Z`).toISOString().slice(0, 10) === date;

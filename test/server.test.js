@@ -653,7 +653,7 @@ test('turn times are kept with a game, and only sensible ones', async () => {
   const { data: before } = await request(group);
   const one = time => [time, null, null];
   for (const bad of [
-    'long', {}, 7, times.slice(1), [...times, null], one(5), one('5'), one([]), one({}), one({ ms: 5 }), one({ turns: 1 }), one({ ms: 5, turns: 0 }), one({ ms: -1, turns: 1 }),
+    null, 'long', {}, 7, times.slice(1), [...times, null], one(5), one('5'), one([]), one({}), one({ ms: 5 }), one({ turns: 1 }), one({ ms: 5, turns: 0 }), one({ ms: -1, turns: 1 }),
     one({ ms: 1.5, turns: 1 }), one({ ms: 5, turns: 1.5 }), one({ ms: '5', turns: 1 }), one({ ms: null, turns: 1 }), one({ ms: day + 1, turns: 1 }), one({ ms: 5, turns: most + 1 }),
   ]) {
     assert.equal((await log({ times: bad })).status, 400, JSON.stringify(bad));
