@@ -152,7 +152,7 @@ test('in a game like golf, fewer points beat a winner', () => {
 });
 
 test('places are told as 1st, 2nd, 3rd', () => {
-  assert.deepEqual([1, 2, 3, 4, 11, 20].map(stats.ordinal), ['1st', '2nd', '3rd', '4th', '11th', '20th']);
+  assert.deepEqual([1, 2, 3, 4, 11, 12, 13, 20, 21, 22, 111].map(stats.ordinal), ['1st', '2nd', '3rd', '4th', '11th', '12th', '13th', '20th', '21st', '22nd', '111th']);
 });
 
 test('the average place leaves out games without an order', () => {
@@ -239,6 +239,24 @@ test('turn times follow a renamed player and a renamed game', () => {
   const renamed = plays.map(entry => ({ ...entry, game: 'Azul 2', players: entry.players.map(name => (name === 'Sam' ? 'Samuel' : name)) }));
   assert.deepEqual(ranking(renamed, 'azul 2'), [['Kim', 1, 20], ['Samuel', 2, 40]]);
   assert.deepEqual(ranking(renamed), []);
+});
+
+test('a player’s average turns are told for each game they were timed in', () => {
+  const plays = [
+    timed('Azul', { Sam: [30, 10], Kim: [30, 12], Lee: [65, 10], Alex: [20, 9] }),
+    timed('Uno', { Sam: [5, 10], Kim: [4, 7] }),
+    timed('uno', { Sam: [5, 1] }), timed('Uno', { Lee: null, Kim: null }), // Uno is played most, so it comes first.
+    play('Chess', ['Sam', 'Kim']), play('Chess', ['Sam', 'Kim'], 1, { times: [] }),
+  ];
+  assert.deepEqual(stats.timedGames(plays), ['Uno', 'Azul']);
+  assert.deepEqual(stats.timedGames(plays.slice(-2)), []);
+  const told = name => stats.turnsOf(plays, name).map(({ game, turns, seconds, rank }) => `${game}: ${stats.perTurn(seconds)}, ${turns}. ${rank}`);
+  assert.deepEqual(told('sam'), ['Uno: 5 seconds a turn, 11. The first with a rank', 'Azul: 30 seconds a turn, 10. Tied for 1st of 3']);
+  assert.deepEqual(told('Kim'), ['Uno: 4 seconds a turn, 7. 3 more turns for a rank', 'Azul: 30 seconds a turn, 12. Tied for 1st of 3']);
+  assert.deepEqual(told('Lee'), ['Azul: 1 minute 5 seconds a turn, 10. 3rd of 3']);
+  assert.deepEqual(told('Alex'), ['Azul: 20 seconds a turn, 9. 1 more turn for a rank']);
+  assert.deepEqual(told('Nobody'), []);
+  assert.deepEqual([0, 1, 60, 121, 7200].map(stats.perTurn), ['less than a second a turn', '1 second a turn', '1 minute a turn', '2 minutes 1 second a turn', '120 minutes a turn']);
 });
 
 test('head-to-head counts games one of them won, or who finished higher', () => {

@@ -8,7 +8,7 @@ import { at, COLOR_NAMES, DrawnPiece, lookOf, Piece, SHAPE_NAMES, Track } from '
 import { InfoButton, InfoNote, useInfo } from '../parts/Info.tsx';
 import { Popup } from '../parts/Popup.tsx';
 import { busy, closePopup, dialogOf, drawNow, focusOn, isOnScreen, problemIn, release, setProblem, setRules, showScreen, type Screen } from '../popups.ts';
-import { averagePlace, gamesPlayed, lowestWins, nemesesOf, ownedGames, playersOf, resultsIn, same, titlesOf, winsByTag, type Player } from '../stats.ts';
+import { averagePlace, gamesPlayed, lowestWins, nemesesOf, ownedGames, perTurn, playersOf, resultsIn, same, titlesOf, turnsOf, winsByTag, type Player } from '../stats.ts';
 import { createStore } from '../store.ts';
 import { toast } from '../toast.ts';
 import type { Group, Look } from '../types.ts';
@@ -180,6 +180,7 @@ function PlayerPage() {
       <p id="player-owns" hidden={!owned.length}>{`Owns ${some(owned)}.${watching(group) ? '' : ' Taking them off the list clears that too.'}`}</p>
       {plays > 0 && <WinsByType group={group} name={name} />}
       {plays > 0 && <GettingBetter group={group} name={name} />}
+      <AverageTurns group={group} name={name} />
       <Problem id="player-page-error" />
       <div className="actions">
         <button id="player-edit" className="link edits" type="button" onClick={editPlayer}>Edit</button>
@@ -275,6 +276,26 @@ function GettingBetter({ group, name }: { group: Group; name: string }) {
       ) : (
         <p id="progress-note" className="progress-note">{`Nothing to draw for ${game} yet. Add everyone’s scores when you log it.`}</p>
       )}
+    </section>
+  );
+}
+
+/** How long they take per turn in each game. Only there once they've been timed. */
+function AverageTurns({ group, name }: { group: Group; name: string }) {
+  const games = turnsOf(group.plays, name);
+  if (!games.length) return null;
+  return (
+    <section id="player-turns">
+      <h3 id="player-turns-title">Average turn</h3>
+      <ul className="average-turns" aria-labelledby="player-turns-title">
+        {games.map(({ game, seconds, turns, rank }) => (
+          <li key={same(game)}>
+            <strong>{game}</strong>
+            <span>{perTurn(seconds)}</span>
+            <small>{`${rank}. ${count(turns, 'turn')} timed.`}</small>
+          </li>
+        ))}
+      </ul>
     </section>
   );
 }
