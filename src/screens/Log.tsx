@@ -90,7 +90,7 @@ setRules('log', {
 // ---------- Opening it ----------
 
 /** The last ones they played, and then the ones still waiting for a first time. */
-function recentGames(group: Group): string[] {
+export function recentGames(group: Group): string[] {
   const games = new Map<string, string>();
   for (const { game } of [...group.plays].reverse()) if (!games.has(same(game))) games.set(same(game), game);
   const unplayed = gamesOf(group).filter(({ plays }) => !plays).map(({ name }) => name);

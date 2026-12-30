@@ -9,7 +9,7 @@ interface KnownGroup {
   watching?: boolean;
 }
 
-type Kind = 'me' | 'guest' | 'phone' | 'table' | 'season' | 'replaced' | 'news' | 'theme' | 'timer';
+type Kind = 'me' | 'guest' | 'phone' | 'table' | 'season' | 'replaced' | 'news' | 'theme' | 'timer' | 'game';
 
 const unkept = new Map<string, string>(); // for when the browser won't keep it
 
@@ -31,7 +31,7 @@ export function keep(kind: Kind, id: string, value: string): boolean {
   }
 }
 
-function drop(kind: Kind, id: string) {
+export function drop(kind: Kind, id: string) {
   const key = `boardmania.${kind}.${id}`;
   unkept.delete(key);
   try { localStorage.removeItem(key); } catch { /* Then it isn't there either. */ }
@@ -91,7 +91,7 @@ export function newestLink(id: string): string {
 export function movePhone(from: string, to: string) {
   const mine = myGroups();
   if (mine.some(({ id }) => id === from)) saveMyGroups(mine.filter(({ id }) => id !== to).map(entry => (entry.id === from ? { ...entry, id: to } : entry)));
-  for (const kind of ['me', 'guest', 'table', 'phone', 'season'] as const) {
+  for (const kind of ['me', 'guest', 'table', 'phone', 'season', 'game'] as const) {
     const value = read(kind, from);
     if (value !== null) keep(kind, to, value);
     drop(kind, from);

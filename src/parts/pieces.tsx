@@ -7,15 +7,15 @@ export const COLOR_NAMES = ['Red', 'Blue', 'Green', 'Orange', 'Purple', 'Pink', 
 export const SHAPE_NAMES = ['Pawn', 'Tower', 'House', 'Hourglass', 'Meeple', 'Cat'];
 
 let dealt: { group: Group; extra: string; pieces: Map<string, Look> } | null = null;
-let newNames: string[] = [];
+const newNames: Record<'table' | 'log', string[]> = { table: [], log: [] };
 
-/** Names just added to a game that's still being logged keep a piece each, too. */
-export const dealToNewNames = (names: string[]) => { newNames = names; };
+/** Names just added to a game that's still being timed or logged keep a piece each, too. */
+export const dealToNewNames = (names: string[], where: keyof typeof newNames = 'log') => { newNames[where] = names; };
 
 function piecesOf(group: Group) {
   const extra = JSON.stringify(newNames);
   if (dealt?.group !== group || dealt.extra !== extra) {
-    const names = [...group.plays.flatMap(play => play.players), ...playersOf(group).filter(({ plays }) => !plays).map(({ name }) => name), ...newNames];
+    const names = [...group.plays.flatMap(play => play.players), ...playersOf(group).filter(({ plays }) => !plays).map(({ name }) => name), ...newNames.table, ...newNames.log];
     dealt = { group, extra, pieces: dealPieces([...new Set(names.map(same))], group.pieces ?? []) }; // An older server doesn't send any.
   }
   return dealt.pieces;

@@ -2,6 +2,7 @@ import { page, useGroup, watching } from '../group.ts';
 import { Icon } from '../parts/Popup.tsx';
 import { Link } from '../parts/Link.tsx';
 import { standings } from '../stats.ts';
+import { useGameOn } from '../gameTimer.ts';
 import { useTimerOn } from '../timer.ts';
 import { count } from '../words.ts';
 import { showGames } from './Games.tsx';
@@ -14,6 +15,7 @@ import { Race } from './Race.tsx';
 import { openRecap } from './Recap.tsx';
 import { editGroupName } from './RenameGroup.tsx';
 import { showRivals } from './Rivals.tsx';
+import { TableButton } from './RoundTable.tsx';
 import { SettingsButton } from './Settings.tsx';
 import { TimerButton } from './Timer.tsx';
 import { myBallot, tonightsVote } from './Vote.tsx';
@@ -49,13 +51,14 @@ export function GroupPage() {
   );
 }
 
-/** Log a game, and the hourglass for those who want it. */
+/** Log a game, and the hourglass for those who want it. While a game is timed, the way back to it takes that place. */
 function LogBar() {
-  const on = useTimerOn();
+  const timing = useGameOn();
+  const on = useTimerOn() || timing;
   return (
     <div className={on ? 'log-bar' : 'log-bar edits'}>
       <button id="open-log" className="button big edits" type="button" onClick={() => startLog()}>Log a game</button>
-      {on && <TimerButton />}
+      {timing ? <TableButton /> : on && <TimerButton />}
     </div>
   );
 }

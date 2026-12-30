@@ -1,0 +1,211 @@
+// Working things out for the table with everyone's pieces: where the seats are, who makes room for whom, what a phone
+// remembers of it, and how to say a time. Nothing here touches the page.
+
+import { currentNames, same } from './stats.ts';
+import { readTimedGame, type TimedGame } from './timedGame.ts';
+import type { Group } from './types.ts';
+
+// ---------- The seats ----------
+
+export const MOST_AROUND = 8; // With more people than this, the pieces stand in rows under the table.
+const COLUMNS = 5;
+
+export interface Point { x: number; y: number }
+
+/** Where the table itself goes, and how much room there is for words on it. */
+export interface TableTop { x: number; y: number; width: number; height: number; room: number; round: string }
+
+export interface Seats {
+  /** Whether they sit around the table, or stand in rows. */
+  around: boolean;
+  count: number;
+  /** How wide the whole screen is, and a piece's circle, and a name at most. */
+  width: number;
+  size: number;
+  name: number;
+  /** How far from every seat a piece can be let go before it goes back. */
+  near: number;
+  top: TableTop;
+  /** The middle of a seat's circle. */
+  seat: (at: number) => Point;
+  /** Any place along the edge of the table: 0 is the top, and 1 is all the way round. */
+  along: (part: number) => Point;
+}
+
+/** Even steps along the edge of a table with straight sides and round ends. `bend` is how high each end is. */
+function edgeOf(middle: Point, wide: number, high: number, bend: number): Seats['along'] {
+  const points: (Point & { far: number })[] = [];
+  const steps = 60;
+  let far = 0;
+  for (let quarter = 0; quarter < 4; quarter++) {
+    const straight = quarter === 1 || quarter === 2 ? high - bend : bend - high;
+    for (let step = 0; step <= steps; step++) {
+      const turn = (quarter + step / steps) * Math.PI / 2;
+      const x = wide * Math.sin(turn);
+      const y = straight - bend * Math.cos(turn);
+      const last = points.at(-1);
+      if (last) far += Math.hypot(x - last.x, y - last.y);
+      points.push({ x, y, far });
+    }
+  }
+  return part => {
+    const want = (part - Math.floor(part)) * far;
+    let low = 0;
+    let high = points.length - 1;
+    while (high - low > 1) {
+      const between = (low + high) >> 1;
+      if (points[between].far <= want) low = between;
+      else high = between;
+    }
+    const [a, b] = [points[low], points[high]];
+    const on = (want - a.far) / (b.far - a.far || 1);
+    return { x: middle.x + a.x + (b.x - a.x) * on, y: middle.y + a.y + (b.y - a.y) * on };
+  };
+}
+
+/** Where this many people sit on a screen this wide, between two heights. */
+export function seatsFor(count: number, width: number, top: number, bottom: number): Seats {
+  const height = bottom - top;
+  if (count <= MOST_AROUND) {
+    const size = count > 6 || width < 340 ? 56 : 62;
+    const high = Math.max((height - size - 34) / 2, size);
+    const wide = Math.min(width / 2 - size / 2 - 10, width < 640 ? 178 : Math.max(178, high * 1.5));
+    const bend = Math.min(high, wide * .92);
+    const middle = { x: width / 2, y: top + 5 + size / 2 + high };
+    const along = edgeOf(middle, wide, high, bend);
+    return {
+      around: true, count, width, size, near: Math.max(92, size * 1.5), along, seat: at => along(at / count),
+      name: count > 6 ? Math.min(100, width * (width < 340 ? .21 : .225)) : Math.min(116, width * .33),
+      top: { x: middle.x - wide + 2, y: middle.y - high + 2, width: 2 * wide - 4, height: 2 * high - 4, room: 2 * wide - size - 26, round: `${wide - 2}px / ${bend - 2}px` },
+    };
+  }
+  const all = Math.min(width, 620);
+  const left = (width - all) / 2;
+  const cell = (all - 20) / COLUMNS;
+  const rows = Math.ceil(count / COLUMNS);
+  // The table gets enough room for the hourglass, unless the rows would run into each other.
+  const line = Math.max(Math.min(78, (height - 140) / rows), Math.min(60, (height - 64) / rows));
+  const size = Math.min(44, line - 27); // Leaves room for a name below it.
+  const from = bottom - rows * line;
+  const seat = (at: number) => ({ x: left + 10 + cell * (at % COLUMNS + .5), y: from + line * Math.floor(at / COLUMNS) + size / 2 + 6 });
+  return {
+    around: false, count, width, size, near: 80, name: cell - 4, seat, along: part => seat(Math.round(part * count) % count),
+    top: { x: left + 14, y: top + 4, width: all - 28, height: from - top - 20, room: all - 170, round: '28px' },
+  };
+}
+
+/** Moves someone to another seat, and everyone in between makes room. Around a table they go the short way. */
+export function moved(order: string[], from: number, to: number, around: boolean): string[] {
+  const next = [...order];
+  const count = order.length;
+  const forward = (to - from + count) % count;
+  const step = around ? (forward <= count / 2 ? 1 : -1) : Math.sign(to - from);
+  for (let at = from; at !== to; at = (at + step + count) % count) next[at] = order[(at + step + count) % count];
+  next[to] = order[from];
+  return next;
+}
+
+// ---------- What a phone remembers ----------
+
+/** What they've chosen before the first turn. */
+export interface Setup {
+  game: string;
+  order: string[];
+  /** Who starts, or '' for whoever sits at the top. */
+  first: string;
+  /** People they added here, who aren't in the group yet. */
+  guests: string[];
+}
+
+export const NOTHING: Setup = { game: '', order: [], first: '', guests: [] };
+
+/** Where someone was in a logged game, so they can be found again under a new name. */
+export type SeenAs = [name: string, play: string, at: number];
+
+/** Either they're still getting ready, or a game is going on. */
+export interface OnTable {
+  setup: Setup;
+  game: TimedGame | null;
+  seen: SeenAs[];
+  /** One time the game itself was logged, for the same reason. */
+  seenGame: string;
+  /** The moment the sand ran out that made a sound last. */
+  rung: number;
+}
+
+/** What to save. Getting ready only lasts for one evening. */
+export const savedTable = ({ setup, game, seen, seenGame, rung }: OnTable, evening: string) => JSON.stringify(game ? { game, seen, seenGame, rung } : { setup, seen, seenGame, evening });
+
+export function readTable(saved: string | null, evening: string, now: number): OnTable {
+  let entry: Record<string, unknown> | null = null;
+  try { entry = JSON.parse(saved ?? 'null'); } catch { /* Then it's empty. */ }
+  const names = (value: unknown): string[] => {
+    const known = (Array.isArray(value) ? value : []).filter((name): name is string => typeof name === 'string' && name.trim() !== '');
+    return [...new Map(known.map(name => [same(name), name])).values()];
+  };
+  const text = (value: unknown) => (typeof value === 'string' ? value : '');
+  const seen = (Array.isArray(entry?.seen) ? entry.seen : []).filter((one): one is SeenAs => Array.isArray(one) && typeof one[0] === 'string' && typeof one[1] === 'string' && Number.isInteger(one[2]));
+  const game = entry?.game ? readTimedGame(JSON.stringify(entry.game), now) : null;
+  const old = entry?.evening === evening ? entry.setup as Partial<Record<keyof Setup, unknown>> | null : null;
+  const setup = game || !old ? NOTHING : { game: text(old.game), order: names(old.order).slice(0, 20), first: text(old.first), guests: names(old.guests) };
+  return { setup, game, seen, seenGame: text(entry?.seenGame), rung: typeof entry?.rung === 'number' ? entry.rung : 0 };
+}
+
+/**
+ * The same table with the names people and the game have in the group now. Someone who was in a logged game is found there
+ * again. The others keep their name, also when they're no longer in the group: they're still at the table.
+ */
+export function withNewNames(table: OnTable, group: Group, players: string[]): OnTable {
+  const everyone = [...orderOf(table), ...table.setup.guests];
+  const called = (name: string) => players.find(player => same(player) === same(name));
+  const taken = new Set(everyone.map(same));
+  const names = new Map<string, string>();
+  for (const name of everyone) {
+    const [, play, at] = table.seen.find(([seen]) => seen === name) ?? [];
+    const then = called(name) ?? group.plays.find(({ id }) => id === play)?.players[at!];
+    if (!then || then === name || (same(then) !== same(name) && taken.has(same(then)))) continue;
+    names.set(name, then);
+    taken.add(same(then));
+  }
+  const was = table.game?.game ?? table.setup.game;
+  const [game = was] = was ? currentNames(group, [was], [[was, table.seenGame]]) : [];
+  const next = names.size || game !== was ? renamed(table, names, game) : table;
+  const seen = orderOf(next).flatMap((name): SeenAs[] => {
+    const play = group.plays.findLast(({ players: were }) => were.includes(name));
+    const before = next.seen.find(([known]) => known === name);
+    return play ? [[name, play.id, play.players.indexOf(name)]] : before ? [before] : [];
+  });
+  const seenGame = group.plays.find(play => play.game === game)?.id ?? next.seenGame;
+  return next === table && seenGame === table.seenGame && JSON.stringify(seen) === JSON.stringify(table.seen) ? table : { ...next, seen, seenGame };
+}
+
+const orderOf = ({ game, setup }: OnTable) => game?.order ?? setup.order;
+
+/** Gives people another name everywhere at once, or the game. Everyone keeps their turns and their seat. */
+export function renamed(table: OnTable, names: ReadonlyMap<string, string>, called = table.game?.game ?? table.setup.game): OnTable {
+  const now = (name: string) => names.get(name) ?? name;
+  const { setup, game, seen } = table;
+  return {
+    ...table,
+    setup: { game: called, order: setup.order.map(now), first: now(setup.first), guests: setup.guests.map(now) },
+    game: game && { ...game, game: called, order: game.order.map(now), out: game.out.map(now), who: now(game.who), past: game.past.map(turn => ({ ...turn, who: now(turn.who) })) },
+    seen: seen.map(([name, ...rest]) => [now(name), ...rest]),
+  };
+}
+
+// ---------- Saying a time ----------
+
+const minutes = (seconds: number) => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+
+/** What's left of the sand, such as 0:42, or how long ago it ran out, such as +0:05. `length` is in seconds. */
+export function sandLeft(spent: number, length: number): string {
+  const left = length * 1000 - spent;
+  return left > 0 ? minutes(Math.ceil(left / 1000)) : `+${minutes(Math.floor(-left / 1000))}`;
+}
+
+/** How long a turn took on average: "9.4s", "32s" or "1:05" next to a piece, and "32 sec" or "1:05 min" in a sentence. */
+export function perTurn({ ms, turns }: { ms: number; turns: number }, inSentence = false): string {
+  const seconds = ms / turns / 1000;
+  const number = seconds < 9.95 ? seconds.toFixed(1) : seconds < 59.5 ? String(Math.round(seconds)) : minutes(Math.round(seconds));
+  return seconds < 59.5 ? `${number}${inSentence ? ' sec' : 's'}` : `${number}${inSentence ? ' min' : ''}`;
+}

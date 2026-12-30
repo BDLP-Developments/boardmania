@@ -1,6 +1,7 @@
 import type { KeyboardEvent } from 'react';
 import { gameCalled } from '../draft.ts';
 import { currentFilters, filters } from '../filters.ts';
+import { renameGameAtTable } from '../gameTimer.ts';
 import { catchUp, isOpen, onGroupChange, page, playerCalled, regulars, saveToGroup, theGroup, theGroupId, useGroup, watching, whoAmI } from '../group.ts';
 import { addTyped, MOST_TAGS, onSubmit, OptionPicker, optionsFrom, Problem, ScoringPicker, TAG_LENGTH, tagOptions, TaskButton, type Options } from '../parts/form.tsx';
 import { Die, Piece, Star } from '../parts/pieces.tsx';
@@ -349,6 +350,7 @@ async function saveGame() {
     // What they had picked by its old name is still picked.
     if (filtered && !filters.get().game) filters.set(currentFilters(theGroup(), { ...filters.get(), game: to }));
     renameOnTable(from, to);
+    renameGameAtTable(from, to);
   }
   if (isFilling(form)) showGame(to);
   toast(to === from ? `${to} is up to date.` : `${from} is now ${to}.`);

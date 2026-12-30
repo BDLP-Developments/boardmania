@@ -4,7 +4,7 @@ import { flushSync } from 'react-dom';
 import { createStore } from './store.ts';
 import { toast } from './toast.ts';
 
-export type PopupId = 'log' | 'play' | 'photo' | 'players' | 'games' | 'rivals' | 'picker' | 'me' | 'recap' | 'seasons' | 'season-over' | 'rename-group' | 'invite' | 'settings' | 'news' | 'turn-timer' | 'leave';
+export type PopupId = 'log' | 'play' | 'photo' | 'players' | 'games' | 'rivals' | 'picker' | 'me' | 'recap' | 'seasons' | 'season-over' | 'rename-group' | 'invite' | 'settings' | 'news' | 'turn-timer' | 'round-table' | 'table-game' | 'table-player' | 'table-order' | 'leave';
 
 /** A button that's waiting for something, such as "log/next". It starts with where the button is. */
 export type Task = `${PopupId | 'home'}/${string}`;
@@ -130,7 +130,7 @@ export const setRules = (id: PopupId, own: Rules) => { rules[id] = own; };
 export const lastScreen = () => path.at(-1);
 
 /** These only open on top of something else, which is still there when they close. */
-const onTop: PopupId[] = ['me', 'leave', 'photo'];
+const onTop: PopupId[] = ['me', 'leave', 'photo', 'table-game', 'table-player', 'table-order'];
 
 /** Back to the screen underneath: the step before in this pop-up, the pop-up it came from, or the page. */
 function goBack(id: PopupId) {
