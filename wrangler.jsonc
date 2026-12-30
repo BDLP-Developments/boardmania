@@ -8,5 +8,8 @@
   "assets": { "directory": "dist" },
   "d1_databases": [
     { "binding": "DB", "database_name": "boardmania", "database_id": "b6c5d3a0-a0b0-4daa-8931-6433b25a77f8" }
+  ],
+  "r2_buckets": [
+    { "binding": "PHOTOS", "bucket_name": "boardmania-photos" }
   ]
 }
