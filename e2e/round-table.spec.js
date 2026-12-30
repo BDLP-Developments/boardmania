@@ -223,6 +223,39 @@ test('a second tab follows, through a new name and a new link, and only one make
   await other.close();
 });
 
+test('a log of the timed game keeps up with a friend and with another tab', async ({ page, context, newGroup }) => {
+  const group = await newGroup({ plays: GAMES });
+  await setTable(page, group);
+  await button(page, 'End the game').click();
+  await page.reload();
+  const other = await context.newPage();
+  await open(other, group);
+  const winner = tab => popup(tab, /^Who won/);
+  const logIt = async tab => { await back(tab).click(); await button(tab, 'Log this game').click(); };
+  let answer;
+  const waiting = new Promise(resolve => { answer = resolve; });
+  await page.route('**/api/groups/*', async route => { await waiting; await route.fallback(); });
+  await logIt(page);
+  await tapTile(winner(page), 'Sam');
+  await group.send('POST', 'rename-player', { from: 'Sam', to: 'Samuel' });
+  await group.send('POST', 'rename-game', { from: 'Azul', to: 'Azul Mini' });
+  answer();
+  await expect(winner(page).getByRole('heading', { name: 'Who won Azul Mini?' })).toBeVisible();
+  await expect(winner(page).getByRole('checkbox', { name: 'Samuel' })).toBeChecked(); // Still the one they tapped.
+
+  await back(other).click();
+  await button(other, 'Keep playing').click();
+  await expect(winner(page)).toBeHidden(); // What it would have saved is old by now.
+  await button(other, 'End the game').click();
+  await button(other, 'Log this game').click();
+  await logIt(page);
+  await tapTile(winner(page), 'Kim');
+  await winner(page).getByRole('button', { name: 'Save game' }).click();
+  await popup(page, 'Who are you?').getByRole('button', { name: 'Not now' }).click();
+  await expect(winner(other)).toBeHidden(); // It can't replace the one that's logged.
+  await said(other, 'Azul Mini is in the books.');
+});
+
 test('on a small phone everything fits, and a message covers no piece and no button', async ({ page, newGroup }) => {
   await page.setViewportSize({ width: 320, height: 568 });
   await setTable(page, await newGroup({ plays: GAMES }));
@@ -239,6 +272,11 @@ test('on a small phone everything fits, and a message covers no piece and no but
     const [top] = await boxes('.tabletop');
     for (const words of await boxes('.tabletop strong, .tabletop small, .turn-left')) expect(words.top >= top.top + 6 && words.bottom <= top.bottom - 6, `${count} people`).toBe(true);
   }
+
+  await later(page, 10);
+  await button(page, 'End the game').click();
+  await button(page, '1 skipped turn').click();
+  await expect(table(page).getByRole('checkbox', { name: /skipped turn/ })).toBeInViewport({ ratio: 0.9 });
 });
 
 test('a logged game shows its times, and only someone who plays along can time one or take them off', async ({ page, newGroup }) => {

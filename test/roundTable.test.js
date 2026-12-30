@@ -38,7 +38,7 @@ test('a phone gets back the game or what they had chosen, but only the same even
   assert.deepEqual(rules.readTable(rules.savedTable(ready, EVENING), EVENING, NOW), ready);
   assert.deepEqual(rules.readTable(rules.savedTable(ready, EVENING), '2026-03-01', NOW).setup, rules.NOTHING);
 
-  const playing = { ...ready, setup: rules.NOTHING, game: timed.begun('Azul', order, 'Mira', NOW), rung: NOW - 5, log: { id: 'a1'.repeat(12), sent: true } };
+  const playing = { ...ready, setup: rules.NOTHING, game: timed.begun('Azul', order, 'Mira', NOW), rung: NOW - 5, log: { id: 'a1'.repeat(12), sent: 'Azul' } };
   assert.deepEqual(rules.readTable(rules.savedTable(playing, EVENING), '2026-03-09', NOW), playing);
   for (const saved of [null, '', 'lots', '7', '[]', '{"game":{"game":"Azul"}}', `{"evening":"${EVENING}","setup":7,"seen":"x","rung":"y"}`]) {
     assert.deepEqual(rules.readTable(saved, EVENING, NOW), empty, saved);
@@ -50,10 +50,13 @@ test('a phone gets back the game or what they had chosen, but only the same even
 test('a phone only forgets a game once the group has it, just as it was sent', () => {
   const id = 'a1'.repeat(12);
   const game = timed.ended(timed.begun('Azul', order, 'Mira', NOW), NOW + 9000);
-  const has = (table, plays = [{ id }]) => rules.isLogged({ ...empty, game, log: { id, sent: true }, ...table }, { plays });
+  const play = { id, game: 'Azul', date: EVENING, players: ['Mira', 'Otis'], winners: ['Mira'], team: '', scores: [], times: [{ ms: 9000, turns: 1 }, null] };
+  const has = (table, plays = [play]) => rules.isLogged({ ...empty, game, log: { id, sent: rules.asSent({ ...play, note: '' }) }, ...table }, { plays });
   assert.equal(has({}), true);
-  assert.equal(has({}, [{ id: 'b2' }]), false);
-  assert.equal(has({ log: { id, sent: false } }), false); // They changed something after it was sent.
+  assert.equal(has({}, [{ ...play, id: 'b2' }]), false);
+  assert.equal(has({}, [{ ...play, times: [{ ms: 5000, turns: 1 }, null] }]), false); // Only an earlier try got through.
+  assert.equal(has({}, [{ ...play, winners: ['Otis'] }]), false);
+  assert.equal(has({ log: { id, sent: '' } }), false); // They changed something after it was sent.
   assert.equal(has({ game: timed.reopened(game, NOW + 9000) }), false);
   assert.equal(has({ log: null }), false);
 });

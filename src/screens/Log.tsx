@@ -3,15 +3,17 @@ import {
   chosenPlayers, detailsOf, draftLowest, draftTimes, extrasOf, jointWin, resultOf, runnersUp, scoreProblem, settled, spelling, suggestions, withName,
   type Draft, type Ending, type Joint,
 } from '../draft.ts';
-import { logId, sendingTable, tableIsLogged, theTable } from '../gameTimer.ts';
+import { logId, sendingTable, tableIsLogged, theTable, useTable } from '../gameTimer.ts';
 import { addressOf, catchUp, isOpen, openGroup, page, regulars, request, RequestError, setNewNames, setPlays, signature, theGroup, theGroupId, useGroup, watching } from '../group.ts';
 import { toTop } from '../keyboard.ts';
 import { addTyped, Chip, MOST_TAGS, onSubmit, OptionPicker, Problem, ScoringPicker, TAG_LENGTH, tagOptions, TaskButton, Tile, type Options } from '../parts/form.tsx';
+import { followMoreBelow } from '../parts/fade.ts';
 import { dealToNewNames, Piece } from '../parts/pieces.tsx';
 import { CloseButton, Icon, Popup } from '../parts/Popup.tsx';
 import { MOST_PHOTOS, photosOf, photoUrl, savePhoto, shrinkPhoto } from '../photos.ts';
 import { busy, closePopup, drawNow, focusOn, isOnScreen, isRunning, isSaving, lastScreen, markSaved, nameX, openPopup, release, setProblem, setRules } from '../popups.ts';
 import { averageTurn, closeFinish, eveningAt, eveningOf, gamesOf, localDate, lowestWins, matchingGames, same, tagsInUse, tagsOf, whatChanged } from '../stats.ts';
+import { asSent } from '../roundTable.ts';
 import { createStore } from '../store.ts';
 import { totalsFor } from '../timedGame.ts';
 import { toast } from '../toast.ts';
@@ -142,9 +144,27 @@ export function logTimedGame() {
   });
 }
 
+/** Whether another tab logged this game, or went on with it, since they opened this. Then what's on this screen is old. */
+function hasLeftTable({ fromTable, noted, id, timed }: LogDraft): boolean {
+  if (!fromTable || noted) return false;
+  const { game, log } = theTable();
+  return !game?.ended || log?.id !== id || JSON.stringify(totalsFor(game, game.order)) !== JSON.stringify(timed!.times);
+}
+
+function stopLogging({ id, game, typedGame }: LogDraft) {
+  if (isOnScreen('leave')) closePopup('leave');
+  closePopup('log');
+  const what = typedGame.trim() || game;
+  void catchUp().then(() => { // A tab in the background can't look, so it only says what it knows.
+    if (page.get().group?.plays.some(play => play.id === id)) toast(`${what} is in the books.`);
+    else toast(theTable().game ? `${what} changed in another tab.` : `${what} isn’t on the table any more.`);
+  });
+}
+
 /** `people` says who's there as the group is now, or null if there's nothing to log any more. */
 function begin(game: string, atWinner: boolean, people: () => Partial<LogDraft> | null) {
-  open(people()!);
+  const start = people()!;
+  open(start);
   if (gamesOf(theGroup()).some(({ name }) => same(name) === same(game))) {
     change({ game });
     goToStep(atWinner && chosenPlayers(theDraft()).length ? 3 : 2);
@@ -158,8 +178,15 @@ function begin(game: string, atWinner: boolean, people: () => Partial<LogDraft> 
     const { group } = page.get();
     if (theDraft().form !== form || !group || group === known) return;
     const now = people();
-    if (!now && isOnScreen('log') && !isSaving('log')) closePopup('log'); // It was logged already.
-    if (now && theDraft().fresh) change(now);
+    if (!now) return;
+    const { fresh, winners, scores, game: picked } = theDraft();
+    if (fresh) {
+      // What they tapped meanwhile stays with the same people, also if a friend gave someone another name.
+      const names = new Map(start.timed?.players.map((name, index) => [same(name), same(now.timed!.players[index])]));
+      const called = (name: string) => names.get(name) ?? name;
+      change({ ...now, winners: new Set([...winners].map(called)), scores: new Map([...scores].map(([name, score]) => [called(name), score])) });
+    }
+    if (now.fromTable && picked === game) change({ game: theTable().game!.game });
   });
 }
 
@@ -309,7 +336,9 @@ async function saveLog() {
   const newPhotos = draft.photos.some(photo => !photo.saved) || draft.removed.length > 0;
   const photosChanged = newPhotos && !draft.noted ? { photosChanged: true } : {}; // Trying again isn't another change.
   const plays = `${addressOf(id)}/plays`;
-  if (draft.fromTable) sendingTable(draft.id);
+  if (hasLeftTable(draft)) return stopLogging(draft); // Before it could replace what's logged or newer.
+  const sent = asSent(details);
+  if (draft.fromTable) sendingTable(draft.id, sent);
   let reply: SavedPlay;
   try {
     reply = editing ? await request(`${plays}/${draft.id}`, 'PUT', { ...details, ...extras, ...photosChanged, by }) : await request(plays, 'POST', { id: draft.id, ...details, ...extras, by });
@@ -336,7 +365,7 @@ async function saveLog() {
     return;
   }
   const { changes, ...play } = reply;
-  if (draft.fromTable) tableIsLogged(draft.id);
+  if (draft.fromTable) tableIsLogged(draft.id, sent);
   change({ noted: true }, form);
   let missed = false; // The game is saved by now, whatever happens to its photos.
   if (newPhotos) {
@@ -425,8 +454,11 @@ function afterwards() {
 }
 
 function LogForm() {
-  const { step, game, editing, sending } = useDraft();
+  const draft = useDraft();
+  const { step, game, editing, sending } = draft;
   const pageBox = useFade();
+  const table = useTable();
+  useEffect(() => { if (isOnScreen('log') && !isSaving('log') && hasLeftTable(draft)) stopLogging(draft); }, [draft, table]);
   const called = game.length <= 24 ? ` ${game}` : '';
   const title = { 1: 'What did you play?', 2: `Who played${called}?`, 3: `Who won${called}?` }[step];
   return (
@@ -459,14 +491,9 @@ function useFade() {
   useEffect(() => {
     const scrolling = box.current!;
     const dialog = scrolling.closest('dialog')!;
-    const update = () => dialog.classList.toggle('has-more', scrolling.scrollHeight - scrolling.scrollTop - scrolling.clientHeight > 2);
-    const observer = new ResizeObserver(update);
-    observer.observe(scrolling);
-    observer.observe(scrolling.querySelector('.step')!);
-    scrolling.addEventListener('scroll', update, { passive: true });
+    const stop = followMoreBelow(scrolling, [scrolling.querySelector('.step')!], more => dialog.classList.toggle('has-more', more));
     return () => {
-      observer.disconnect();
-      scrolling.removeEventListener('scroll', update);
+      stop();
       dialog.classList.remove('has-more');
     };
   }, [step]);

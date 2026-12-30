@@ -150,7 +150,7 @@ export function play(rule: (game: TimedGame, now: number) => TimedGame): boolean
   const after = game && rule(game, Date.now());
   if (!after || after === game) return false;
   if (after.past.length !== game.past.length) store.set({ turns: turns + 1 });
-  change({ game: after, log: log && { ...log, sent: false } });
+  change({ game: after, log: log && { ...log, sent: '' } });
   return true;
 }
 
@@ -167,20 +167,20 @@ export function clearTable() {
 
 /** The id to log it under. */
 export function logId(): string {
-  const log = store.get().log ?? { id: randomId(12), sent: false };
+  const log = store.get().log ?? { id: randomId(12), sent: '' };
   change({ log });
   return log.id;
 }
 
-/** It's on its way. From here on, seeing it in the group means that it's logged. */
-export function sendingTable(id: string) {
-  if (store.get().log?.id === id) change({ log: { id, sent: true } });
+/** It's on its way. From here on, seeing the same in the group means that it's logged. */
+export function sendingTable(id: string, sent: string) {
+  if (store.get().log?.id === id) change({ log: { id, sent } });
 }
 
-/** It's logged. If they went on playing meanwhile, it stays. */
-export function tableIsLogged(id: string) {
+/** It's logged. If they went on playing meanwhile, or sent something else, it stays. */
+export function tableIsLogged(id: string, sent: string) {
   const { game, log } = store.get();
-  if (log?.id === id && log.sent && game?.ended) change(EMPTY);
+  if (log?.id === id && log.sent === sent && game?.ended) change(EMPTY);
 }
 
 /** For a part that shows the table: the screen stays on meanwhile. Gives back what to do when it's gone. */

@@ -571,14 +571,34 @@ dialog::backdrop { background: var(--backdrop); }
 .dock { position: absolute; left: 10px; right: 10px; bottom: calc(10px + env(safe-area-inset-bottom)); max-width: 540px; margin: 0 auto; padding: 12px 12px 4px; border-radius: 24px; background: var(--paper); }
 .dock .button.big { min-height: 54px; }
 .dock .button:disabled { cursor: default; }
-.what-counts { overflow-y: auto; max-height: min(212px, 30vh); margin-bottom: 10px; }
-.what-counts h3 { margin: 0 4px 6px; font-size: 18px; }
-.what-counts label { display: flex; align-items: center; gap: 10px; min-height: 44px; margin-top: 4px; padding: 5px 12px; border-radius: 13px; background: var(--pale); font-size: 15px; font-weight: 800; line-height: 1.25; overflow-wrap: anywhere; cursor: pointer; }
+.what-counts { margin-bottom: 10px; }
+.what-counts header { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: -6px 4px 4px; min-height: 36px; }
+.what-counts h3 { margin: 0; font-size: 18px; }
+.what-counts .link { flex: none; margin: -4px 0; padding: 0; font-size: 15px; }
+.what-counts > div { overflow-y: auto; max-height: min(172px, 20vh); border-radius: 13px; }
+.what-counts > .has-more { mask-image: linear-gradient(#000 calc(100% - 26px), #0003); } /* There's more below. */
+.what-counts label { display: flex; align-items: center; gap: 10px; min-height: 44px; margin: 0; padding: 5px 12px; border-radius: 13px; background: var(--pale); font-size: 15px; font-weight: 800; line-height: 1.25; overflow-wrap: anywhere; cursor: pointer; }
+.what-counts label + label { margin-top: 4px; }
 .what-counts input { flex: none; width: 22px; height: 22px; margin: 0; accent-color: var(--accent); }
 .what-counts small { display: block; color: var(--soft); font-size: 13px; font-weight: 700; }
-@media (max-height: 620px) {
-  .what-counts { max-height: 104px; margin-bottom: 8px; }
-  .what-counts h3 { margin-bottom: 2px; font-size: 16px; }
+/* On a short screen, the questions leave more room for the table. */
+@media (max-height: 700px) {
+  .what-counts { margin-bottom: 8px; }
+  .what-counts header { min-height: 30px; margin-bottom: 2px; }
+  .what-counts h3 { font-size: 16px; }
+  .what-counts > div { max-height: min(100px, 16vh); }
+  .what-counts label { padding-block: 3px; }
+  [data-mode='end'] .dock .big { min-height: 46px; font-size: 20px; }
+  [data-mode='end'] .dock-links { margin: 4px 0 -4px; }
+  .tabletop.short:not(.wide) .slowest { overflow: hidden; max-width: calc(var(--room) - 30px); line-height: 1.2; text-overflow: ellipsis; white-space: nowrap; }
+  .tabletop.short:not(.wide) .slowest + small { display: none; } /* It's under their piece too. */
+}
+@media (max-height: 520px) and (max-width: 559px) {
+  .what-counts > div { max-height: 58px; }
+  [data-mode='end'] .tabletop.short:not(.wide) > * { display: none; } /* Everyone's time is under their piece. */
+}
+@media (max-height: 480px) and (min-width: 560px) { /* Held sideways, they're next to the table. */
+  .what-counts > div { max-height: 104px; }
 }
 .trio { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
 .trio .button { padding: 0 4px; font-size: 18px; }

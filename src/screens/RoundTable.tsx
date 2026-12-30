@@ -5,6 +5,7 @@ import { clearTable, getReady, play, startGame, theTable, useTable, useTurn, wat
 import { page, regulars, theGroup, useGroup } from '../group.ts';
 import { Chip, onSubmit, Problem } from '../parts/form.tsx';
 import { LayeredHourglass } from '../parts/Hourglass.tsx';
+import { followMoreBelow } from '../parts/fade.ts';
 import { Die, lookOf, Piece } from '../parts/pieces.tsx';
 import { CloseButton, Icon, Popup } from '../parts/Popup.tsx';
 import { closePopup, dialogOf, drawNow, focusOn, isOnScreen, markSaved, nameX, openPopup, setProblem, setRules, showScreen } from '../popups.ts';
@@ -381,6 +382,13 @@ function WhatCounts() {
   const [open, setOpen] = useState(false);
   const doubts = doubtsOf(game!);
   const skips = questionsOf(game!).filter(({ why }) => why === 'skipped');
+  const box = useRef<HTMLDivElement>(null);
+  const list = useRef<HTMLDivElement>(null);
+  const [more, setMore] = useState(false);
+  useEffect(() => (box.current ? followMoreBelow(box.current, [list.current!], setMore) : undefined), []);
+  useEffect(() => { // On a small screen they would open out of sight.
+    if (open) box.current!.scrollTop = (list.current!.children[doubts.length] as HTMLElement).offsetTop - list.current!.offsetTop;
+  }, [open]);
   const row = ({ at, who, ms, why, counts }: Question) => (
     <label key={at}>
       <input type="checkbox" checked={counts} onChange={event => play(now => answered(now, at, event.target.checked))} />
@@ -390,10 +398,11 @@ function WhatCounts() {
   if (!doubts.length && !skips.length) return null;
   return (
     <div className="what-counts" role="group" aria-labelledby="what-counts-title">
-      <h3 id="what-counts-title">Which turns count?</h3>
-      {doubts.map(row)}
-      {skips.length > 0 && <button className="link" type="button" aria-expanded={open} onClick={() => setOpen(!open)}>{`${count(skips.length, 'skipped turn')}`}</button>}
-      {open && skips.map(row)}
+      <header>
+        <h3 id="what-counts-title">Which turns count?</h3>
+        {skips.length > 0 && <button className="link" type="button" aria-expanded={open} onClick={() => setOpen(!open)}>{count(skips.length, 'skipped turn')}</button>}
+      </header>
+      <div ref={box} className={more ? 'has-more' : undefined}><div ref={list}>{doubts.map(row)}{open && skips.map(row)}</div></div>
     </div>
   );
 }
