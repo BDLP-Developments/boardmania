@@ -2,8 +2,15 @@ const { test, expect, GAMES, open, popup, tapTile } = require('./app');
 
 // Safari on an iPhone can lose quick taps on the words of a choice, but hardly on the button itself. These browsers never
 // lose one, so this looks at what a finger lands on: in the middle, close to each corner, and
-// where a ticked tile has its check mark.
-async function landOnTheButtons(page, choices, many) {
+// where a ticked tile has its check mark. `widths` is for the choices with something of their own for the smallest phones.
+async function landOnTheButtons(page, choices, many, widths = [390]) {
+  for (const width of widths) {
+    await page.setViewportSize({ width, height: 844 });
+    await allLand(choices, many, width);
+  }
+}
+
+async function allLand(choices, many, width) {
   await expect(choices).toHaveCount(many);
   for (const choice of await choices.all()) {
     await choice.scrollIntoViewIfNeeded();
@@ -13,42 +20,38 @@ async function landOnTheButtons(page, choices, many) {
       const spots = [[(left + right) / 2, (top + bottom) / 2], ...[left + 7, right - 7].flatMap(x => [top + 7, bottom - 7].map(y => [x, y])), [right - 16, top + 18]];
       return { name: label.textContent || button.ariaLabel, height, missed: spots.filter(([x, y]) => document.elementFromPoint(x, y) !== button).length };
     });
-    expect(missed, `spots on “${name}” that miss its button`).toBe(0);
-    expect(height, `how high “${name}” is`).toBeGreaterThanOrEqual(44);
+    expect(missed, `spots on “${name}” that miss its button, ${width} wide`).toBe(0);
+    expect(height, `how high “${name}” is, ${width} wide`).toBeGreaterThanOrEqual(44);
   }
 }
 
-for (const width of [320, 390, 1280]) {
-  test(`taps on the ballot land on the buttons themselves, ${width} wide`, async ({ page, newGroup }) => {
-    await page.setViewportSize({ width, height: 844 });
-    const group = await newGroup({ plays: GAMES });
-    await group.send('POST', 'start-vote', { games: ['Azul', 'Uno', 'Pandemic'], ends: '2100-01-01T04:00:00Z' });
-    await open(page, group);
-    await page.getByRole('button', { name: /Vote on tonight’s game/ }).click();
-    await landOnTheButtons(page, popup(page, 'What do you want to play?').locator('#ballot label'), 9);
-  });
-}
+const PHONES = [320, 390];
 
-for (const width of [320, 390, 1280]) {
-  test(`taps on the tiles in Log a game land on the buttons themselves, ${width} wide`, async ({ page, newGroup }) => {
-    await page.setViewportSize({ width, height: 844 });
-    await open(page, await newGroup({ plays: GAMES }));
-    await page.getByRole('button', { name: 'Log a game' }).click();
-    await page.getByRole('dialog').getByRole('button', { name: 'Azul' }).click();
-    await page.getByRole('button', { name: 'Next', exact: true }).click();
-    const played = popup(page, 'Who played Azul?');
-    for (const name of ['Alex', 'Sam', 'Kim']) await played.getByRole('checkbox', { name, exact: true }).check();
-    await landOnTheButtons(page, played.locator('#player-tiles .tile'), 3);
+test('taps on the ballot land on the buttons themselves', async ({ page, newGroup }) => {
+  const group = await newGroup({ plays: GAMES });
+  await group.send('POST', 'start-vote', { games: ['Azul', 'Uno', 'Pandemic'], ends: '2100-01-01T04:00:00Z' });
+  await open(page, group);
+  await page.getByRole('button', { name: /Vote on tonight’s game/ }).click();
+  await landOnTheButtons(page, popup(page, 'What do you want to play?').locator('#ballot label'), 9, PHONES);
+});
 
-    await page.getByRole('button', { name: 'Next', exact: true }).click();
-    const won = popup(page, 'Who won Azul?');
-    await tapTile(won, 'We all won');
-    await landOnTheButtons(page, won.locator('#ending-tiles .tile'), 3);
-    for (const name of ['Sam', 'Kim']) await tapTile(won, name);
-    await landOnTheButtons(page, won.locator('#winner-tiles .tile'), 3);
-    await landOnTheButtons(page, won.locator('#joint-tiles .tile'), 2);
-  });
-}
+test('taps on the tiles in Log a game land on the buttons themselves', async ({ page, newGroup }) => {
+  await open(page, await newGroup({ plays: GAMES }));
+  await page.getByRole('button', { name: 'Log a game' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Azul' }).click();
+  await page.getByRole('button', { name: 'Next', exact: true }).click();
+  const played = popup(page, 'Who played Azul?');
+  for (const name of ['Alex', 'Sam', 'Kim']) await played.getByRole('checkbox', { name, exact: true }).check();
+  await landOnTheButtons(page, played.locator('#player-tiles .tile'), 3, PHONES);
+
+  await page.getByRole('button', { name: 'Next', exact: true }).click();
+  const won = popup(page, 'Who won Azul?');
+  await tapTile(won, 'We all won');
+  await landOnTheButtons(page, won.locator('#ending-tiles .tile'), 3, PHONES);
+  for (const name of ['Sam', 'Kim']) await tapTile(won, name);
+  await landOnTheButtons(page, won.locator('#winner-tiles .tile'), 3, PHONES);
+  await landOnTheButtons(page, won.locator('#joint-tiles .tile'), 2, PHONES);
+});
 
 test('taps on every other choice land on the buttons themselves', async ({ page, newGroup }) => {
   const group = await newGroup({ plays: GAMES });

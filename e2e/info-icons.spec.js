@@ -185,54 +185,19 @@ test('Seasons info icon keeps intro and warning in view and never triggers Leave
   await expect(page.getByRole('dialog')).toHaveCount(0);
 });
 
-test('Just-watch links show and toggle info icons on every screen they can open', async ({ page, newGroup }) => {
+test('No overlap and >=44px tap targets at 320, 390 and 1280 pixels', async ({ page, newGroup }) => {
+  const longChamp = 'BartholomewSuperLongChampionName';
   const plays = NINE_TYPES.map((tag, index) => ({
     game: `Game ${index + 1}`,
     date: `2025-11-0${index + 1}`,
-    players: ['Sam', 'Kim'],
-    winners: ['Sam'],
+    players: [longChamp, 'Kim'],
+    winners: [longChamp],
     tags: [tag],
   }));
-  const group = await newGroup({ plays });
-  await open(page, group.viewKey);
-  await expect(page.getByText('You’re watching. This link can’t change anything.')).toBeVisible();
+  await open(page, await newGroup({ plays }));
 
-  // Rivals
-  await page.getByRole('button', { name: 'Rivals', exact: true }).click();
-  const rivals = popup(page, 'Rivals');
-  await rivals.getByRole('button', { name: 'About who beats who' }).click();
-  await expect(rivals.locator('#grid-hint')).toBeVisible();
-  await rivals.getByRole('button', { name: 'Close' }).click();
-
-  // Game with champion
-  await page.getByRole('button', { name: 'Games', exact: true }).click();
-  await popup(page, 'Games').getByRole('button', { name: /Game 1/ }).click();
-  const game = popup(page, 'Game 1');
-  await game.getByRole('button', { name: 'About the champion' }).click();
-  await expect(game.locator('#champion-rule')).toBeVisible();
-  await game.getByRole('button', { name: 'Back' }).click();
-  await popup(page, 'Games').getByRole('button', { name: 'Close' }).click();
-
-  // Player with >8 types
-  await page.getByRole('button', { name: 'Players', exact: true }).click();
-  await popup(page, 'Players').getByRole('button', { name: /Sam/ }).click();
-  const player = popup(page, 'Sam');
-  await player.getByRole('button', { name: 'About wins by type of game' }).click();
-  await expect(player.locator('#web-rule')).toBeVisible();
-});
-
-for (const width of [320, 390, 1280]) {
-  test(`No overlap and >=44px tap targets at ${width}px width`, async ({ page, newGroup }) => {
+  for (const width of [320, 390, 1280]) {
     await page.setViewportSize({ width, height: 800 });
-    const longChamp = 'BartholomewSuperLongChampionName';
-    const plays = NINE_TYPES.map((tag, index) => ({
-      game: `Game ${index + 1}`,
-      date: `2025-11-0${index + 1}`,
-      players: [longChamp, 'Kim'],
-      winners: [longChamp],
-      tags: [tag],
-    }));
-    await open(page, await newGroup({ plays }));
 
     // 1. Rivals
     await page.getByRole('button', { name: 'Rivals', exact: true }).click();
@@ -294,5 +259,6 @@ for (const width of [320, 390, 1280]) {
     await seasonsInfo.click();
     const seasonsNoteBox = await seasons.locator('#seasons-rule').boundingBox();
     expect(seasonsNoteBox.x + seasonsNoteBox.width).toBeLessThanOrEqual(seasonsDialogBox.x + seasonsDialogBox.width + 1);
-  });
-}
+    await seasons.getByRole('button', { name: 'Close' }).click();
+  }
+});

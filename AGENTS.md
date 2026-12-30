@@ -35,6 +35,18 @@ Pull requests run `check`, `test` and `test:screens`. Run all three before openi
 - `src/stats.ts` and `src/draft.ts`: working things out. They never touch the page.
 - `test`: tests for the rules and the API. `e2e`: what a player does, in a real browser.
 
+## Which test to write
+
+Screen tests are by far the slowest, and every pull request waits for them. So test something in the cheapest place that would notice it breaking:
+
+- **How something is worked out:** a rule test in `test`, with every odd case. That's also where wins, turns, dates and what a phone saved belong.
+- **What the server accepts, refuses and keeps:** an API test in `test/server.test.js`. A just-watch link always gets one for whatever it may not do.
+- **What only shows on the screen:** a screen test in `e2e`, such as tapping, focus, what covers what, two phones at once, or a lost connection. One test for the way through is enough if a rule test has the odd cases.
+- **First look for a test that already goes there,** and add to it. Go through the widths or colors inside one test, not in a test for each.
+- **Don't wait for real time.** Move the clock: `later` in `e2e/timer.js` does that for the hourglass.
+- **It runs in WebKit.** Only tag it `@both` if browsers do it in their own way, or if losing it would hurt most, such as saving a game. `@chromium` is for what only happens in Chrome.
+- **For a bug, see the test fail without the fix.** Before you remove or merge a test, say where what it protected is tested now.
+
 ## Easy to break
 
 - **Pages stay open during a deploy.** The server has to accept what an older page sends, and a new page has to cope with fields an older server leaves out.

@@ -20,34 +20,41 @@ const looks = (page, expected) => expect.poll(() => page.evaluate(() => {
   };
 })).toEqual(expected);
 
-for (const [device, own, other, name, opposite] of [['light', LIGHT, DARK, 'Dark', 'Light'], ['dark', DARK, LIGHT, 'Light', 'Dark']]) {
-  test(`each choice on a device that's ${device}, remembered for every group`, async ({ page, newGroup }) => {
-    await page.emulateMedia({ colorScheme: device });
-    await page.goto('/');
-    await looks(page, own);
-    await gear(page).click();
-    await expect(choice(page, 'Same as device')).toBeChecked();
-    await tap(page, name);
-    await expect(choice(page, name)).toBeChecked();
-    await looks(page, other);
+test('each choice on a light and on a dark device, remembered for every group', async ({ page, newGroup }) => {
+  await page.emulateMedia({ colorScheme: 'light' });
+  await page.goto('/');
+  await looks(page, LIGHT);
+  await gear(page).click();
+  await expect(choice(page, 'Same as device')).toBeChecked();
+  await tap(page, 'Dark');
+  await expect(choice(page, 'Dark')).toBeChecked();
+  await looks(page, DARK);
 
-    await open(page, await newGroup({ plays: GAMES }));
-    await looks(page, other);
-    await gear(page).click();
-    await expect(choice(page, name)).toBeChecked();
-    await tap(page, opposite);
-    await looks(page, own);
-    await page.emulateMedia({ colorScheme: device === 'light' ? 'dark' : 'light' });
-    await looks(page, own); // A choice stays, whatever the device does.
+  await open(page, await newGroup({ plays: GAMES }));
+  await looks(page, DARK);
+  await gear(page).click();
+  await expect(choice(page, 'Dark')).toBeChecked();
+  await tap(page, 'Light');
+  await looks(page, LIGHT);
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await looks(page, LIGHT); // A choice stays, whatever the device does.
+  await page.reload();
+  await looks(page, LIGHT);
+  await gear(page).click();
+  await tap(page, 'Same as device');
+  await looks(page, DARK);
+  await page.reload();
+  await looks(page, DARK);
 
-    await tap(page, 'Same as device');
-    await looks(page, other);
-    await page.emulateMedia({ colorScheme: device });
-    await looks(page, own);
-    await page.reload();
-    await looks(page, own);
-  });
-}
+  await gear(page).click();
+  await tap(page, 'Dark');
+  await page.emulateMedia({ colorScheme: 'light' });
+  await looks(page, DARK);
+  await tap(page, 'Same as device');
+  await looks(page, LIGHT);
+  await page.reload();
+  await looks(page, LIGHT);
+});
 
 test('the colors are there before the page is drawn', { tag: '@both' }, async ({ page }) => {
   await page.emulateMedia({ colorScheme: 'light' });
