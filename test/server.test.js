@@ -95,7 +95,7 @@ test('sending the same game again updates it in place instead of adding a copy',
   const group = await newGroup();
   const chess = { id: 'a1'.repeat(12), game: 'Chess', date: '2026-02-28', players: ['Alex', 'Sam'], winner: 'Sam' };
   const { winner, ...rest } = chess;
-  const saved = { ...rest, winners: ['Sam'], team: '', scores: [], places: [2, 1], note: '' };
+  const saved = { ...rest, winners: ['Sam'], team: '', scores: [], places: [2, 1], times: [], note: '' };
   assert.deepEqual((await request(`${group}/plays`, 'POST', chess)).data, saved);
   const { data: azul } = await request(`${group}/plays`, 'POST', { ...chess, id: undefined, game: 'Azul' });
   assert.equal((await request(`${group}/plays`, 'POST', { ...chess, winner: 'Alex' })).status, 201);
@@ -214,11 +214,11 @@ test('renaming works for a player with hundreds of games', async () => {
 test('a logged game can be changed, with the same checks as a new one', async () => {
   const group = await newGroup();
   const plays = `${group}/plays`;
-  const chess = { game: 'Chess', date: '2026-02-28', players: ['Alex', 'Sam'], winners: ['Sam'], team: '', scores: [], places: [], note: '' };
+  const chess = { game: 'Chess', date: '2026-02-28', players: ['Alex', 'Sam'], winners: ['Sam'], team: '', scores: [], places: [], times: [], note: '' };
   const { data: first } = await request(plays, 'POST', chess);
   const { data: second } = await request(plays, 'POST', chess);
 
-  const fixed = { game: 'Azul', date: '2026-02-27', players: ['Alex', 'Kim'], winners: ['Alex', 'Kim'], team: '', scores: [30, 30], places: [1, 1], note: '' };
+  const fixed = { game: 'Azul', date: '2026-02-27', players: ['Alex', 'Kim'], winners: ['Alex', 'Kim'], team: '', scores: [30, 30], places: [1, 1], times: [], note: '' };
   const changed = await request(`${plays}/${first.id}`, 'PUT', fixed);
   assert.equal(changed.status, 200);
   assert.deepEqual(changed.data, { id: first.id, ...fixed });
@@ -242,8 +242,8 @@ test('games logged before ties and scores still show correctly', async () => {
     `INSERT INTO plays (group_id, id, details) VALUES ${row('a1'.repeat(12), 'Sam')}, ${row('b2'.repeat(12), '')}`], { ...options, stdio: 'pipe' });
   await start();
   assert.deepEqual((await request(group)).data.plays, [
-    { id: 'a1'.repeat(12), ...old, winners: ['Sam'], team: '', scores: [], places: [2, 1], note: '' },
-    { id: 'b2'.repeat(12), ...old, winners: [], team: '', scores: [], places: [], note: '' },
+    { id: 'a1'.repeat(12), ...old, winners: ['Sam'], team: '', scores: [], places: [2, 1], times: [], note: '' },
+    { id: 'b2'.repeat(12), ...old, winners: [], team: '', scores: [], places: [], times: [], note: '' },
   ]);
 });
 
@@ -633,6 +633,96 @@ test('what happened can be changed on its own, and the rest of the game stays', 
   assert.equal((await request(`${await newGroup()}/plays/${play.id}`, 'PATCH', { note: 'Hi' })).status, 404); // Not from another group.
   await request(`${group}/plays/${play.id}`, 'DELETE');
   assert.equal((await write('Hi')).status, 404);
+});
+
+test('turn times are kept with a game, and only sensible ones', async () => {
+  const group = await newGroup();
+  const azul = { game: 'Azul', date: '2026-02-28', players: ['Mira', 'Otis', 'Wren'], winners: ['Otis'] };
+  const log = more => request(`${group}/plays`, 'POST', { ...azul, ...more });
+  const times = [{ ms: 792000, turns: 25 }, { ms: 1325000, turns: 24 }, null];
+  const { status, data: play } = await log({ times });
+  assert.equal(status, 201);
+  assert.deepEqual(play.times, times);
+  assert.deepEqual((await request(group)).data.plays, [play]);
+  assert.deepEqual((await log({})).data.times, []);
+  assert.deepEqual((await log({ times: [null, null, null] })).data.times, []);
+  assert.deepEqual((await log({ times: [{ ms: 5, turns: 1, name: 'Mira' }, null, null] })).data.times, [{ ms: 5, turns: 1 }, null, null]); // Nothing else is saved.
+  const [day, most] = [86400000, 1000];
+  assert.equal((await log({ times: [{ ms: day, turns: most }, { ms: 0, turns: 1 }, null] })).status, 201);
+
+  const { data: before } = await request(group);
+  const one = time => [time, null, null];
+  for (const bad of [
+    'long', {}, 7, times.slice(1), [...times, null], one(5), one('5'), one([]), one({}), one({ ms: 5 }), one({ turns: 1 }), one({ ms: 5, turns: 0 }), one({ ms: -1, turns: 1 }),
+    one({ ms: 1.5, turns: 1 }), one({ ms: 5, turns: 1.5 }), one({ ms: '5', turns: 1 }), one({ ms: null, turns: 1 }), one({ ms: day + 1, turns: 1 }), one({ ms: 5, turns: most + 1 }),
+  ]) {
+    assert.equal((await log({ times: bad })).status, 400, JSON.stringify(bad));
+    assert.equal((await request(`${group}/plays/${play.id}`, 'PUT', { ...azul, times: bad })).status, 400, JSON.stringify(bad));
+  }
+  assert.deepEqual((await request(group)).data, before); // A bad request saves nothing.
+});
+
+test('a page that doesn’t know turn times leaves them with whoever they belong to', async () => {
+  const group = await newGroup();
+  const azul = { game: 'Azul', date: '2026-02-28', players: ['Mira', 'Otis', 'Wren'], winners: ['Otis'] };
+  const [mira, otis, wren] = [{ ms: 100000, turns: 10 }, { ms: 200000, turns: 11 }, { ms: 300000, turns: 12 }];
+  // Each change starts from the same game, and comes from an older page, which doesn't send times.
+  const after = async (players, more) => {
+    const { data: play } = await request(`${group}/plays`, 'POST', { ...azul, times: [mira, otis, wren] });
+    const { status, data } = await request(`${group}/plays/${play.id}`, 'PUT', { ...azul, players, winners: [], ...more });
+    assert.equal(status, 200);
+    assert.deepEqual((await request(group)).data.plays.at(-1), data);
+    return data.times;
+  };
+  assert.deepEqual(await after(azul.players, { game: 'Azul 2', date: '2026-02-27', note: 'Close!' }), [mira, otis, wren]);
+  assert.deepEqual(await after(['Wren', 'mira', 'OTIS']), [wren, mira, otis]); // Another order, and other capitals.
+  assert.deepEqual(await after(['Mira', 'Wren']), [mira, wren]);
+  assert.deepEqual(await after(['Juno', 'Mira', 'Otis', 'Wren']), [null, mira, otis, wren]);
+  assert.deepEqual(await after(['Mira', 'Wren', 'Otto']), [mira, wren, otis]); // It was Otto, not Otis.
+  assert.deepEqual(await after(['Wren', 'Otto', 'Juno']), [wren, null, null]); // Nobody can tell who was who.
+  assert.deepEqual(await after(['Wren', 'Mira', 'Otto', 'Juno']), [wren, mira, null, null]);
+  assert.deepEqual(await after(['Mira', 'Juno']), [mira, null]);
+  assert.deepEqual(await after(['Juno', 'Otto']), []);
+
+  // Someone without a time doesn't get one from a new name.
+  const { data: play } = await request(`${group}/plays`, 'POST', { ...azul, times: [mira, null, null] });
+  assert.deepEqual((await request(`${group}/plays/${play.id}`, 'PUT', { ...azul, players: ['Mira', 'Otto', 'Wren'], winners: [] })).data.times, [mira, null, null]);
+});
+
+test('turn times can be taken off or changed on purpose, and stay through everything else', async () => {
+  const group = await newGroup();
+  const azul = { game: 'Azul', date: '2026-02-28', players: ['Mira', 'Otis'], winners: ['Otis'], by: 'Mira' };
+  const times = [{ ms: 100000, turns: 10 }, { ms: 200000, turns: 11 }];
+  const { data: play } = await request(`${group}/plays`, 'POST', { ...azul, times });
+  const put = more => request(`${group}/plays/${play.id}`, 'PUT', { ...azul, ...more });
+  const read = async () => (await request(group)).data.plays[0];
+  assert.equal((await put({})).changes.length, 1); // Nothing changed, so there's nothing to mention.
+  assert.equal((await put({ times })).changes.length, 1);
+
+  // What happened, a player's new name, two people who become one, and a game's new name.
+  assert.deepEqual((await request(`${group}/plays/${play.id}`, 'PATCH', { note: 'Close!' })).data.times, times);
+  await request(`${group}/rename-player`, 'POST', { from: 'Otis', to: 'Otto' });
+  await request(`${group}/plays`, 'POST', { ...azul, players: ['Wren'], winners: [] });
+  await request(`${group}/rename-player`, 'POST', { from: 'Otto', to: 'Wren', merge: true });
+  await request(`${group}/rename-game`, 'POST', { from: 'Azul', to: 'Azul 2' });
+  const renamed = await read();
+  assert.deepEqual([renamed.game, renamed.players, renamed.times], ['Azul 2', ['Mira', 'Wren'], times]);
+  // A page that still has the old name puts it back, and the time goes with it.
+  assert.deepEqual((await put({})).data.times, times);
+
+  // A link to just watch shows them, but can't log, change or remove them.
+  const watch = `/api/groups/${(await request(group)).data.viewKey}`;
+  assert.deepEqual((await request(watch)).data.plays[0].times, times);
+  assert.equal((await request(`${watch}/plays`, 'POST', { ...azul, times })).status, 403);
+  assert.equal((await request(`${watch}/plays/${play.id}`, 'PUT', { ...azul, times: [] })).status, 403);
+  assert.deepEqual((await read()).times, times);
+
+  assert.deepEqual((await put({ times: [null, times[1]] })).data.times, [null, times[1]]);
+  const { data: without, changes } = await put({ times: [] });
+  assert.deepEqual(without.times, []);
+  assert.equal(changes.at(-1).kind, 'changed');
+  assert.deepEqual((await read()).times, []);
+  assert.deepEqual((await put({ note: 'Again' })).data.times, []); // They don't come back.
 });
 
 test('a player can choose a piece nobody else has, and keeps it through a new name', async () => {

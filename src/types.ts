@@ -7,6 +7,14 @@ export type Day = string;
 /** How a game that wasn't everyone for themselves ended: all of them beat it or lost to it, or one side won. */
 export type Team = '' | 'won' | 'lost' | 'side';
 
+/** All of someone's turns in one game together. */
+export interface TurnTime {
+  /** In milliseconds. */
+  ms: number;
+  /** At least 1. */
+  turns: number;
+}
+
 export interface Play {
   id: string;
   game: string;
@@ -19,6 +27,8 @@ export interface Play {
   scores: (number | null)[];
   /** Where each player finished, in the same order. Empty if nobody can tell. */
   places?: (number | null)[];
+  /** How long each player's turns took, in the same order, or null for someone without any. Empty if nobody was timed. */
+  times?: (TurnTime | null)[];
   note?: string;
 }
 
@@ -117,6 +127,8 @@ export interface PlayDetails {
   winners: string[];
   team: Team;
   scores: (number | null)[];
+  /** Leave it out to keep the times a game has. An empty list takes them off. */
+  times?: (TurnTime | null)[];
   note: string;
 }
 
