@@ -17,6 +17,10 @@ export interface Rivalry { names: [string, string]; wins: Pair; together: number
 export interface Nemesis { name: string; wins: Pair }
 export interface Stars { name: string; stars: number }
 export interface Champion { name: string; since: Day; defended: number }
+/** All of someone's timed turns in one game. `seconds` is their average, and `toGo` how many more turns they need for a rank. */
+export interface TurnAverage { name: string; turns: number; seconds: number; toGo: number }
+/** `place` is null until they have enough turns. */
+export interface TurnRank extends TurnAverage { place: number | null }
 export interface Award { emoji: string; title: string; who: string[]; headline: string; words: string }
 
 // Names match in any case.
@@ -314,6 +318,39 @@ export function resultsIn(plays: Play[], name: string, game: string): Result[] {
     const score = play.scores[index] ?? null;
     return place === null && score === null ? [] : [{ date: play.date, place, score, players: play.players.length }];
   });
+}
+
+// Fewer timed turns than this in a game say too little for a rank.
+export const RANK_TURNS = 10;
+
+// How long everyone takes per turn in one game: all of their time divided by all of their turns, so a short game doesn't
+// weigh as much as a long one. Whoever was never timed is left out. An older server doesn't send any times.
+function turnAverages(plays: Play[], game: string): TurnAverage[] {
+  const totals = new Map<string, { name: string; ms: number; turns: number }>();
+  for (const play of plays) {
+    if (same(play.game) !== same(game)) continue;
+    play.players.forEach((name, index) => {
+      const time = play.times?.[index];
+      if (!time) return;
+      const total = totals.get(same(name)) ?? { name, ms: 0, turns: 0 };
+      totals.set(same(name), { ...total, ms: total.ms + time.ms, turns: total.turns + time.turns });
+    });
+  }
+  return [...totals.values()].map(({ name, ms, turns }) => ({ name, turns, seconds: Math.round(ms / turns / 1000), toGo: Math.max(0, RANK_TURNS - turns) }));
+}
+
+// One player's average in a game, or null if they were never timed in it.
+export function turnAverageOf(plays: Play[], name: string, game: string): TurnAverage | null {
+  return turnAverages(plays, game).find(entry => same(entry.name) === same(name)) ?? null;
+}
+
+// Who is quickest in a game, and then everyone who needs more turns for a rank, closest to it first. The same average in
+// whole seconds is a tie, because that's what people see. After two people in 1st, the next one is 3rd.
+export function turnRanking(plays: Play[], game: string): TurnRank[] {
+  const averages = turnAverages(plays, game);
+  const ranked = averages.filter(({ toGo }) => !toGo);
+  return averages.map(entry => ({ ...entry, place: entry.toGo ? null : 1 + ranked.filter(({ seconds }) => seconds < entry.seconds).length }))
+    .sort((a, b) => a.toGo - b.toGo || (a.place ?? 0) - (b.place ?? 0) || a.name.localeCompare(b.name));
 }
 
 // Did the first player do better than the second in this game? By place needs a finishing order, or one of them winning.
