@@ -5,30 +5,34 @@ import { clearTable, getReady, play, startGame, theTable, useTable, useTurn, wat
 import { page, regulars, theGroup, useGroup } from '../group.ts';
 import { Chip, onSubmit, Problem } from '../parts/form.tsx';
 import { LayeredHourglass } from '../parts/Hourglass.tsx';
+import { followMoreBelow } from '../parts/fade.ts';
 import { Die, lookOf, Piece } from '../parts/pieces.tsx';
 import { CloseButton, Icon, Popup } from '../parts/Popup.tsx';
 import { closePopup, dialogOf, drawNow, focusOn, isOnScreen, markSaved, nameX, openPopup, setProblem, setRules, showScreen } from '../popups.ts';
 import { moved, perTurn, sandLeft, seatsFor, type Point, type TableTop } from '../roundTable.ts';
 import { gamesOf, matchingGames, nameWords, same } from '../stats.ts';
-import { ended, givenTo, nextOf, passed, paused, reopened, reordered, resumed, skipped, takenOut, totalsFor, undone } from '../timedGame.ts';
+import { answered, doubtsOf, ended, givenTo, nextOf, passed, paused, questionsOf, reopened, reordered, resumed, skipped, takenOut, totalsFor, undone, type Question } from '../timedGame.ts';
 import { theme } from '../theme.ts';
 import { useTimer } from '../timer.ts';
 import { toast } from '../toast.ts';
-import { namesIn } from '../words.ts';
-import { recentGames } from './Log.tsx';
+import { count, namesIn } from '../words.ts';
+import { logTimedGame, recentGames } from './Log.tsx';
 import { SandLengths, SoundSwitch } from './Timer.tsx';
 
 const MOST_PLAYERS = 20;
 
+/** They ended the game on this screen just now, so the X goes back to it. Coming in later, it closes the screen. */
+let justEnded = false;
+
 export const openTable = () => {
+  justEnded = false;
   showScreen({ popup: 'round-table', title: 'round-table-title', show: openTable, first: true });
-  nameX('round-table', Boolean(theTable().game?.ended));
 };
 
-// After the end, the X first goes back to the game.
-setRules('round-table', { back: () => keepPlaying() });
+setRules('round-table', { back: () => justEnded && keepPlaying() });
 
 function keepPlaying(): boolean {
+  justEnded = false;
   if (!play(reopened)) return false;
   nameX('round-table', false);
   focusOn('round-table-middle');
@@ -108,6 +112,11 @@ function WholeTable() {
   const totals = mode === 'end' ? totalsFor(game!, order) : [];
 
   useEffect(watchTable, []);
+  const lastMode = useRef(mode);
+  useEffect(() => { // It was logged after all, or another tab did something with it.
+    if (lastMode.current === 'end' && mode === 'set' && isOnScreen('round-table')) closePopup('round-table');
+    lastMode.current = mode;
+  }, [mode]);
 
   useLayoutEffect(() => {
     drag.current ??= createDrag(box.current!, spot.current!, {
@@ -232,8 +241,14 @@ function WholeTable() {
 
   function end() {
     play(ended);
+    justEnded = true;
     nameX('round-table', true);
     focusOn('round-table-title');
+  }
+
+  function logIt() {
+    closePopup('round-table');
+    logTimedGame();
   }
 
   function throwAway() {
@@ -278,11 +293,12 @@ function WholeTable() {
             <button id="table-skip" className="button second" type="button" aria-label={`Skip ${now}`} onClick={skip}>Skip</button>
           </div>
         )}
-        {mode === 'end' && <button id="table-go-on" className="button big" type="button" onClick={keepPlaying}>Keep playing</button>}
+        {mode === 'end' && <><WhatCounts /><button id="table-log" className="button big" type="button" onClick={logIt}>Log this game</button></>}
         <div className="dock-links">
           {mode !== 'end' && <button id="open-order" className="link" type="button" disabled={!enough} onClick={openOrder}>Change the order</button>}
           {mode === 'play' && <button id="table-end" className="link" type="button" onClick={end}>End the game</button>}
-          {mode === 'end' && <button id="table-drop" className="link" type="button" onClick={throwAway}>Don’t keep this game</button>}
+          {mode === 'end' && <button id="table-go-on" className="link" type="button" onClick={keepPlaying}>Keep playing</button>}
+          {mode === 'end' && <button id="table-drop" className="link" type="button" onClick={throwAway}>Don’t keep it</button>}
         </div>
       </div>
       <div ref={box} className={`tokens${top?.around ? '' : ' in-rows'}`} role="group" aria-label={mode === 'end' ? 'Time per turn' : 'Who sits where. Use the arrow keys on a piece to move it.'}>
@@ -354,6 +370,41 @@ function Slowest({ order, totals }: { order: string[]; totals: ReturnType<typeof
   const timed = order.flatMap((name, at) => (totals[at] ? [{ name, total: totals[at], average: totals[at].ms / totals[at].turns }] : [])).sort((a, b) => b.average - a.average);
   if (timed.length < 2) return <strong>Not much to compare yet</strong>;
   return <><small>Longest turns</small><strong className="slowest">{timed[0].name}</strong><small>{`${perTurn(timed[0].total, true)} on average`}</small></>;
+}
+
+// ---------- At the end ----------
+
+const WHY = { forgotten: 'turn', last: 'last turn', skipped: 'skipped turn' };
+
+/** Turns that may not have been real ones. Nobody has to answer, because each starts with what's most likely. */
+function WhatCounts() {
+  const { game } = useTable();
+  const [open, setOpen] = useState(false);
+  const doubts = doubtsOf(game!);
+  const skips = questionsOf(game!).filter(({ why }) => why === 'skipped');
+  const box = useRef<HTMLDivElement>(null);
+  const list = useRef<HTMLDivElement>(null);
+  const [more, setMore] = useState(false);
+  useEffect(() => (box.current ? followMoreBelow(box.current, [list.current!], setMore) : undefined), []);
+  useEffect(() => { // On a small screen they would open out of sight.
+    if (open) box.current!.scrollTop = (list.current!.children[doubts.length] as HTMLElement).offsetTop - list.current!.offsetTop;
+  }, [open]);
+  const row = ({ at, who, ms, why, counts }: Question) => (
+    <label key={at}>
+      <input type="checkbox" checked={counts} onChange={event => play(now => answered(now, at, event.target.checked))} />
+      <span>{`${who}’s ${WHY[why]}, ${perTurn({ ms, turns: 1 }, true)}`}{why === 'forgotten' && <small>Did they forget the phone?</small>}</span>
+    </label>
+  );
+  if (!doubts.length && !skips.length) return null;
+  return (
+    <div className="what-counts" role="group" aria-labelledby="what-counts-title">
+      <header>
+        <h3 id="what-counts-title">Which turns count?</h3>
+        {skips.length > 0 && <button className="link" type="button" aria-expanded={open} onClick={() => setOpen(!open)}>{count(skips.length, 'skipped turn')}</button>}
+      </header>
+      <div ref={box} className={more ? 'has-more' : undefined}><div ref={list}>{doubts.map(row)}{open && skips.map(row)}</div></div>
+    </div>
+  );
 }
 
 // ---------- Getting ready ----------

@@ -303,3 +303,15 @@ test('a whole game comes out right', () => {
   ]);
   assert.deepEqual(totals(game), [[145, 3], null, [100, 2], [110, 2]]);
 });
+
+test('asks about the last turn and forgotten ones, but not about a last tap or a skipped turn', () => {
+  const asks = last => {
+    let game = rules.begun('Azul', ['Sam', 'Kim'], 'Sam', 0);
+    let now = 0;
+    for (const seconds of [20, 30, 900, 25]) game = rules.passed(game, now += seconds * 1000);
+    game = rules.skipped(game, now += 4000);
+    return rules.doubtsOf(rules.ended(game, now + last)).map(({ at, why, counts }) => [at, why, counts]);
+  };
+  assert.deepEqual(asks(8000), [[2, 'forgotten', false], [5, 'last', true]]);
+  assert.deepEqual(asks(2000), [[2, 'forgotten', false]]);
+});

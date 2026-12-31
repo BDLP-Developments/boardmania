@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { clock, inWords, LENGTHS } from '../countdown.ts';
-import { canTimeGames, useGameOn } from '../gameTimer.ts';
+import { useGameOn } from '../gameTimer.ts';
 import { Hourglass } from '../parts/Hourglass.tsx';
 import { Icon, Popup } from '../parts/Popup.tsx';
 import { closePopup, showScreen } from '../popups.ts';
@@ -56,7 +56,7 @@ function TurnTimer() {
         <button id="timer-start" className="button" type="button" onClick={state === 'running' ? pauseTimer : start}>{state === 'running' ? 'Pause' : 'Start'}</button>
         <button id="timer-next" className="button second" type="button" onClick={turnOver}>Next turn</button>
       </div>
-      {canTimeGames() && <button id="time-game" className="link edits" type="button" onClick={() => { closePopup('turn-timer'); openTable(); }}>Time a whole game</button>}
+      <button id="time-game" className="link edits" type="button" onClick={() => { closePopup('turn-timer'); openTable(); }}>Time a whole game</button>
       {/* With another key it's new to a screen reader, also when the words are the same as last time. */}
       <p className="only-heard" role="status"><span key={state === 'up' ? 'up' : said.times}>{state === 'up' ? 'Time’s up!' : said.words}</span></p>
     </>

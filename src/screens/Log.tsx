@@ -1,17 +1,21 @@
 import { useEffect, useRef } from 'react';
 import {
-  chosenPlayers, detailsOf, draftLowest, extrasOf, jointWin, resultOf, runnersUp, scoreProblem, settled, spelling, suggestions, withName,
+  chosenPlayers, detailsOf, draftLowest, draftTimes, extrasOf, jointWin, resultOf, runnersUp, scoreProblem, settled, spelling, suggestions, withName,
   type Draft, type Ending, type Joint,
 } from '../draft.ts';
+import { logAs, tableIsLogged, theTable, useTable } from '../gameTimer.ts';
 import { addressOf, catchUp, isOpen, openGroup, page, regulars, request, RequestError, setNewNames, setPlays, signature, theGroup, theGroupId, useGroup, watching } from '../group.ts';
 import { toTop } from '../keyboard.ts';
 import { addTyped, Chip, MOST_TAGS, onSubmit, OptionPicker, Problem, ScoringPicker, TAG_LENGTH, tagOptions, TaskButton, Tile, type Options } from '../parts/form.tsx';
+import { followMoreBelow } from '../parts/fade.ts';
 import { dealToNewNames, Piece } from '../parts/pieces.tsx';
 import { CloseButton, Icon, Popup } from '../parts/Popup.tsx';
 import { MOST_PHOTOS, photosOf, photoUrl, savePhoto, shrinkPhoto } from '../photos.ts';
-import { busy, closePopup, drawNow, focusOn, isOnScreen, isRunning, lastScreen, markSaved, openPopup, release, setProblem, setRules } from '../popups.ts';
-import { closeFinish, eveningAt, eveningOf, gamesOf, localDate, lowestWins, matchingGames, same, tagsInUse, tagsOf, whatChanged } from '../stats.ts';
+import { busy, closePopup, drawNow, focusOn, isOnScreen, isRunning, isSaving, lastScreen, markSaved, nameX, openPopup, release, setProblem, setRules } from '../popups.ts';
+import { averageTurn, closeFinish, eveningAt, eveningOf, gamesOf, localDate, lowestWins, matchingGames, same, tagsInUse, tagsOf, whatChanged } from '../stats.ts';
+import { isLogged } from '../roundTable.ts';
 import { createStore } from '../store.ts';
+import { totalsFor } from '../timedGame.ts';
 import { toast } from '../toast.ts';
 import type { Day, Group, Play, SavedPlay } from '../types.ts';
 import { list, namesIn, randomId } from '../words.ts';
@@ -47,6 +51,8 @@ interface LogDraft extends Draft {
   scoresShown: boolean;
   noteShown: boolean;
   photos: DraftPhoto[];
+  /** Which version of the timed game on this phone it is, or 0 if it's another game. That stays there until this is saved. */
+  fromTable: number;
   /** The ids of saved photos they took off. */
   removed: string[];
   /** Photos are being made ready, which keeps the button busy too, but nothing is on its way yet. */
@@ -77,13 +83,13 @@ const complain = (message: string) => drawNow(() => logError(message));
 setNewNames(() => (isOnScreen('log') ? theDraft().names : []));
 
 setRules('log', {
-  // Back to the game they were changing.
-  before: saving => (theDraft().editing && !saving ? lastScreen() : null),
+  // Back to the game they were changing, or the table with the one they timed.
+  before: saving => ((theDraft().editing || (theDraft().fromTable && theTable().game)) && !saving ? lastScreen() : null),
   notSaving: () => theDraft().shrinking,
   filledIn: () => {
-    const { game, typedGame, tags, fresh, playing, winners, ending, joint, scores, scoring, typedPlayer, note, date, photos } = theDraft();
+    const { game, typedGame, tags, fresh, playing, winners, ending, joint, scores, scoring, typedPlayer, note, date, photos, untimed } = theDraft();
     return JSON.stringify([typedGame.trim() || game, tags.chosen, fresh ? [] : [...playing].sort(), [...winners].sort(), ending, joint, scoring,
-      [...scores].filter(([, score]) => score).sort(), tags.typed, typedPlayer, note, date, photos.map(({ id }) => id)]);
+      [...scores].filter(([, score]) => score).sort(), tags.typed, typedPlayer, note, date, photos.map(({ id }) => id), Boolean(untimed)]);
   },
 });
 
@@ -109,20 +115,55 @@ function open(some: Partial<LogDraft>) {
   const draft: LogDraft = {
     id: randomId(12), form: {}, editing: false, was: '', step: 1, recent: recentGames(theGroup()), game: '', typedGame: '', tags: noTags(), carried: [], fresh: true,
     names: regulars(), playing: new Set(), typedPlayer: '', winners: new Set(), ending: '', joint: '', scores: new Map(), scoresShown: false, scoring: null,
-    note: '', noteShown: false, date: localDate(), photos: [], removed: [], shrinking: false, unsure: false, noted: false, sending: '',
+    note: '', noteShown: false, date: localDate(), photos: [], fromTable: 0, removed: [], shrinking: false, unsure: false, noted: false, sending: '',
     ...some,
   };
   dealToNewNames(draft.names);
   log.set({ draft });
   release('log/next');
   openPopup('log');
+  nameX('log', draft.fromTable > 0);
   goToStep(1);
 }
 
 /** Starts with the players if they already know the game, with `people` ticked if they said who's here, and at "Who won?" when playing again. */
 export function startLog(game = '', people: string[] = [], atWinner = false) {
-  const atTable = () => new Set(people.length ? people : tonight());
-  open({ playing: atTable() });
+  begin(game, atWinner, () => ({ names: regulars(), playing: new Set(people.length ? people : tonight()) }));
+}
+
+/** Starts with everything the timed game on this phone knows. Its people may be new to the group, and so may the game. */
+export function logTimedGame() {
+  const { id, version } = logAs();
+  begin(theTable().game!.game, true, () => {
+    const { game, log } = theTable();
+    if (!game || log?.id !== id || log.version !== version) return null;
+    const known = regulars();
+    const { order } = game;
+    const added = order.filter(name => !known.some(other => same(other) === same(name)));
+    return { id, fromTable: version, names: [...known, ...added], playing: new Set(order.map(same)), timed: { players: order, times: totalsFor(game, order) } };
+  });
+}
+
+/** Whether another tab logged this game, or went on with it, since they opened this. Then what's on this screen is old. */
+function hasLeftTable({ fromTable, noted, id }: LogDraft): boolean {
+  const { log } = theTable();
+  return fromTable > 0 && !noted && (log?.id !== id || log.version !== fromTable);
+}
+
+function stopLogging({ id, fromTable, game, typedGame }: LogDraft) {
+  if (isOnScreen('leave')) closePopup('leave');
+  closePopup('log');
+  const what = typedGame.trim() || game;
+  void catchUp().then(() => { // A tab in the background can't look, so it only says what it knows.
+    if (isLogged({ log: { id, version: fromTable } }, page.get().group?.plays ?? [])) toast(`${what} is in the books.`);
+    else toast(theTable().game ? `${what} changed in another tab.` : `${what} isn’t on the table any more.`);
+  });
+}
+
+/** `people` says who's there as the group is now, or null if there's nothing to log any more. */
+function begin(game: string, atWinner: boolean, people: () => Partial<LogDraft> | null) {
+  const start = people()!;
+  open(start);
   if (gamesOf(theGroup()).some(({ name }) => same(name) === same(game))) {
     change({ game });
     goToStep(atWinner && chosenPlayers(theDraft()).length ? 3 : 2);
@@ -134,8 +175,17 @@ export function startLog(game = '', people: string[] = [], atWinner = false) {
   const known = theGroup();
   catchUp().then(() => {
     const { group } = page.get();
-    if (theDraft().form !== form || !theDraft().fresh || !group || group === known) return;
-    change({ names: regulars(), playing: atTable() });
+    if (theDraft().form !== form || !group || group === known) return;
+    const now = people();
+    if (!now) return;
+    const { fresh, winners, scores, game: picked } = theDraft();
+    if (fresh) {
+      // What they tapped meanwhile stays with the same people, also if a friend gave someone another name.
+      const names = new Map(start.timed?.players.map((name, index) => [same(name), same(now.timed!.players[index])]));
+      const called = (name: string) => names.get(name) ?? name;
+      change({ ...now, winners: new Set([...winners].map(called)), scores: new Map([...scores].map(([name, score]) => [called(name), score])) });
+    }
+    if (now.fromTable && picked === game) change({ game: theTable().game!.game });
   });
 }
 
@@ -165,6 +215,7 @@ export function startEdit(play: Play) {
     noteShown: note !== '',
     date: play.date,
     photos: photosOf(group, play).map(({ id }) => ({ id, url: photoUrl(id), saved: true })),
+    timed: play.times?.some(Boolean) ? { players: play.players, times: play.times } : null,
     resultBefore: resultOf(play),
   });
   markSaved('log');
@@ -284,9 +335,11 @@ async function saveLog() {
   const newPhotos = draft.photos.some(photo => !photo.saved) || draft.removed.length > 0;
   const photosChanged = newPhotos && !draft.noted ? { photosChanged: true } : {}; // Trying again isn't another change.
   const plays = `${addressOf(id)}/plays`;
+  if (hasLeftTable(draft)) return stopLogging(draft); // Before it could replace what's logged or newer.
+  const version = draft.fromTable ? { version: draft.fromTable } : {};
   let reply: SavedPlay;
   try {
-    reply = editing ? await request(`${plays}/${draft.id}`, 'PUT', { ...details, ...extras, ...photosChanged, by }) : await request(plays, 'POST', { id: draft.id, ...details, ...extras, by });
+    reply = editing ? await request(`${plays}/${draft.id}`, 'PUT', { ...details, ...extras, ...photosChanged, by }) : await request(plays, 'POST', { id: draft.id, ...version, ...details, ...extras, by });
   } catch (error) {
     if (editing && error instanceof RequestError && error.status === 404 && !error.noGroup) {
       if (stillOpen()) closePopup('log');
@@ -300,7 +353,7 @@ async function saveLog() {
     }
     // The reply may be all that got lost, so look before saying anything.
     const current = await catchUp();
-    const entry = isOpen(id) ? page.get().group?.plays.find(play => play.id === draft.id) : undefined;
+    const entry = isOpen(id) ? page.get().group?.plays.find(play => isLogged({ log: { id: draft.id, version: draft.fromTable } }, [play])) : undefined;
     if (editing) {
       const changed = entry && (Object.keys(details) as (keyof typeof details)[]).every(key => JSON.stringify(entry[key]) === JSON.stringify(details[key]));
       toast(changed ? `${game} is updated.` : `${game} may not have been updated. Open it again to check.`);
@@ -309,7 +362,8 @@ async function saveLog() {
     else toast(`${game} may not have been saved. Reload the page before logging it again.`);
     return;
   }
-  const { changes, ...play } = reply;
+  const { changes, already, ...play } = reply;
+  if (draft.fromTable) tableIsLogged(draft.id, draft.fromTable);
   change({ noted: true }, form);
   let missed = false; // The game is saved by now, whatever happens to its photos.
   if (newPhotos) {
@@ -343,6 +397,8 @@ async function saveLog() {
   }
   setPlays([...theGroup().plays.filter(entry => entry.id !== play.id), play], changes);
   toTop();
+  if (!missed && already) return toast(`${play.game} was in the books already. Tap it to change anything.`);
+  if (!missed && changes?.some(({ kind }) => kind === 'changed')) return toast(`${play.game} is updated. This took the place of what was logged before.`);
   toast(missed ? MISSED : cheer(play), missed ? undefined : {
     label: 'Play again',
     onClick: () => { if (isOpen(id) && page.get().group && !watching()) startLog(play.game, play.players.map(same), true); },
@@ -398,8 +454,11 @@ function afterwards() {
 }
 
 function LogForm() {
-  const { step, game, editing, sending } = useDraft();
+  const draft = useDraft();
+  const { step, game, editing, sending } = draft;
   const pageBox = useFade();
+  const table = useTable();
+  useEffect(() => { if (isOnScreen('log') && !isSaving('log') && hasLeftTable(draft)) stopLogging(draft); }, [draft, table]);
   const called = game.length <= 24 ? ` ${game}` : '';
   const title = { 1: 'What did you play?', 2: `Who played${called}?`, 3: `Who won${called}?` }[step];
   return (
@@ -432,14 +491,9 @@ function useFade() {
   useEffect(() => {
     const scrolling = box.current!;
     const dialog = scrolling.closest('dialog')!;
-    const update = () => dialog.classList.toggle('has-more', scrolling.scrollHeight - scrolling.scrollTop - scrolling.clientHeight > 2);
-    const observer = new ResizeObserver(update);
-    observer.observe(scrolling);
-    observer.observe(scrolling.querySelector('.step')!);
-    scrolling.addEventListener('scroll', update, { passive: true });
+    const stop = followMoreBelow(scrolling, [scrolling.querySelector('.step')!], more => dialog.classList.toggle('has-more', more));
     return () => {
-      observer.disconnect();
-      scrolling.removeEventListener('scroll', update);
+      stop();
       dialog.classList.remove('has-more');
     };
   }, [step]);
@@ -527,10 +581,30 @@ function TheWinner() {
         ? <div id="joint-tiles" className="endings" role="radiogroup" aria-labelledby="tie-hint">{JOINT.map(([value, words]) => <Tile key={value} name={words} radio="joint" checked={joint === value} onChange={() => pick({ joint: value })} />)}</div>
         : <div id="ending-tiles" className="endings" role="group" aria-label="Or it ended another way">{endings.map(([value, words]) => <Tile key={value} name={words} checked={ending === value} onChange={checked => pick({ winners: new Set(), ending: checked ? value : '' })} />)}</div>}
       <Extras />
+      <Times />
+      {draft.fromTable > 0 && group.plays.some(({ id }) => id === draft.id) && <p className="log-again">It’s logged already. Saving puts this one in its place.</p>}
       <label htmlFor="date">Played on</label>
       <input id="date" type="date" aria-describedby="log-error" value={draft.date} onChange={event => change({ date: event.target.value as Day })} />
       <p id="log-as" className="log-as" hidden={!me}><span>{`${editing ? 'Changing this' : 'Logging this'} as ${me}.`}</span> <button id="log-as-other" type="button" onClick={() => askWhoIAm(() => {}, peopleHere(players), true)}>Not you?</button></p>
     </>
+  );
+}
+
+// ---------- Turn times ----------
+
+/** Only there if it was timed. They can be taken off, but not typed in. */
+function Times() {
+  const draft = useDraft();
+  const times = draftTimes(draft);
+  if (!times.some(Boolean)) return null;
+  return (
+    <section id="log-times" className="log-times">
+      <h3>Turn times</h3>
+      {draft.untimed
+        ? <p>{draft.editing ? 'They’ll be gone once you save.' : 'They won’t be saved with the game.'}</p>
+        : <ul>{chosenPlayers(draft).map((name, index) => <li key={same(name)}><strong>{name}</strong><span>{times[index] ? averageTurn(times[index]) : 'no turns'}</span></li>)}</ul>}
+      <button id="log-times-off" className="link" type="button" onClick={() => { if (!isRunning('log/next')) change({ untimed: !draft.untimed }); }}>{draft.untimed ? 'Put the times back' : 'Take off the times'}</button>
+    </section>
   );
 }
 

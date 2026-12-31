@@ -101,3 +101,17 @@ test('sends only what changed about the game itself', () => {
   assert.deepEqual(extras({ editing: true, was: 'Azzul' }), { misspelled: true });
   assert.deepEqual(extras({ editing: true, was: 'Chess' }), {}); // Another game, not a typo.
 });
+
+test('turn times stay with the right people, and only go along if there are any', () => {
+  const [sam, kim] = [{ ms: 60000, turns: 3 }, { ms: 20000, turns: 2 }];
+  const timed = { players: ['Kim', 'Sam', 'Zed'], times: [kim, sam, null] };
+  const times = some => rules.detailsOf(group(), draft({ names: ['Sam', 'Kim', 'Zed', 'Alex'], playing: ['Sam', 'Kim', 'Zed'], timed, ...some })).times;
+  assert.deepEqual(times(), [sam, kim, null]);
+  assert.deepEqual(times({ playing: ['Sam', 'Zed'] }), [sam, null]); // Kim wasn't there after all.
+  assert.deepEqual(times({ playing: ['Sam', 'Zed', 'Alex'] }), [sam, null, kim]); // It was Alex and not Kim.
+  assert.deepEqual(times({ playing: ['Zed', 'Alex'] }), undefined); // Nobody can tell whose were Alex's.
+  assert.deepEqual(times({ timed: null }), undefined); // Just as without a timer.
+  assert.deepEqual(times({ untimed: true }), undefined);
+  assert.deepEqual(times({ editing: true, was: 'Azul' }), undefined); // The server keeps what it has.
+  assert.deepEqual(times({ editing: true, was: 'Azul', untimed: true }), []);
+});

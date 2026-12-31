@@ -171,6 +171,11 @@ export function questionsOf(game: TimedGame): Question[] {
   });
 }
 
+/** The ones to ask about once the game is over. A last tap and the turns they skipped themselves aren't worth a question. */
+export const doubtsOf = (game: TimedGame): Question[] => (
+  questionsOf(game).filter(({ why, ms }) => why === 'forgotten' || (why === 'last' && ms >= SLIP))
+);
+
 /** They say whether a turn counts, by its place in the game. */
 export function answered(game: TimedGame, at: number, counts: boolean): TimedGame {
   if (!game.ended) return game;

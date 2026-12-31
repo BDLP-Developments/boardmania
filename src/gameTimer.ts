@@ -1,21 +1,23 @@
-// The timed game on this phone, and getting ready for one: remembering it, its sound, and keeping the screen on. It's never
-// sent anywhere. What it looks like is up to `screens/RoundTable.tsx`, and the rules are in `timedGame.ts`.
+// The timed game on this phone, and getting ready for one: remembering it, its sound, and keeping the screen on. Only
+// `screens/Log.tsx` sends it anywhere. What it looks like is up to `screens/RoundTable.tsx`, and the rules are in `timedGame.ts`.
 
 import { askAgain, keepScreenOn } from './awake.ts';
 import { isOpen, onEnter, onGroupChange, page, theGroupId, watching } from './group.ts';
 import { dealToNewNames } from './parts/pieces.tsx';
 import { drop, keep, myGroups, newestLink, read } from './phone.ts';
-import { NOTHING, readTable, renamed, savedTable, withNewNames, type OnTable, type Setup } from './roundTable.ts';
+import { isLogged, NOTHING, readTable, renamed, savedTable, withNewNames, type OnTable, type Setup } from './roundTable.ts';
 import { getSoundReady, hasSound, ring } from './sound.ts';
 import { eveningAt, playersOf, same } from './stats.ts';
 import { createStore } from './store.ts';
 import { begun, sensible, spentOn, type TimedGame } from './timedGame.ts';
 import { quietWhile, sandLength, soundIsOn, stopTimer, useTimer } from './timer.ts';
+import { toast } from './toast.ts';
+import { randomId } from './words.ts';
 
 const LATE = 2000; // After this many milliseconds, the sound would no longer say anything.
 const FORGOTTEN = 30 * 60 * 1000; // The screen may turn off once a turn has taken this long.
 
-const EMPTY: OnTable = { setup: NOTHING, game: null, seen: [], seenGame: '', rung: 0 };
+const EMPTY: OnTable = { setup: NOTHING, game: null, seen: [], seenGame: '', rung: 0, log: null };
 
 const store = createStore<OnTable & { turns: number }>({ ...EMPTY, /** How often the turn changed since the page opened. */ turns: 0 });
 /** Apart from the rest, because it changes every second. */
@@ -58,9 +60,13 @@ function show(table: Partial<OnTable>) {
   look();
 }
 
-function followNames() {
+function followGroup() {
   if (!page.get().group || !isHere()) return;
   const table = store.get();
+  if (isLogged(table, page.get().group!.plays)) { // It got through after all, or another tab logged it.
+    toast(`${table.game!.game} is in the books.`);
+    return change(EMPTY);
+  }
   const now = withNewNames(table, page.get().group!, playersOf(page.get().group!).map(({ name }) => name));
   if (now === table) return;
   show(now);
@@ -134,26 +140,41 @@ export function startGame(who: string) {
   const { setup } = store.get();
   stopTimer();
   store.set({ turns: store.get().turns + 1 });
-  change({ game: begun(setup.game, setup.order, who, Date.now()), rung: 0 });
-  followNames(); // So they can be found again, if someone gets another name.
+  change({ game: begun(setup.game, setup.order, who, Date.now()), rung: 0, log: null });
+  followGroup(); // So they can be found again, if someone gets another name.
 }
 
 /** Follows one of the rules, such as `play(passed)`. Says whether anything changed. */
 export function play(rule: (game: TimedGame, now: number) => TimedGame): boolean {
-  const { game, turns } = store.get();
+  const { game, turns, log } = store.get();
   const after = game && rule(game, Date.now());
   if (!after || after === game) return false;
   if (after.past.length !== game.past.length) store.set({ turns: turns + 1 });
-  change({ game: after });
+  change({ game: after, log: log && { ...log, version: log.version + 1 } });
   return true;
 }
 
 /** Takes the game off the table. Gives back what to do if that was a mistake. */
 export function clearTable() {
-  const { setup, game, seen, seenGame, rung } = store.get();
+  const { setup, game, seen, seenGame, rung, log } = store.get();
   const where = group;
   change(EMPTY);
-  return () => { if (isOpen(where) && !store.get().game) change({ setup, game, seen, seenGame, rung }); };
+  return () => { if (isOpen(where) && !store.get().game) change({ setup, game, seen, seenGame, rung, log }); };
+}
+
+// ---------- Logging it ----------
+// It stays on the phone until the group has it, so nothing is lost when that goes wrong.
+
+/** What to log it under. */
+export function logAs() {
+  const log = store.get().log ?? { id: randomId(12), version: 1 };
+  change({ log });
+  return log;
+}
+
+/** This version is logged. If they went on playing meanwhile, it stays. */
+export function tableIsLogged(id: string, version: number) {
+  if (isLogged(store.get(), [{ id, version }])) change(EMPTY);
 }
 
 /** For a part that shows the table: the screen stays on meanwhile. Gives back what to do when it's gone. */
@@ -178,18 +199,10 @@ export function useTurn() {
   return { spent: game ? spentOn(game, now) : 0, length: useTimer().length };
 }
 
-// ---------- Whether they can get here ----------
-
-// It's hidden until a game can be logged with its times. Opening the page once with "&timed" at the end of the address
-// shows it on this phone, and "&timed=no" hides it again.
-const asked = new URLSearchParams(location.search).get('timed');
-if (asked !== null) keep('timer', 'table', asked === 'no' ? 'no' : 'yes');
-export const canTimeGames = () => read('timer', 'table') === 'yes';
-
 // ---------- Coming back ----------
 
-onEnter(() => { load(); followNames(); });
-onGroupChange(followNames);
+onEnter(() => { load(); followGroup(); });
+onGroupChange(followGroup);
 document.addEventListener('visibilitychange', () => { if (isSeen()) load(); else look(); });
 window.addEventListener('pageshow', load);
 window.addEventListener('storage', ({ key }) => { if (key === null || key.startsWith('boardmania.game.')) load(); }); // Another tab changed it.
