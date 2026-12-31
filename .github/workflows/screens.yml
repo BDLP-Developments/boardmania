@@ -35,7 +35,7 @@ jobs:
         run: |
           npm run build
           PORT=3100 nohup node e2e/serve.js > app.log 2>&1 &
-      - run: npx playwright install --with-deps ${{ matrix.browser }}
+      - run: .github/install-browser.sh ${{ matrix.browser }}
       - name: Wait until the app is there
         run: curl -sSf -o /dev/null --retry 60 --retry-delay 1 --retry-connrefused http://localhost:3100 || { cat app.log; exit 1; }
       # Not "npm run test:screens": that builds the page again, and then the app is gone for a moment.
