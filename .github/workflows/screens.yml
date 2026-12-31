@@ -1,0 +1,42 @@
+name: Screens
+
+# The screen tests, spread over five machines that run at the same time. test.yml starts it and says
+# whether they all passed. WebKit has most of the tests, so it gets four of the machines.
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  part:
+    name: ${{ matrix.browser }} ${{ matrix.part }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false # So one run shows everything that's wrong.
+      matrix:
+        include:
+          - { browser: webkit, part: 1/4 }
+          - { browser: webkit, part: 2/4 }
+          - { browser: webkit, part: 3/4 }
+          - { browser: webkit, part: 4/4 }
+          - { browser: chromium, part: 1/1 }
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Start the app, while the browser is installed
+        run: |
+          npm run build
+          PORT=3100 nohup node e2e/serve.js > app.log 2>&1 &
+      - run: .github/install-browser.sh ${{ matrix.browser }}
+      - name: Wait until the app is there
+        run: curl -sSf -o /dev/null --retry 60 --retry-delay 1 --retry-connrefused http://localhost:3100 || { cat app.log; exit 1; }
+      # Not "npm run test:screens": that builds the page again, and then the app is gone for a moment.
+      - run: npx playwright test --project=${{ matrix.browser }} --shard=${{ matrix.part }}

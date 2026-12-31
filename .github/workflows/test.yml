@@ -53,19 +53,22 @@ jobs:
       - run: npm run check
       - run: npm test
 
-  screens:
+  parts:
     needs: rule
     if: ${{ !cancelled() && needs.rule.outputs.skip != 'true' }}
+    uses: ./.github/workflows/screens.yml
+
+  # The check that has to be green before merging. GitHub counts a skipped job as passed, so this one always
+  # runs, unless "rule" says that nothing needs testing, and it's only green if every part passed.
+  screens:
+    needs: [rule, parts]
+    if: ${{ always() && needs.rule.outputs.skip != 'true' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 22
-          cache: npm
-      - run: npm ci
-      - run: npx playwright install --with-deps chromium webkit
-      - run: npm run test:screens
+      - name: Did every part pass?
+        env:
+          PARTS: ${{ needs.parts.result }}
+        run: |
+          echo "The screen tests: $PARTS"
+          [[ $PARTS == success ]]

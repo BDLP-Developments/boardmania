@@ -8,7 +8,7 @@ module.exports = defineConfig({
   fullyParallel: true,
   forbidOnly: Boolean(process.env.CI),
   retries: 0, // A test that only passes sometimes needs fixing.
-  workers: process.env.CI ? 2 : undefined,
+  workers: process.env.CI ? 2 : undefined, // The browsers and the app keep all four processors busy. With 4, each test takes twice as long.
   reporter: 'list',
   use: {
     actionTimeout: 8000,
@@ -27,6 +27,7 @@ module.exports = defineConfig({
     command: 'node e2e/serve.js',
     env: { PORT },
     url: `http://localhost:${PORT}`,
+    reuseExistingServer: Boolean(process.env.CI), // screens.yml starts it ahead of time.
     gracefulShutdown: { signal: 'SIGTERM', timeout: 5000 },
   },
 });
