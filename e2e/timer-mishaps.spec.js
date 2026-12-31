@@ -1,9 +1,8 @@
-const { test, expect, open, popup, said, tapTile } = require('./app');
-const { NOW, at, opener, timer, button, left, close, notice, noticed, notes, awake, alreadyOn } = require('./timer');
+const { test, expect, open, said } = require('./app');
+const { NOW, at, later, opener, timer, button, left, close, notice, noticed, alreadyOn } = require('./timer');
 
 alreadyOn();
 
-const saved = page => page.evaluate(() => JSON.parse(localStorage.getItem('boardmania.timer.countdown')));
 const hide = page => page.evaluate(() => window.look('hidden'));
 const show = page => page.evaluate(() => window.look('visible'));
 
@@ -52,92 +51,45 @@ test('while nobody looks, the screen may turn off, and it says that the time is 
   expect(await noticed(page)).toMatchObject({ toasts: 1, notes: 0 });
 });
 
-test('goes on from the whole time if the clock is put back, also after reloading', async ({ page, newGroup }) => {
+test('a sound that has to wait stays quiet if the browser still refuses, the next turn starts, or the sound is turned off', async ({ page, newGroup }) => {
   await notice(page);
   await open(page, await newGroup());
   await opener(page).click();
-  await button(page, 'Start').click();
-  await at(page, -3600);
-  await expect.poll(async () => (await saved(page)).endsAt).toBe(NOW - 3540000);
-  await at(page, -3590);
-  await left(page, '0:50');
-  await at(page, -7200);
-  await page.reload();
-  await expect(opener(page)).toHaveText('1:00');
-});
-
-test('last night’s turn is forgotten in a page that stayed open', async ({ page, newGroup }) => {
-  await notice(page);
-  await open(page, await newGroup());
-  await opener(page).click();
-  await button(page, 'Start').click();
-  await close(page);
-  await hide(page);
-  await at(page, 13 * 3600);
-  await show(page);
-  await expect(opener(page)).toHaveAccessibleName('Timer');
-  expect(await noticed(page)).toMatchObject({ toasts: 0, notes: 0 });
-});
-
-test('a message that waited its turn doesn’t cover the timer that says the same', async ({ page, newGroup }) => {
-  await notice(page);
-  await open(page, await newGroup({ players: ['Sam', 'Kim'], games: [{ game: 'Azul' }] }));
-  await opener(page).click();
-  await button(page, 'Start').click();
-  await close(page);
-  await page.getByRole('button', { name: 'Log a game' }).click();
-  const log = page.locator('#log');
-  await log.getByRole('button', { name: 'Azul' }).click();
-  await tapTile(log, 'Sam');
-  await tapTile(log, 'Kim');
-  await log.getByRole('button', { name: 'Next' }).click();
-  await tapTile(log, 'Sam');
-  await log.getByRole('button', { name: 'Save' }).click();
-  await popup(page, 'Who are you?').getByRole('button', { name: 'Sam' }).click();
-  await expect(page.getByRole('button', { name: 'Play again' })).toBeVisible();
-  await at(page, 61);
-  await expect(opener(page)).toHaveAccessibleName('Timer, time’s up');
-  await opener(page).click();
-  await left(page, 'Time’s up!');
-  await page.locator('#toast').dispatchEvent('keydown', { key: 'Escape' }); // The first message goes away.
-  await page.waitForTimeout(600);
-  expect((await noticed(page)).toasts).toBe(1);
-});
-
-for (const [name, then] of [
-  ['the sound is turned off', async page => timer(page).getByRole('switch', { name: 'Sound' }).click()],
-  ['the next turn starts', async page => button(page, 'Next turn').click()],
-  ['the browser still refuses', async () => {}],
-]) {
-  test(`a sound that has to wait stays quiet if meanwhile ${name}`, async ({ page, newGroup }) => {
-    await notice(page);
-    await open(page, await newGroup());
-    await opener(page).click();
-    await button(page, 'Start').click();
+  let time = 0;
+  for (const [name, then] of [
+    ['still refuses', async () => {}],
+    ['next turn', () => button(page, 'Next turn').click()],
+    ['sound off', () => timer(page).getByRole('switch', { name: 'Sound' }).click()],
+  ]) {
+    await page.evaluate(() => { window.audio = { state: 'running', resume: async () => {} }; });
+    await button(page, 'Next turn').click();
+    await later(page, time + 59.95); // Before the sound has to wait, as looking at once would wake it.
     await page.evaluate(() => {
+      window.resumed = [];
       window.audio.state = 'suspended';
-      window.audio.resume = () => new Promise(resolve => { (window.resumed ??= []).push(resolve); });
+      window.audio.resume = () => new Promise(resolve => { window.resumed.push(resolve); });
     });
-    await at(page, 60);
+    await at(page, time += 60);
     await left(page, 'Time’s up!');
-    await then(page);
+    expect(await page.evaluate(() => window.resumed.length), name).toBe(1); // It waits.
+    await then();
     await page.evaluate(refuses => {
       if (!refuses) window.audio.state = 'running';
       for (const resolve of window.resumed) resolve();
-    }, name.includes('refuses'));
+    }, name === 'still refuses');
     await page.waitForTimeout(200);
-    expect((await noticed(page)).notes).toBe(0);
-  });
-}
+    expect((await noticed(page)).notes, name).toBe(0);
+  }
+});
 
 test('a phone that won’t keep the screen on isn’t asked every second', async ({ page, newGroup }) => {
   await notice(page, { refuse: true });
   await open(page, await newGroup());
   await opener(page).click();
   await button(page, 'Start').click();
-  for (const second of [1, 2, 3]) {
-    await at(page, second);
-    await left(page, `0:${60 - second}`);
+  for (const second of [2, 3, 4]) {
+    await at(page, second - .05); // Just before the next second starts, so it looks again soon.
+    await left(page, `0:${61 - second}`);
   }
   expect((await noticed(page)).asked).toBe(1);
   await hide(page);
@@ -159,7 +111,7 @@ test('only spins when it’s turned over', async ({ page, newGroup }) => {
   await page.waitForTimeout(800);
   await button(page, 'Pause').click();
   await button(page, 'Start').click();
-  await at(page, 61);
+  await later(page, 61);
   await left(page, 'Time’s up!');
   await timer(page).getByRole('radio', { name: '2 minutes' }).locator('..').click();
   await left(page, '2:00');

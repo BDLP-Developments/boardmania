@@ -44,8 +44,14 @@ test('who’s here, the die, and logging what it chose', async ({ page, newGroup
   await expect(log.getByRole('checkbox', { name: 'Alex' })).not.toBeChecked();
 });
 
+/** Lets a phone ask for news ten times as often, so there's no waiting for it. How often it does has a test of its own. */
+const askSooner = page => page.addInitScript(() => {
+  const { setInterval } = window;
+  window.setInterval = (ask, ms) => setInterval(ask, ms / 10);
+});
+
 test('a vote from two phones, from start to result', async ({ page, phone, newGroup }) => {
-  test.slow(); // Phones ask for news every few seconds.
+  await askSooner(page);
   const group = await newGroup({ plays: GAMES, games: SHELF });
   await open(page, group);
   await page.getByRole('button', { name: 'Pick a game' }).click();
@@ -59,6 +65,7 @@ test('a vote from two phones, from start to result', async ({ page, phone, newGr
   await ballot.getByRole('group', { name: 'Azul' }).getByRole('radio', { name: 'Pass' }).click();
 
   const kim = await phone();
+  await askSooner(kim);
   await open(kim, group);
   await kim.getByRole('button', { name: /Vote on tonight’s game/ }).click();
   await kim.getByRole('group', { name: 'Azul' }).getByRole('radio', { name: 'Pass' }).click();
@@ -70,7 +77,7 @@ test('a vote from two phones, from start to result', async ({ page, phone, newGr
   await kim.getByRole('button', { name: /The vote is on.*1 vote so far\./ }).click();
   await expect(popup(kim, 'The vote is on')).toContainText('Kim voted.');
 
-  await expect(ballot).toContainText('Kim voted.', { timeout: 10000 });
+  await expect(ballot).toContainText('Kim voted.');
   await expect(ballot.getByRole('group', { name: 'Uno' }).getByRole('radio', { name: 'Want' })).toBeChecked(); // Still what they picked.
   await ballot.getByRole('button', { name: 'Send my vote' }).click();
   await popup(page, 'Who are you?').getByRole('button', { name: 'Sam' }).click();
@@ -81,7 +88,7 @@ test('a vote from two phones, from start to result', async ({ page, phone, newGr
   await ballot.getByRole('button', { name: 'Back' }).click();
   await waiting.getByRole('button', { name: 'Count the votes' }).click();
   await expect(popup(page, 'Uno')).toContainText('1 wanted it.');
-  await expect(popup(kim, 'Uno')).toContainText('1 wanted it.', { timeout: 10000 });
+  await expect(popup(kim, 'Uno')).toContainText('1 wanted it.');
   await popup(page, 'Uno').getByRole('button', { name: 'Log this game' }).click();
   await expect(popup(page, 'Who played Uno?').getByRole('checkbox', { name: 'Kim' })).toBeChecked();
 });
