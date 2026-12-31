@@ -128,3 +128,83 @@ const deploys = [
 for (const [name, runs, expected, more] of deploys) {
   test(name, t => assert.deepEqual(canSkipDeploy(t, runs, more), { status: 0, answer: expected }));
 }
+
+// Whether the deploy tests the screens again: .github/tested-before.sh, with a stand-in for GitHub's answers.
+// It runs in a copy of the repository, and `notes` are the runs that left a note about some code.
+function testedBefore(t, notes, { about = 'this code' } = {}) {
+  const folder = mkdtempSync(join(tmpdir(), 'tested-before-'));
+  t.after(() => rmSync(folder, { recursive: true }));
+  const git = (...args) => execFileSync('git', ['-c', 'user.name=Test', '-c', 'user.email=test@example.com', '-c', 'commit.gpgsign=false', ...args], { cwd: folder, encoding: 'utf8' }).trim();
+  git('init', '-q');
+  writeFileSync(join(folder, 'app.js'), 'the app');
+  git('add', '.');
+  git('commit', '-qm', 'a change');
+  const tree = about === 'this code' ? git('rev-parse', 'HEAD^{tree}') : 'f'.repeat(40);
+
+  const answers = join(folder, 'answers');
+  mkdirSync(answers);
+  const artifacts = [];
+  for (const [at, { fork = false, forkRun = fork, expired = false, event = 'pull_request', file = 'test.yml', jobs = { screens: 'success' }, without = [] }] of (notes ?? []).entries()) {
+    const answer = {
+      note: { name: `screens-passed-${tree}`, expired, workflow_run: { id: at + 1, repository_id: 7, head_repository_id: fork ? 8 : 7 } },
+      run: { event, path: `.github/workflows/${file}`, repository: { full_name: 'someone/boardmania' }, head_repository: { full_name: forkRun ? 'stranger/boardmania' : 'someone/boardmania' } },
+      jobs: jobs && Object.entries(jobs).map(([name, conclusion]) => ({ name, conclusion })),
+    };
+    for (const field of without) { // Such as "run.event": GitHub leaves it out.
+      const path = field.split('.');
+      const last = path.pop();
+      delete path.reduce((part, name) => part[name], answer)[last];
+    }
+    artifacts.push(answer.note);
+    writeFileSync(join(answers, `run-${at + 1}`), JSON.stringify(answer.run));
+    if (answer.jobs) writeFileSync(join(answers, `jobs-${at + 1}`), JSON.stringify({ jobs: answer.jobs }));
+  }
+  if (notes) writeFileSync(join(answers, `screens-passed-${tree}`), JSON.stringify({ artifacts }));
+  // Like gh, it leaves the --jq to jq. Without a note, GitHub answers with an empty list.
+  writeFileSync(join(folder, 'gh'), `#!/usr/bin/env bash
+case $2 in
+  *'/artifacts?name='*) name=\${2#*name=}; file=\${name%%&*}; ${notes ? '' : 'exit 1'}
+    [[ -f "${answers}/$file" ]] || { echo '{"artifacts":[]}' | jq -r "$4"; exit; } ;;
+  */jobs*) id=\${2%/jobs*}; file=jobs-\${id##*/} ;;
+  *) file=run-\${2##*/} ;;
+esac
+[[ -f "${answers}/$file" ]] || exit 1
+jq -r "$4" "${answers}/$file"
+`, { mode: 0o755 });
+  const { status, stdout } = spawnSync(resolve(__dirname, '../.github/tested-before.sh'), {
+    cwd: folder, encoding: 'utf8', env: { ...process.env, PATH: `${folder}:${process.env.PATH}`, GITHUB_REPOSITORY: 'someone/boardmania' },
+  });
+  return { status, answer: stdout.trim() };
+}
+
+const notes = [
+  ['leaves the screens out if exactly this code passed', [{}], 'true'],
+  ['tests the screens without a note', [], 'false'],
+  ['tests the screens if the note is about other code', [{}], 'false', { about: 'other code' }],
+  ['tests the screens if the note is from a copy of the repository', [{ fork: true }], 'false'],
+  ['tests the screens if only the run turns out to be from a copy', [{ forkRun: true }], 'false'],
+  ['tests the screens if the note is too old', [{ expired: true }], 'false'],
+  ['tests the screens if another workflow left the note', [{ file: 'other.yml' }], 'false'],
+  ['tests the screens if the note isn’t from a pull request', [{ event: 'push' }], 'false'],
+  ['tests the screens if they failed when the checks ran again', [{ jobs: { screens: 'failure' } }], 'false'],
+  ['tests the screens if they were skipped', [{ jobs: { screens: 'skipped' } }], 'false'],
+  ['tests the screens if only the other checks passed', [{ jobs: { checks: 'success', 'parts / webkit 1/4': 'success' } }], 'false'],
+  ['looks at the next note if the first is no good', [{ fork: true }, { jobs: null }, { jobs: { screens: 'failure' } }, {}], 'true'],
+  ['tests the screens if GitHub doesn’t list the notes', null, 'false'],
+  ['tests the screens if GitHub doesn’t say how they ended', [{ jobs: null }], 'false'],
+];
+
+for (const [name, found, expected, more] of notes) {
+  test(name, t => assert.deepEqual(testedBefore(t, found, more), { status: 0, answer: expected }));
+}
+
+for (const without of [
+  ['note.name'], ['note.expired'], ['note.workflow_run'], ['note.workflow_run.id'],
+  ['note.workflow_run.repository_id'], ['note.workflow_run.head_repository_id'], ['note.workflow_run.repository_id', 'note.workflow_run.head_repository_id'],
+  ['run.event'], ['run.path'], ['run.repository'], ['run.head_repository'], ['run.repository', 'run.head_repository'],
+  ['jobs.0.name'], ['jobs.0.conclusion'],
+]) {
+  test(`tests the screens if GitHub leaves out ${without.join(' and ')}`, t => {
+    assert.deepEqual(testedBefore(t, [{ without }]), { status: 0, answer: 'false' });
+  });
+}

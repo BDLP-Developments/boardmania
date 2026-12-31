@@ -81,7 +81,7 @@ Whoever wrote the code fixes what's found, and answers each comment with what ch
 
 If the title's type is `docs` or `chore`, `checks`, `screens` and the deploy are skipped, and GitHub counts that as green. That's only if every changed file is a Markdown file at the top, in `docs` or in `.github`: anything else is always tested.
 
-Every other merge to `main` goes live within minutes, after the tests have run once more. If something turns out wrong, repair it with a new pull request. Never put an older version back: that can bring replaced links back to life.
+Every other merge to `main` goes live within minutes, after the tests have run once more. The screen tests only do if something else was merged since they ran, or if that was more than a week ago. If something turns out wrong, repair it with a new pull request. Never put an older version back: that can bring replaced links back to life.
 
 ## Working with AI agents
 

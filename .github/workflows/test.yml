@@ -72,3 +72,23 @@ jobs:
         run: |
           echo "The screen tests: $PARTS"
           [[ $PARTS == success ]]
+      # A note for the deploy, which then doesn't test the screens of the same code again:
+      # .github/tested-before.sh looks for it. Without one, the deploy tests them itself.
+      - uses: actions/checkout@v7
+        continue-on-error: true
+        with:
+          persist-credentials: false
+      - id: note
+        continue-on-error: true
+        run: |
+          tree=$(git rev-parse 'HEAD^{tree}')
+          echo "$tree" > tested.txt
+          echo "tree=$tree" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v7
+        if: ${{ steps.note.outputs.tree != '' }}
+        continue-on-error: true
+        with:
+          name: screens-passed-${{ steps.note.outputs.tree }}
+          path: tested.txt
+          retention-days: 7
+          overwrite: true # When someone runs the checks again.
