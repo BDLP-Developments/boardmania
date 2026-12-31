@@ -143,12 +143,23 @@ function testedBefore(t, notes, { about = 'this code' } = {}) {
 
   const answers = join(folder, 'answers');
   mkdirSync(answers);
-  const artifacts = (notes ?? []).map(({ fork = false, expired = false }, at) => ({ expired, workflow_run: { id: at + 1, repository_id: 7, head_repository_id: fork ? 8 : 7 } }));
-  if (notes) writeFileSync(join(answers, `screens-passed-${tree}`), JSON.stringify({ artifacts }));
-  for (const [at, { event = 'pull_request', file = 'test.yml', jobs = { screens: 'success' } }] of (notes ?? []).entries()) {
-    writeFileSync(join(answers, `run-${at + 1}`), JSON.stringify({ event, path: `.github/workflows/${file}` }));
-    if (jobs) writeFileSync(join(answers, `jobs-${at + 1}`), JSON.stringify({ jobs: Object.entries(jobs).map(([name, conclusion]) => ({ name, conclusion })) }));
+  const artifacts = [];
+  for (const [at, { fork = false, forkRun = fork, expired = false, event = 'pull_request', file = 'test.yml', jobs = { screens: 'success' }, without = [] }] of (notes ?? []).entries()) {
+    const answer = {
+      note: { name: `screens-passed-${tree}`, expired, workflow_run: { id: at + 1, repository_id: 7, head_repository_id: fork ? 8 : 7 } },
+      run: { event, path: `.github/workflows/${file}`, repository: { full_name: 'someone/boardmania' }, head_repository: { full_name: forkRun ? 'stranger/boardmania' : 'someone/boardmania' } },
+      jobs: jobs && Object.entries(jobs).map(([name, conclusion]) => ({ name, conclusion })),
+    };
+    for (const field of without) { // Such as "run.event": GitHub leaves it out.
+      const path = field.split('.');
+      const last = path.pop();
+      delete path.reduce((part, name) => part[name], answer)[last];
+    }
+    artifacts.push(answer.note);
+    writeFileSync(join(answers, `run-${at + 1}`), JSON.stringify(answer.run));
+    if (answer.jobs) writeFileSync(join(answers, `jobs-${at + 1}`), JSON.stringify({ jobs: answer.jobs }));
   }
+  if (notes) writeFileSync(join(answers, `screens-passed-${tree}`), JSON.stringify({ artifacts }));
   // Like gh, it leaves the --jq to jq. Without a note, GitHub answers with an empty list.
   writeFileSync(join(folder, 'gh'), `#!/usr/bin/env bash
 case $2 in
@@ -171,6 +182,7 @@ const notes = [
   ['tests the screens without a note', [], 'false'],
   ['tests the screens if the note is about other code', [{}], 'false', { about: 'other code' }],
   ['tests the screens if the note is from a copy of the repository', [{ fork: true }], 'false'],
+  ['tests the screens if only the run turns out to be from a copy', [{ forkRun: true }], 'false'],
   ['tests the screens if the note is too old', [{ expired: true }], 'false'],
   ['tests the screens if another workflow left the note', [{ file: 'other.yml' }], 'false'],
   ['tests the screens if the note isn’t from a pull request', [{ event: 'push' }], 'false'],
@@ -184,4 +196,15 @@ const notes = [
 
 for (const [name, found, expected, more] of notes) {
   test(name, t => assert.deepEqual(testedBefore(t, found, more), { status: 0, answer: expected }));
+}
+
+for (const without of [
+  ['note.name'], ['note.expired'], ['note.workflow_run'], ['note.workflow_run.id'],
+  ['note.workflow_run.repository_id'], ['note.workflow_run.head_repository_id'], ['note.workflow_run.repository_id', 'note.workflow_run.head_repository_id'],
+  ['run.event'], ['run.path'], ['run.repository'], ['run.head_repository'], ['run.repository', 'run.head_repository'],
+  ['jobs.0.name'], ['jobs.0.conclusion'],
+]) {
+  test(`tests the screens if GitHub leaves out ${without.join(' and ')}`, t => {
+    assert.deepEqual(testedBefore(t, [{ without }]), { status: 0, answer: 'false' });
+  });
 }
