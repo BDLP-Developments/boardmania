@@ -20,7 +20,7 @@ Needs Node.js 22.19 or newer. Run `npm ci` first.
 | `npm test` | Builds the page, then tests the rules and the API |
 | `node --test test/stats.test.js` | Runs one file. `test/server.test.js` needs `npm run build` first. |
 | `npx playwright install chromium webkit` | Gets the browsers for the screen tests, once |
-| `npm run test:screens` | Builds the page, then tests the screens: all in WebKit, and the ones tagged `@both` or `@chromium` in Chromium |
+| `npm run test:screens` | Builds the page, then tests the screens: in WebKit, the ones tagged `@both` in Chromium as well, and the ones tagged `@chromium` only there |
 | `npm run test:screens -- --project webkit -g "vote"` | Runs the matching screen tests in one browser |
 
 Pull requests run `check`, `test` and `test:screens`. Run all three before opening one. There's no linter or formatter, so match the code around yours.
