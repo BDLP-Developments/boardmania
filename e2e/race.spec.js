@@ -2,7 +2,7 @@ const { test, expect, GAMES, open, popup, said } = require('./app');
 
 const race = page => page.getByRole('listitem').filter({ hasText: /wins? in/ });
 
-test('filtering the race by date, type and game', async ({ page, newGroup }) => {
+test('filtering the race by date, type and game', { tag: '@both' }, async ({ page, newGroup }) => {
   await open(page, await newGroup({ plays: GAMES }));
   await expect(race(page)).toContainText(['Sam3 wins in 5 games', 'Kim2 wins in 4 games', 'Alex1 win in 4 games']);
   await expect(page.getByText('5 games played. Azul hits the table most, 2 times so far.')).toBeVisible();
@@ -38,7 +38,7 @@ test('a long race and many game nights unfold', async ({ page, newGroup }) => {
   await expect(page.getByRole('heading', { level: 3 })).toHaveCount(10);
 });
 
-test('racing in seasons, with a trophy for the last one', async ({ page, newGroup }) => {
+test('racing in seasons, with a trophy for the last one', { tag: '@both' }, async ({ page, newGroup }) => {
   const autumn = Array.from({ length: 5 }, (_, index) => ({ game: 'Chess', date: `2025-09-0${index + 1}`, players: ['Sam', 'Kim'], winners: [index ? 'Kim' : 'Sam'] }));
   const group = await newGroup({ plays: [...autumn, ...GAMES] });
   await open(page, group);
@@ -127,7 +127,7 @@ const canShare = (page, pictures) => page.addInitScript(pictures => {
 
 const lastShared = page => page.evaluate(() => window.shared.at(-1) ?? null);
 
-test('Sharing the recap as a picture', async ({ page, newGroup }, testInfo) => {
+test('Sharing the recap as a picture', { tag: '@both' }, async ({ page, newGroup }, testInfo) => {
   const name = 'The Extremely Long Named Thursday Evening Board Game Society';
   const group = await newGroup({ name, plays: [...GAMES, { game: 'Codenames', date: '2025-12-30', players: ['Kim', 'Alex', 'Sam', 'Jo'], team: 'won', note: 'Everyone guessed the last word together, which never happens.' }] });
   await canShare(page, true);

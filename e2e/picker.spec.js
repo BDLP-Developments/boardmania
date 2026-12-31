@@ -50,7 +50,7 @@ const askSooner = page => page.addInitScript(() => {
   window.setInterval = (ask, ms) => setInterval(ask, ms / 10);
 });
 
-test('a vote from two phones, from start to result', async ({ page, phone, newGroup }) => {
+test('a vote from two phones, from start to result', { tag: '@both' }, async ({ page, phone, newGroup }) => {
   await askSooner(page);
   const group = await newGroup({ plays: GAMES, games: SHELF });
   await open(page, group);

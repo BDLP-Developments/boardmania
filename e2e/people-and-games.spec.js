@@ -431,7 +431,7 @@ test('average turns and the ranking for a game, with a link to just watch', asyn
 test.describe('on a computer with a mouse', () => {
   test.use({ viewport: { width: 1280, height: 844 }, hasTouch: false });
 
-  test('the ranking opens with its game in sight, and the header covers nothing', async ({ page, newGroup }) => {
+  test('the ranking opens with its game in sight, and the header covers nothing', { tag: '@chromium' }, async ({ page, newGroup }) => {
     const names = ['Azul', 'Catan', 'Everdell', 'Pandemic', 'Root', 'Terraforming Mars', 'Ticket to Ride', 'Wingspan'];
     await open(page, await newGroup({ plays: names.map(game => ({ ...TIMED[0], game })) }));
     await page.getByRole('button', { name: 'Games', exact: true }).click();

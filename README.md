@@ -35,7 +35,7 @@ npx playwright install chromium webkit
 npm run test:screens
 ```
 
-Add `-- --project chromium` for one browser, or `-- -g "vote"` for the tests with that word in their name. They start the app with an empty database, find things by their words and labels, and fail on any error in the browser’s console. They don’t replace a look on a real iPhone, where photos and the keyboard behave differently.
+Most run in WebKit, the browser of the iPhone, and the ones tagged `@both` in Chromium as well. Add `-- --project webkit` for one browser, or `-- -g "vote"` for the tests with that word in their name. They start the app with an empty database, find things by their words and labels, and fail on any error in the browser’s console. They don’t replace a look on a real iPhone, where photos and the keyboard behave differently.
 
 ## How it runs
 

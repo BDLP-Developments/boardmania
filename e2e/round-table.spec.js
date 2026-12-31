@@ -122,7 +122,7 @@ test('a game from setting the table to logging it with the times, whatever goes 
   expect(play).toMatchObject({ game: 'Azul', players: ['Sam', 'Alex', 'Zed'], times: [{ ms: 30000, turns: 1 }, { ms: 20000, turns: 1 }, { ms: 65000, turns: 1 }] });
 });
 
-test('a piece moves to another seat by dragging, with the keys or in the list, and the turn stays', async ({ page, newGroup }) => {
+test('a piece moves to another seat by dragging, with the keys or in the list, and the turn stays', { tag: '@both' }, async ({ page, newGroup }) => {
   await setTable(page, await newGroup({ plays: GAMES }));
   await heading(page, 'Azul');
   const middle = async name => {

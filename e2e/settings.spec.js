@@ -49,7 +49,7 @@ for (const [device, own, other, name, opposite] of [['light', LIGHT, DARK, 'Dark
   });
 }
 
-test('the colors are there before the page is drawn', async ({ page }) => {
+test('the colors are there before the page is drawn', { tag: '@both' }, async ({ page }) => {
   await page.emulateMedia({ colorScheme: 'light' });
   await page.goto('/');
   await page.evaluate(() => localStorage.setItem('boardmania.theme.choice', 'dark'));

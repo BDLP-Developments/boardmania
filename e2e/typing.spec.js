@@ -1,6 +1,6 @@
 const { test, expect, GAMES, open, friendChangesHalfway, popup, tapTile } = require('./app');
 
-test('what someone types stays when a friend’s change arrives halfway', async ({ page, newGroup }) => {
+test('what someone types stays when a friend’s change arrives halfway', { tag: '@both' }, async ({ page, newGroup }) => {
   const group = await newGroup({ plays: GAMES });
   await open(page, group);
   let changes = 0;
@@ -41,7 +41,7 @@ test('what someone types stays when a friend’s change arrives halfway', async 
   await type(page.getByLabel('Add someone'), 'Robin', () => page.getByRole('button', { name: 'Log this game' }).click());
 });
 
-test('a note stays when a photo turns out halfway not to open', async ({ page, newGroup }) => {
+test('a note stays when a photo turns out halfway not to open', { tag: '@both' }, async ({ page, newGroup }) => {
   await open(page, await newGroup({ plays: GAMES }));
   await page.getByRole('button', { name: 'Log a game' }).click();
   await page.getByLabel('Something else').fill('Chess');
@@ -63,7 +63,7 @@ test('a note stays when a photo turns out halfway not to open', async ({ page, n
   await expect(page.getByLabel('What happened?')).toHaveValue('Windy.');
 });
 
-test('what someone types stays when they’re just back and an answer from before arrives halfway', async ({ page, newGroup }) => {
+test('what someone types stays when they’re just back and an answer from before arrives halfway', { tag: '@both' }, async ({ page, newGroup }) => {
   const group = await newGroup({ plays: GAMES });
   await open(page, group);
   const outOfSight = hidden => page.evaluate(now => { Object.defineProperty(document, 'hidden', { configurable: true, value: now }); }, hidden);
