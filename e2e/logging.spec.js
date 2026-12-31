@@ -131,7 +131,10 @@ test('scores and a note, with the winner needing the best score', async ({ page,
 });
 
 test('a close finish is called out, unless the win changed something bigger, and its page always says so', async ({ page, phone, newGroup }) => {
-  const group = await newGroup({ plays: [{ game: 'Azul', date: '2025-12-01', players: ['Alex', 'Sam'], winners: ['Alex'], scores: [80, 60], by: 'Sam' }] });
+  const group = await newGroup({
+    games: [{ game: 'Golf', lowestWins: true }],
+    plays: [{ game: 'Azul', date: '2025-12-01', players: ['Alex', 'Sam'], winners: ['Alex'], scores: [80, 60], by: 'Sam' }],
+  });
   await open(page, group);
   const log = async (game, points) => {
     await upToWinner(page, game, Object.keys(points));
@@ -140,15 +143,15 @@ test('a close finish is called out, unless the win changed something bigger, and
     for (const [name, score] of Object.entries(points)) await page.getByRole('group', { name: 'Scores' }).getByLabel(name).fill(score);
     await save(page);
   };
-  await log('Chess', { Alex: '1.3', Sam: '2.3' });
+  await log('Golf', { Alex: '2.3', Sam: '1.3' });
   await notNow(page);
-  await said(page, 'Sam wins Chess by a single point!');
+  await said(page, 'Sam wins Golf by a single point!');
   await log('Azul', { Alex: '70', Sam: '71' });
   await said(page, 'Sam wins Azul and takes the title from Alex!');
 
   const watcher = await phone();
   await open(watcher, group.viewKey);
-  for (const game of ['Chess', 'Azul']) {
+  for (const game of ['Golf', 'Azul']) {
     await watcher.getByRole('button', { name: new RegExp(`^${game}`) }).first().click();
     await expect(popup(watcher, game).locator('#play-date')).toHaveText('Today · Won by a single point');
     await watcher.keyboard.press('Escape');
