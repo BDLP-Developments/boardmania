@@ -36,7 +36,7 @@ test('taps on the ballot land on the buttons themselves', async ({ page, newGrou
 });
 
 test('taps on the tiles in Log a game land on the buttons themselves', async ({ page, newGroup }) => {
-  await open(page, await newGroup({ plays: GAMES }));
+  await open(page, await newGroup({ games: [{ game: 'Azul', owners: ['Sam'] }], plays: GAMES }));
   await page.getByRole('button', { name: 'Log a game' }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Azul' }).click();
   await page.getByRole('button', { name: 'Next', exact: true }).click();

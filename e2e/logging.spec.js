@@ -199,7 +199,7 @@ test('losing the connection while saving leaves exactly one game', { tag: '@both
 });
 
 test('opening a logged game, changing it, and removing it', { tag: '@both' }, async ({ page, newGroup }) => {
-  const group = await newGroup({ plays: GAMES });
+  const group = await newGroup({ games: [{ game: 'Uno', owners: ['Sam'] }], plays: GAMES });
   await open(page, group);
   await page.getByRole('button', { name: /^Uno.*Sam beat Alex/ }).click();
   const play = popup(page, 'Uno');
