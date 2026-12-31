@@ -165,24 +165,29 @@ test('quick taps on the ballot all count', async ({ page, newGroup }) => {
 
 test('asks for news often while it matters, and rarely otherwise', async ({ page, newGroup }) => {
   const group = await newGroup({ plays: GAMES });
-  await page.clock.install({ time: new Date('2025-12-30T20:00:00+01:00') });
+  // The page asks from setInterval. Here the test makes those calls, each once the one before is done. While the page is
+  // busy with an answer it skips a turn, so with a real clock it would depend on how quick the machine is.
+  await page.addInitScript(() => {
+    const regular = [];
+    let passed = 0;
+    window.setInterval = (run, ms) => regular.push({ run, ms });
+    window.nextSecond = async () => {
+      passed += 1000;
+      for (const { run, ms } of regular) if (passed % ms === 0) await run();
+    };
+  });
   await open(page, group);
   let asked = [];
-  let waiting = 0;
   page.on('request', request => {
-    if (!request.url().includes('/api/')) return;
-    asked.push(new URL(request.url()).pathname.replace(/.*[0-9a-f]{48}/, ''));
-    waiting++;
+    if (request.url().includes('/api/')) asked.push(new URL(request.url()).pathname.replace(/.*[0-9a-f]{48}/, ''));
   });
-  page.on('requestfinished', request => { if (request.url().includes('/api/')) waiting--; });
+  const second = () => page.evaluate(() => window.nextSecond());
   const during = async seconds => {
+    // It may still be busy with what a tap asked for, so count from the first time it asks by itself.
     asked = [];
-    for (let second = 0; second < seconds; second += 4) {
-      await page.clock.runFor(4000);
-      await page.waitForTimeout(50); // Its own clock stands still, so this only lets the request leave and the answer arrive.
-      await expect.poll(() => waiting).toBe(0);
-      await page.waitForTimeout(50);
-    }
+    await expect(async () => { await second(); expect(asked).not.toEqual([]); }).toPass({ intervals: [0], timeout: 8000 });
+    asked = [];
+    for (let at = 0; at < seconds; at++) await second();
     return asked;
   };
   expect(await during(32)).toEqual(['/vote', '/vote']); // Every 16 seconds, for a vote a friend may start.

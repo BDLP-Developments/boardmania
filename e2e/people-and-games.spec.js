@@ -237,7 +237,9 @@ test('adding a game, giving it stars, and editing it', async ({ page, newGroup }
 test('two quick taps on the stars, on a slow connection', async ({ page, newGroup }) => {
   const group = await newGroup({ games: [{ game: 'Uno', owners: ['Sam'] }], plays: GAMES });
   await open(page, group);
-  await page.route('**/rating', async route => { await new Promise(done => { setTimeout(done, 400); }); await route.continue(); });
+  let goOn;
+  const slow = new Promise(done => { goOn = done; });
+  await page.route('**/rating', async route => { await slow; await route.continue(); });
   await page.getByRole('button', { name: 'Inventory', exact: true }).click();
   await popup(page, 'Inventory').getByRole('button', { name: /Uno/ }).click();
   const uno = popup(page, 'Uno');
@@ -245,6 +247,7 @@ test('two quick taps on the stars, on a slow connection', async ({ page, newGrou
   await popup(page, 'Who are you?').getByRole('button', { name: 'Kim' }).click();
   await expect(uno.getByRole('button', { name: '5 stars' })).toBeDisabled();
   await uno.getByRole('button', { name: '5 stars' }).click({ force: true });
+  goOn();
   await expect(uno).toContainText('2.0 stars from 1 player');
   expect((await group.read()).ratings).toEqual([{ game: 'uno', player: 'kim', stars: 2 }]);
 });
