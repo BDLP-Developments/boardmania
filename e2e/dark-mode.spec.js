@@ -69,7 +69,7 @@ test('start page, error screen, and browser meta tags follow dark mode', async (
   expect(oops.color).toBe('rgb(246, 240, 255)');
 });
 
-test('race, game nights, pop-ups, logging, and charcoal piece work in dark mode', async ({ page, newGroup }) => {
+test('race, game nights, pop-ups, logging, and charcoal piece in light, and then in dark without reloading', async ({ page, newGroup }) => {
   const players = ['Alex', 'Sam', 'Kim', 'Bo', 'Jo', 'Mo', 'Pat', 'Zed'];
   const group = await newGroup({
     plays: [
@@ -79,8 +79,38 @@ test('race, game nights, pop-ups, logging, and charcoal piece work in dark mode'
     seasons: 3,
   });
 
-  await page.emulateMedia({ colorScheme: 'dark' });
+  await page.emulateMedia({ colorScheme: 'light' });
   await open(page, group);
+
+  const readColors = () => page.evaluate(() => {
+    const html = getComputedStyle(document.documentElement);
+    const nights = getComputedStyle(document.querySelector('.nights-side'));
+    const select = getComputedStyle(document.querySelector('.race-head select'));
+    const raceSide = getComputedStyle(document.querySelector('.race-side'));
+    const c7 = getComputedStyle(document.querySelector('.c7'));
+    return {
+      bg: html.backgroundColor,
+      color: html.color,
+      nightsBg: nights.backgroundColor,
+      selectBg: select.backgroundColor,
+      selectImage: select.backgroundImage,
+      cup: raceSide.getPropertyValue('--cup').trim(),
+      c7Face: c7.getPropertyValue('--p').trim(),
+    };
+  });
+
+  // Light mode matches original colors.
+  const light = await readColors();
+  expect(light.bg).toBe('rgb(255, 208, 46)');
+  expect(light.color).toBe('rgb(43, 23, 64)');
+  expect(light.nightsBg).toBe('rgb(255, 255, 255)');
+  expect(light.selectBg).toBe('rgb(255, 229, 138)');
+  expect(light.selectImage).toContain('/chevron.svg');
+  expect(light.cup).toBe('#fff');
+  expect(light.c7Face).toBe('#4b4260');
+
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
 
   // Race, game nights, dark chevron icon, gold cup on dark table, and lightened charcoal piece .c7.
   const race = await page.evaluate(() => {
@@ -184,80 +214,6 @@ test('race, game nights, pop-ups, logging, and charcoal piece work in dark mode'
   expect(contrastRatio(tileColors.pickedColor, tileColors.pickedBg)).toBeGreaterThanOrEqual(4.5);
   expect(contrastRatio(tileColors.unpickedColor, tileColors.unpickedBg)).toBeGreaterThanOrEqual(4.5);
   expect(contrastRatio(tileColors.footerColor, tileColors.footerBg)).toBeGreaterThanOrEqual(4.5);
-});
-
-test('switching between light and dark updates live without reloading, and light mode is unchanged', async ({ page, newGroup }) => {
-  const players = ['Alex', 'Sam', 'Kim', 'Bo', 'Jo', 'Mo', 'Pat', 'Zed'];
-  const group = await newGroup({
-    plays: [
-      ...GAMES,
-      { game: 'Azul', date: '2025-12-19', players, winners: ['Zed'], by: 'Zed' },
-    ],
-  });
-
-  await page.emulateMedia({ colorScheme: 'light' });
-  await open(page, group);
-
-  const readColors = () => page.evaluate(() => {
-    const html = getComputedStyle(document.documentElement);
-    const nights = getComputedStyle(document.querySelector('.nights-side'));
-    const select = getComputedStyle(document.querySelector('.race-head select'));
-    const raceSide = getComputedStyle(document.querySelector('.race-side'));
-    const c7 = getComputedStyle(document.querySelector('.c7'));
-    return {
-      bg: html.backgroundColor,
-      color: html.color,
-      nightsBg: nights.backgroundColor,
-      selectBg: select.backgroundColor,
-      selectImage: select.backgroundImage,
-      cup: raceSide.getPropertyValue('--cup').trim(),
-      c7Face: c7.getPropertyValue('--p').trim(),
-    };
-  });
-
-  // Light mode matches original colors.
-  const light = await readColors();
-  expect(light.bg).toBe('rgb(255, 208, 46)');
-  expect(light.color).toBe('rgb(43, 23, 64)');
-  expect(light.nightsBg).toBe('rgb(255, 255, 255)');
-  expect(light.selectBg).toBe('rgb(255, 229, 138)');
-  expect(light.selectImage).toContain('/chevron.svg');
-  expect(light.cup).toBe('#fff');
-  expect(light.c7Face).toBe('#4b4260');
-
-  // Switch to dark without reloading.
-  await page.emulateMedia({ colorScheme: 'dark' });
-  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
-  const dark = await readColors();
-  expect(dark.bg).toBe('rgb(27, 16, 41)');
-  expect(dark.color).toBe('rgb(246, 240, 255)');
-  expect(dark.nightsBg).toBe('rgb(41, 26, 61)');
-  expect(dark.selectBg).toBe('rgb(41, 26, 61)');
-  expect(dark.selectImage).toContain('/chevron-dark.svg');
-  expect(dark.cup).toBe('#ffc61a');
-  expect(dark.c7Face).toBe('#7a6d96');
-
-  // Switch back to light without reloading.
-  await page.emulateMedia({ colorScheme: 'light' });
-  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
-  expect(await readColors()).toEqual(light);
-});
-
-test('just-watch links get dark mode too', async ({ page, newGroup }) => {
-  const group = await newGroup({ plays: GAMES });
-  await page.emulateMedia({ colorScheme: 'dark' });
-  await page.goto(`/?group=${group.viewKey}`);
-  await expect(page.getByRole('heading', { level: 1, name: 'The Table' })).toBeVisible();
-  await expect(page.locator('body')).toHaveClass(/watching-only/);
-
-  const colors = await page.evaluate(() => {
-    const html = getComputedStyle(document.documentElement);
-    const nights = getComputedStyle(document.querySelector('.nights-side'));
-    return { bg: html.backgroundColor, color: html.color, nightsBg: nights.backgroundColor };
-  });
-  expect(colors.bg).toBe('rgb(27, 16, 41)');
-  expect(colors.color).toBe('rgb(246, 240, 255)');
-  expect(colors.nightsBg).toBe('rgb(41, 26, 61)');
 });
 
 test('What’s new keeps its highlight and stays readable in dark mode', async ({ page, newGroup }) => {

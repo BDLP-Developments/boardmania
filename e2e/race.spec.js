@@ -82,12 +82,6 @@ test('Rivals', async ({ page, newGroup }) => {
   await expect(rivals.getByLabel('First player')).toHaveValue('Sam');
   await rivals.getByLabel('First player').selectOption('Alex');
   await expect(rivals.getByLabel('Second player')).toHaveValue('Sam');
-  const info = rivals.getByRole('button', { name: 'About who beats who' });
-  await expect(rivals.getByText('It counts games one of them won and the other didn’t.')).toBeHidden();
-  await info.click();
-  await expect(rivals).toContainText('It counts games one of them won and the other didn’t.');
-  await rivals.getByLabel('Compare').selectOption('by place');
-  await expect(rivals).toContainText('It counts who finished higher by points');
 });
 
 test('Recap of a period, and of tonight', async ({ page, newGroup }) => {

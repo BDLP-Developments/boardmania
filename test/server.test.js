@@ -1039,7 +1039,10 @@ test('a group votes on a game, and nobody sees how it is going before they voted
   await cast(vote.id, 'Kim', ['pass', 'want', 'ok'], kim);
   await cast(vote.id, 'kim', ['ok', 'pass', 'want'], kim);
   await request(`${group}/rename-game`, 'POST', { from: 'Azul', to: 'Azul Mini' }); // It isn't on the list, so nothing changes.
-  assert.equal((await request(`/api/groups/${viewKey}/ballot`, 'PUT', { vote: vote.id, name: 'Lee', marks: ['ok', 'ok', 'ok'] }, kim)).status, 403);
+  for (const [path, method, body] of [
+    ['start-vote', 'POST', { games: ['Go', 'Chess'] }], ['ballot', 'PUT', { vote: vote.id, name: 'Lee', marks: ['ok', 'ok', 'ok'] }],
+    ['count-votes', 'POST', { vote: vote.id }], ['end-vote', 'POST', { vote: vote.id }],
+  ]) assert.equal((await request(`/api/groups/${viewKey}/${path}`, method, body, kim)).status, 403, path);
   assert.equal((await request(`/api/groups/${viewKey}`)).data.vote.tally, undefined);
   const { data: counted } = await count(vote.id);
   assert.deepEqual([counted.vote.winner, counted.vote.rolled, counted.vote.voters], [0, false, ['kim', 'Sam']]);

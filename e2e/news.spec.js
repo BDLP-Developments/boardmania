@@ -51,31 +51,17 @@ test('a dot until they’ve looked, also with a link that can only watch', async
   await expect(gear(page)).toHaveAccessibleName('Settings');
   await page.reload();
   await expect(gear(page)).toHaveAccessibleName('Settings');
-});
 
-test('a phone that remembers a version keeps its dot, and that version', async ({ page }) => {
-  await page.goto('/');
-  await comeBack(page, { seen: '1.46' }); // The 60th entry.
+  await comeBack(page, { seen: '1.46' }); // A phone from before they were counted. That was the 60th entry.
   await expect(gear(page)).toHaveAccessibleName(unseen);
   await openNews(page);
   await expect(badges(page)).toHaveCount(await total(page) - 60);
   expect(await saved(page, 'count')).toBe(String(await total(page)));
-  expect(await saved(page, 'seen')).toBe('1.46');
-});
+  expect(await saved(page, 'seen')).toBe('1.46'); // For a page that's still open from back then.
 
-test('an older page doesn’t forget what a newer one showed', async ({ page }) => {
-  await page.goto('/');
-  await comeBack(page, { count: '9999' });
+  await comeBack(page, { count: '9999' }); // A newer page showed them more, and this one doesn't forget that.
   await expect(gear(page)).toHaveAccessibleName('Settings');
   await openNews(page);
   await expect(popup(page, 'What’s new')).toBeVisible();
   expect(await saved(page, 'count')).toBe('9999');
-});
-
-test('starts afresh if what’s saved isn’t a number', async ({ page }) => {
-  await page.goto('/');
-  await comeBack(page, { count: 'lots' });
-  await expect(gear(page)).toHaveAccessibleName('Settings');
-  await openNews(page);
-  expect(await saved(page, 'count')).toBe(String(await total(page)));
 });

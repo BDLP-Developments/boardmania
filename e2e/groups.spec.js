@@ -125,31 +125,31 @@ async function scan(page, ignore) {
   return jsQR(Uint8ClampedArray.from(Buffer.from(pixels, 'base64')), width, height, { inversionAttempts: 'dontInvert' })?.data;
 }
 
-for (const colorScheme of ['light', 'dark']) {
-  for (const [width, height] of [[320, 568], [390, 844], [1280, 800]]) {
-    test(`scanning the code opens the link that’s chosen, ${width} wide and ${colorScheme}`, async ({ page, newGroup, baseURL, ignore }) => {
-      const group = await newGroup();
-      await page.setViewportSize({ width, height });
-      await page.emulateMedia({ colorScheme });
-      await open(page, group);
-      await page.getByRole('button', { name: 'Invite friends' }).click();
-      const invite = popup(page, 'Invite friends');
-      await expect(invite.getByRole('img', { name: 'Code for the play-along link' })).toBeVisible();
-      expect(await scan(page, ignore)).toBe(`${baseURL}/?group=${group.id}`);
+// The smallest screen in light, and the widest in dark: the code's size comes from the width, and it's dark on white in both.
+for (const [width, height, colorScheme] of [[320, 568, 'light'], [1280, 800, 'dark']]) {
+  test(`scanning the code opens the link that’s chosen, ${width} wide and ${colorScheme}`, async ({ page, newGroup, baseURL, ignore }) => {
+    const group = await newGroup();
+    await page.setViewportSize({ width, height });
+    await page.emulateMedia({ colorScheme });
+    await open(page, group);
+    await page.getByRole('button', { name: 'Invite friends' }).click();
+    const invite = popup(page, 'Invite friends');
+    await expect(invite.getByRole('img', { name: 'Code for the play-along link' })).toBeVisible();
+    expect(await scan(page, ignore)).toBe(`${baseURL}/?group=${group.id}`);
+    if (width === 1280) return; // The other links are drawn the same way.
 
-      await invite.getByRole('radio', { name: 'Just watch' }).click();
-      await expect(invite.getByRole('img', { name: 'Code for the just-watch link' })).toBeVisible();
-      expect(await scan(page, ignore)).toBe(`${baseURL}/?group=${group.viewKey}`);
+    await invite.getByRole('radio', { name: 'Just watch' }).click();
+    await expect(invite.getByRole('img', { name: 'Code for the just-watch link' })).toBeVisible();
+    expect(await scan(page, ignore)).toBe(`${baseURL}/?group=${group.viewKey}`);
 
-      await invite.getByRole('radio', { name: 'Play along' }).click();
-      await invite.getByRole('button', { name: 'Replace a leaked link' }).click();
-      await page.getByRole('button', { name: 'Yes, make a new link' }).click();
-      await said(page, 'Here’s the new link. The old one is gone.');
-      const link = await invite.getByLabel('Group link').inputValue();
-      expect(link).not.toContain(group.id);
-      expect(await scan(page, ignore)).toBe(link);
-    });
-  }
+    await invite.getByRole('radio', { name: 'Play along' }).click();
+    await invite.getByRole('button', { name: 'Replace a leaked link' }).click();
+    await page.getByRole('button', { name: 'Yes, make a new link' }).click();
+    await said(page, 'Here’s the new link. The old one is gone.');
+    const link = await invite.getByLabel('Group link').inputValue();
+    expect(link).not.toContain(group.id);
+    expect(await scan(page, ignore)).toBe(link);
+  });
 }
 
 test('someone who’s watching only gets the code for watching', async ({ page, phone, newGroup, baseURL, ignore }) => {
@@ -180,7 +180,8 @@ test('replacing a link when the connection drops halfway', async ({ page, newGro
 });
 
 test('a just-watch link shows everything and offers no way to change it', async ({ page, newGroup }) => {
-  const group = await newGroup({ plays: GAMES });
+  const rival = { game: 'Chess', date: '2025-10-03', players: ['Alex', 'Kim'], winners: ['Alex'] };
+  const group = await newGroup({ plays: [...GAMES, rival, rival, rival] });
   await open(page, group.viewKey);
   await expect(page.getByText('You’re watching. This link can’t change anything.')).toBeVisible();
   for (const name of ['Log a game', 'Change the group’s name']) await expect(page.getByRole('button', { name })).toBeHidden();
@@ -198,6 +199,12 @@ test('a just-watch link shows everything and offers no way to change it', async 
   await expect(popup(page, 'Sam')).toContainText('3 wins in 5 games, all time');
   await expect(popup(page, 'Sam').getByRole('button', { name: 'Edit', exact: true })).toBeHidden();
   await expect(popup(page, 'Sam').getByRole('button', { name: 'Edit this player' })).toBeDisabled();
+  await expect(popup(page, 'Sam').locator('#player-nemesis')).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await popup(page, 'Players').getByRole('button', { name: /^Kim/ }).click();
+  await popup(page, 'Kim').getByRole('button', { name: 'Alex' }).click(); // Kim's nemesis.
+  await expect(popup(page, 'Rivals').locator('#duel-score')).toHaveText('4 – 1');
+  await page.keyboard.press('Escape');
   await page.keyboard.press('Escape');
   await page.keyboard.press('Escape');
 
@@ -205,6 +212,8 @@ test('a just-watch link shows everything and offers no way to change it', async 
   await expect(page.getByRole('button', { name: 'Add a game' })).toBeHidden();
   await popup(page, 'Games').getByRole('button', { name: /Azul/ }).click();
   await expect(popup(page, 'Azul')).toContainText('Kim is the champion');
+  await popup(page, 'Azul').getByRole('button', { name: 'About the champion' }).click();
+  await expect(popup(page, 'Azul').locator('#champion-rule')).toBeVisible();
   await expect(popup(page, 'Azul')).toContainText('Nobody has rated it yet');
   await expect(popup(page, 'Azul').getByRole('button', { name: '3 stars' })).toBeHidden();
   await page.keyboard.press('Escape');
@@ -216,13 +225,4 @@ test('a just-watch link shows everything and offers no way to change it', async 
   await page.getByRole('button', { name: 'Close' }).click();
   await page.getByRole('link', { name: 'Boardmania, your groups' }).click();
   await expect(page.getByRole('link', { name: 'The Table' })).toContainText('Just watching');
-});
-
-test('catches up with friends when someone comes back to the page', async ({ page, newGroup }) => {
-  const group = await newGroup({ plays: GAMES });
-  await open(page, group);
-  await group.send('POST', 'plays', { game: 'Chess', date: '2025-12-30', players: ['Kim', 'Alex'], winners: ['Kim'], by: 'Kim' });
-  await page.evaluate(() => window.dispatchEvent(new Event('online')));
-  await expect(page.getByRole('button', { name: /^Chess/ })).toContainText('Kim beat Alex');
-  await expect(page.getByRole('button', { name: /^Alex/ })).toContainText('1 win in 5 games');
 });

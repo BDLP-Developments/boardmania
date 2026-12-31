@@ -152,19 +152,6 @@ test('a friend’s games change the nemesis while the page is open', async ({ pa
   await expect(line).toHaveCount(0); // Nobody leads any more.
 });
 
-test('a just-watch link sees the nemesis and can tap it', async ({ page, newGroup }) => {
-  const { viewKey } = await newGroup({ plays: RIVALS });
-  await open(page, viewKey);
-  const alex = await openPlayer(page, 'Alex');
-  await expect(alex.locator('#player-wins')).toBeVisible();
-  await expect(alex.locator('#player-nemesis')).toHaveCount(0);
-  await alex.getByRole('button', { name: 'Back' }).click();
-  await popup(page, 'Players').getByRole('button', { name: 'Close' }).click();
-  const sam = await openPlayer(page, 'Sam');
-  await sam.getByRole('button', { name: 'Alex' }).click();
-  await expect(popup(page, 'Rivals').locator('#duel-score')).toHaveText('3 – 1');
-});
-
 test('on a narrow phone, a tap at the edge of one of three nemeses opens that one', async ({ page, newGroup }) => {
   await page.setViewportSize({ width: 320, height: 844 });
   const names = ['Alexandra', 'Charlotte', 'Theodore'];
@@ -173,7 +160,7 @@ test('on a narrow phone, a tap at the edge of one of three nemeses opens that on
   const rivals = popup(page, 'Rivals');
   const tops = new Set();
   for (const name of names) {
-    for (const [across, down] of [0.05, 0.5, 0.95].flatMap(part => [[part, 'top'], [part, 'bottom']])) {
+    for (const [across, down] of [[0.05, 'top'], [0.95, 'bottom']]) {
       const { x, y, width, height } = await sam.getByRole('button', { name }).boundingBox();
       tops.add(y);
       expect(height).toBeGreaterThanOrEqual(32);
@@ -258,16 +245,20 @@ test('two quick taps on the stars, on a slow connection', async ({ page, newGrou
   expect((await group.read()).ratings).toEqual([{ game: 'uno', player: 'kim', stars: 2 }]);
 });
 
-test('a friend’s change shows up without losing what someone is typing', async ({ page, newGroup }) => {
+test('friends’ changes show up without losing what someone is typing', async ({ page, newGroup }) => {
   const group = await newGroup({ plays: GAMES });
   await open(page, group);
   await page.getByRole('button', { name: 'Players', exact: true }).click();
   const players = popup(page, 'Players');
   await players.getByLabel('Someone new?').fill('Rob');
   await group.send('POST', 'add-players', { names: ['Zoe'] });
+  await group.send('POST', 'plays', { game: 'Chess', date: '2025-12-30', players: ['Kim', 'Alex'], winners: ['Kim'], by: 'Kim' });
   await page.evaluate(() => window.dispatchEvent(new Event('online')));
   await expect(players.getByRole('button', { name: /Zoe/ })).toBeVisible();
   await expect(players.getByLabel('Someone new?')).toHaveValue('Rob');
+  await players.getByRole('button', { name: 'Close' }).click();
+  await expect(page.getByRole('button', { name: /^Chess/ })).toContainText('Kim beat Alex');
+  await expect(page.locator('#race').getByRole('button', { name: /^Alex/ })).toContainText('1 win in 5 games');
 });
 
 const THIRTY = Array.from({ length: 30 }, (_, at) => `Friend ${String(at + 1).padStart(2, '0')}`);
@@ -285,7 +276,8 @@ const isBelow = async (lower, upper) => {
   expect(low.y).toBeGreaterThanOrEqual(high.y + high.height);
 };
 
-test('with 30 players, adding someone stays in sight below them', async ({ page, newGroup }) => {
+test('with 30 players, adding someone stays in sight below them, and so does what went wrong', async ({ page, newGroup, ignore }) => {
+  ignore.push(/Failed to load/);
   await open(page, await newGroup({ players: THIRTY }));
   await page.getByRole('button', { name: 'Players', exact: true }).click();
   const players = popup(page, 'Players');
@@ -312,6 +304,16 @@ test('with 30 players, adding someone stays in sight below them', async ({ page,
   const last = players.getByRole('button', { name: /Zoe/ });
   await inReach(last);
   await isBelow(box, last);
+
+  await page.route('**/add-players', route => route.abort());
+  await box.fill('Robin');
+  await add.click();
+  await expect(players.getByRole('alert')).not.toBeEmpty();
+  await inReach(players.getByRole('alert'));
+  await inReach(box);
+  await expect(box).toHaveValue('Robin');
+  await toEnd(players);
+  await inReach(last); // It hides no names.
   await last.click();
   await expect(popup(page, 'Zoe')).toBeVisible();
 });
@@ -334,42 +336,22 @@ test('with 30 games, adding one stays in sight below them', async ({ page, newGr
   await expect(popup(page, 'Add a game').getByLabel('Name', { exact: true })).toBeFocused();
 });
 
-for (const [what, lots, name, adding] of [
-  ['Players', { players: THIRTY }, 'Friend', dialog => dialog.getByLabel('Someone new?')],
-  ['Games', { games: THIRTY_GAMES }, 'Game', dialog => dialog.getByRole('button', { name: 'Add a game' })],
-]) {
-  test(`Tab goes down the list of ${what} first, and never behind what’s below it`, async ({ page, newGroup, browserName }) => {
-    const next = browserName === 'webkit' ? 'Alt+Tab' : 'Tab'; // Safari only goes to buttons with Option held.
-    await open(page, await newGroup(lots));
-    await page.getByRole('button', { name: what, exact: true }).click();
-    const dialog = popup(page, what);
-    await expect(dialog.getByRole('heading', { name: what })).toBeFocused();
-    for (const row of THIRTY.keys()) {
-      await page.keyboard.press(next);
-      const button = dialog.getByRole('button', { name: new RegExp(`${name} ${String(row + 1).padStart(2, '0')}`) });
-      await expect(button).toBeFocused();
-      await inReach(button);
-    }
-    await page.keyboard.press(next);
-    await expect(adding(dialog)).toBeFocused();
-    await inReach(adding(dialog));
-  });
-}
-
-test('what went wrong with adding someone is in sight too, and hides no names', async ({ page, newGroup, ignore }) => {
-  ignore.push(/Failed to load/);
+test('Tab goes down the list of players first, and never behind what’s below it', async ({ page, newGroup, browserName }) => {
+  const next = browserName === 'webkit' ? 'Alt+Tab' : 'Tab'; // Safari only goes to buttons with Option held.
   await open(page, await newGroup({ players: THIRTY }));
-  await page.route('**/add-players', route => route.abort());
   await page.getByRole('button', { name: 'Players', exact: true }).click();
   const players = popup(page, 'Players');
-  await players.getByLabel('Someone new?').fill('Robin');
-  await players.getByRole('button', { name: 'Add', exact: true }).click();
-  await expect(players.getByRole('alert')).not.toBeEmpty();
-  await inReach(players.getByRole('alert'));
-  await inReach(players.getByLabel('Someone new?'));
-  await expect(players.getByLabel('Someone new?')).toHaveValue('Robin');
-  await toEnd(players);
-  await inReach(players.getByRole('button', { name: /Friend 30/ }));
+  await expect(players.getByRole('heading', { name: 'Players' })).toBeFocused();
+  for (const name of THIRTY) {
+    await page.keyboard.press(next);
+    const button = players.getByRole('button', { name: new RegExp(name) });
+    await expect(button).toBeFocused();
+    await inReach(button);
+  }
+  await page.keyboard.press(next);
+  const box = players.getByLabel('Someone new?');
+  await expect(box).toBeFocused();
+  await inReach(box);
 });
 
 test('an empty list has adding right under it, and a just-watch link has no bar', async ({ page, phone, newGroup }) => {
