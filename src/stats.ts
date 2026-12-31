@@ -238,12 +238,32 @@ export function alike(a: string, b: string): boolean {
   return typos(plain(a), plain(b)) <= typosAllowed(Math.min(plain(a).length, plain(b).length));
 }
 
-// The group's games that could be what they're typing, best first. Forgives a typo or two in longer names.
+// Inventory only shows games that someone owns.
+export function inventoryGames(group: Group): GameEntry[] {
+  const owned = new Set((group.owners ?? []).map(({ game }) => same(game)));
+  return gamesOf(group).filter(({ name }) => owned.has(same(name)));
+}
+
+// Show recently played inventory games first, then fill spare slots with unplayed ones.
+export function recentGames(group: Group): string[] {
+  const inventory = inventoryGames(group);
+  const owned = new Set(inventory.map(({ name }) => same(name)));
+  const recent = new Map<string, string>();
+  for (const { game } of [...group.plays].reverse()) {
+    const key = same(game);
+    if (owned.has(key) && !recent.has(key)) recent.set(key, game);
+    if (recent.size === 6) break;
+  }
+  const unplayed = inventory.filter(({ plays }) => !plays).map(({ name }) => name);
+  return [...recent.values(), ...unplayed].slice(0, 6);
+}
+
+// The group's inventory games that could be what they're typing, best first. Forgives a typo or two in longer names.
 export function matchingGames(group: Group, typed: string): string[] {
   const wanted = plain(typed);
   if (!wanted) return [];
   const allowed = typosAllowed(wanted.length);
-  return gamesOf(group).flatMap(({ name }) => {
+  return inventoryGames(group).flatMap(({ name }) => {
     const known = plain(name);
     if (known.startsWith(wanted)) return [{ name, rank: 0 }];
     if (wanted.length > 1 && known.includes(wanted)) return [{ name, rank: 1 }];

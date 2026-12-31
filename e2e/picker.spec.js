@@ -340,7 +340,7 @@ test('rolling for who goes first asks who’s here when skipped or fewer than tw
 
 test('who goes first is hidden with fewer than two players and works on just-watch links', async ({ page, newGroup }) => {
   // One-player group doesn't see "Who goes first?".
-  const solo = await newGroup({ players: ['Kim'], games: [{ game: 'Azul' }, { game: 'Uno' }] });
+  const solo = await newGroup({ players: ['Kim'], games: [{ game: 'Azul', owners: ['Kim'] }, { game: 'Uno', owners: ['Kim'] }] });
   await open(page, solo);
   await page.getByRole('button', { name: 'Pick a game' }).click();
   await page.getByRole('button', { name: 'Skip' }).click();

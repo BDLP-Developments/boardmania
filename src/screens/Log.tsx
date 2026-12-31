@@ -12,7 +12,7 @@ import { dealToNewNames, Piece } from '../parts/pieces.tsx';
 import { CloseButton, Icon, Popup } from '../parts/Popup.tsx';
 import { MOST_PHOTOS, photosOf, photoUrl, savePhoto, shrinkPhoto } from '../photos.ts';
 import { busy, closePopup, drawNow, focusOn, isOnScreen, isRunning, isSaving, lastScreen, markSaved, nameX, openPopup, release, setProblem, setRules } from '../popups.ts';
-import { averageTurn, closeFinish, eveningAt, eveningOf, gamesOf, localDate, lowestWins, matchingGames, same, tagsInUse, tagsOf, whatChanged } from '../stats.ts';
+import { averageTurn, closeFinish, eveningAt, eveningOf, gamesOf, localDate, lowestWins, matchingGames, recentGames, same, tagsInUse, tagsOf, whatChanged } from '../stats.ts';
 import { isLogged } from '../roundTable.ts';
 import { createStore } from '../store.ts';
 import { totalsFor } from '../timedGame.ts';
@@ -94,14 +94,6 @@ setRules('log', {
 });
 
 // ---------- Opening it ----------
-
-/** The last ones they played, and then the ones still waiting for a first time. */
-export function recentGames(group: Group): string[] {
-  const games = new Map<string, string>();
-  for (const { game } of [...group.plays].reverse()) if (!games.has(same(game))) games.set(same(game), game);
-  const unplayed = gamesOf(group).filter(({ plays }) => !plays).map(({ name }) => name);
-  return [...games.values(), ...unplayed].slice(0, 6);
-}
 
 /** Who's probably there: the same people as in the last game, if it's still the same evening. In lower case. */
 export function tonight(): string[] {

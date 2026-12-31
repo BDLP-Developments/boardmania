@@ -126,7 +126,7 @@ test('the sound can be off, and that and the length are remembered', async ({ pa
 
 test('keeps going when it’s closed, while they log a game', async ({ page, newGroup }) => {
   await notice(page);
-  const group = await newGroup({ players: ['Sam', 'Kim'], games: [{ game: 'Azul' }] });
+  const group = await newGroup({ players: ['Sam', 'Kim'], games: [{ game: 'Azul', owners: ['Kim'] }] });
   await open(page, group);
   await opener(page).press('Enter'); // Safari only gives a button the focus with the keyboard.
   await button(page, 'Start').click();
@@ -161,7 +161,7 @@ test('keeps going when it’s closed, while they log a game', async ({ page, new
 
 test('a message with something to tap stays until it’s gone, and what waited isn’t said if they can see it', async ({ page, newGroup }) => {
   await notice(page);
-  await open(page, await newGroup({ players: ['Sam', 'Kim'], games: [{ game: 'Azul' }] }));
+  await open(page, await newGroup({ players: ['Sam', 'Kim'], games: [{ game: 'Azul', owners: ['Kim'] }] }));
   await opener(page).click();
   await button(page, 'Start').click();
   await close(page);

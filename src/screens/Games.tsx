@@ -8,7 +8,7 @@ import { Die, Piece, Star } from '../parts/pieces.tsx';
 import { InfoButton, InfoNote, useInfo } from '../parts/Info.tsx';
 import { Popup } from '../parts/Popup.tsx';
 import { busy, closePopup, dialogOf, drawNow, focusOn, isOnScreen, markSaved, problemIn, release, setProblem, showScreen, type Screen } from '../popups.ts';
-import { averageStars, championsOf, gamesOf, lowestWins, ownersOf, ratingsOf, same, standings, tagsInUse, tagsOf, timedGames, type GameEntry } from '../stats.ts';
+import { averageStars, championsOf, gamesOf, inventoryGames, lowestWins, ownersOf, ratingsOf, same, standings, tagsInUse, tagsOf, timedGames, type GameEntry } from '../stats.ts';
 import { createStore } from '../store.ts';
 import { toast } from '../toast.ts';
 import { count, dayName, list, onDay, ownedBy } from '../words.ts';
@@ -70,10 +70,10 @@ export const showGames = () => show('all', 'games-title', showGames, { first: tr
 function AllGames() {
   const group = useGroup();
   const spelled = new Map(standings(group.plays).map(({ name }) => [same(name), name]));
-  const all = gamesOf(group);
+  const all = inventoryGames(group);
   return (
     <div id="games-all">
-      <h2 id="games-title" tabIndex={-1}>Games</h2>
+      <h2 id="games-title" tabIndex={-1}>Game Inventory</h2>
       <p id="no-games" hidden={all.length > 0}>No games here yet.</p>
       <ul id="game-list" className="player-list game-list">
         {all.map(({ name, plays }) => {
@@ -294,7 +294,11 @@ async function addGame(another: boolean) {
   const id = theGroupId();
   const form = readForm();
   const name = form.name.trim();
-  const known = gameCalled(theGroup(), name);
+  if (!form.owners.chosen.length) {
+    focusOn('owner-name');
+    throw new Error('Choose or add at least one owner.');
+  }
+  const known = gameCalled(theGroup(), name, inventoryGames(theGroup()));
   if (known) throw new Error(`You already have ${known}.`);
   if (another) focusOn('game-name'); // iPhones only keep the keyboard open during the tap.
   try {
@@ -302,7 +306,7 @@ async function addGame(another: boolean) {
   } catch (error) {
     await catchUp(); // The reply may be all that got lost.
     if (!isOpen(id) || !page.get().group) return;
-    if (!findGame(name)) throw error;
+    if (!ownersOf(theGroup(), name).length) throw error;
   }
   if (!isOpen(id) || !page.get().group) return;
   if (isFilling(form)) {
