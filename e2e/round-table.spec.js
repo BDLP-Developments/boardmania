@@ -30,7 +30,7 @@ async function setTable(page, group, { names = ['Alex', 'Sam', 'Kim'], start = t
 
 test('a game from setting the table to logging it with the times, whatever goes wrong', async ({ page, newGroup, ignore }) => {
   ignore.push(/Failed to load resource/);
-  const group = await newGroup({ plays: GAMES });
+  const group = await newGroup({ games: [{ game: 'Azul', owners: ['Kim'] }], plays: GAMES });
   const changes = [];
   page.on('request', request => { if (request.method() !== 'GET') changes.push(request.url()); });
   await setTable(page, group, { names: ['Alex'], start: false });
@@ -123,7 +123,7 @@ test('a game from setting the table to logging it with the times, whatever goes 
 });
 
 test('a piece moves to another seat by dragging, with the keys or in the list, and the turn stays', { tag: '@both' }, async ({ page, newGroup }) => {
-  await setTable(page, await newGroup({ plays: GAMES }));
+  await setTable(page, await newGroup({ games: [{ game: 'Azul', owners: ['Kim'] }], plays: GAMES }));
   await heading(page, 'Azul');
   const middle = async name => {
     const { x, y, width } = await table(page).locator(`[data-name="${name}"]`).boundingBox();
@@ -181,7 +181,7 @@ test('a piece moves to another seat by dragging, with the keys or in the list, a
 
 const LONG = 'Donaudampfschifffahrtselektrizitätenhauptbetriebswerk';
 test('Pick a game never replaces a timed game without asking, and the same people sit as last time', async ({ page, newGroup }) => {
-  await setTable(page, await newGroup({ plays: GAMES, games: ['Azul', LONG].map(game => ({ game, owners: ['Kim'] })) }));
+  await setTable(page, await newGroup({ plays: GAMES, games: ['Azul', 'Uno', LONG].map(game => ({ game, owners: ['Kim'] })) }));
   const close = () => table(page).getByRole('button', { name: 'Close' }).click();
   await close();
   await page.getByRole('button', { name: 'Pick a game' }).click();
@@ -222,7 +222,7 @@ test('Pick a game never replaces a timed game without asking, and the same peopl
 });
 
 test('a second tab follows, through a new name and a new link, and only one makes a sound', async ({ page, context, newGroup }) => {
-  const group = await newGroup({ plays: GAMES });
+  const group = await newGroup({ games: [{ game: 'Azul', owners: ['Kim'] }], plays: GAMES });
   const other = await context.newPage();
   await other.clock.setFixedTime(NOW);
   for (const tab of [page, other]) await notice(tab);
@@ -268,7 +268,7 @@ test('a second tab follows, through a new name and a new link, and only one make
 });
 
 test('a log of the timed game keeps up with a friend and with another tab', async ({ page, context, newGroup }) => {
-  const group = await newGroup({ plays: GAMES });
+  const group = await newGroup({ games: [{ game: 'Azul', owners: ['Kim'] }], plays: GAMES });
   await setTable(page, group);
   await button(page, 'End the game').click();
   await page.reload();
@@ -302,7 +302,7 @@ test('a log of the timed game keeps up with a friend and with another tab', asyn
 
 test('on a small phone everything fits, and a message covers no piece and no button', async ({ page, newGroup }) => {
   await page.setViewportSize({ width: 320, height: 568 });
-  await setTable(page, await newGroup({ plays: GAMES }));
+  await setTable(page, await newGroup({ games: [{ game: 'Azul', owners: ['Kim'] }], plays: GAMES }));
   const boxes = parts => table(page).locator(parts).evaluateAll(all => all.map(part => part.getBoundingClientRect()).map(({ left, right, top, bottom }) => ({ left, right, top, bottom })));
   for (const count of [8, 12, 20]) {
     await elsewhere(page, `({ game }) => { game.order = Array.from({ length: ${count} }, (_, at) => 'Anne-Sophie van Dijk ' + at); game.who = game.order[0]; game.past = []; }`);

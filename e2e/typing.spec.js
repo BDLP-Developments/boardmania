@@ -1,7 +1,7 @@
 const { test, expect, GAMES, open, friendChangesHalfway, popup, tapTile } = require('./app');
 
 test('what someone types stays when a friend’s change arrives halfway', { tag: '@both' }, async ({ page, newGroup }) => {
-  const group = await newGroup({ plays: GAMES });
+  const group = await newGroup({ games: [{ game: 'Uno', owners: ['Sam'] }], plays: GAMES });
   await open(page, group);
   let changes = 0;
   const type = async (box, words, ask) => {
@@ -44,7 +44,7 @@ test('what someone types stays when a friend’s change arrives halfway', { tag:
 test('a note stays when a photo turns out halfway not to open', { tag: '@both' }, async ({ page, newGroup }) => {
   await open(page, await newGroup({ plays: GAMES }));
   await page.getByRole('button', { name: 'Log a game' }).click();
-  await page.getByLabel('Something else').fill('Chess');
+  await page.getByLabel('Name of the game').fill('Chess');
   await page.getByRole('button', { name: 'Next', exact: true }).click();
   await popup(page, 'Who played Chess?').getByLabel('Add someone').fill('Robin');
   await page.getByRole('button', { name: 'Next', exact: true }).click();

@@ -21,7 +21,7 @@ const translate = page => page.evaluate(() => {
 });
 
 test('logging a game while the browser translates the page', { tag: '@chromium' }, async ({ page, newGroup }) => {
-  const group = await newGroup({ plays: GAMES });
+  const group = await newGroup({ games: [{ game: 'Azul', owners: ['Sam'] }], plays: GAMES });
   await open(page, group);
   await translate(page);
   await page.getByRole('button', { name: 'Log a game' }).click();
@@ -69,9 +69,9 @@ test('a nemesis changes while the browser translates the page', { tag: '@chromiu
 
 test('an old tab doesn’t change who this phone belongs to', async ({ page, newGroup, ignore }) => {
   ignore.push(/404/); // The old tab asks for a group that has moved, and then follows it.
-  const group = await newGroup({ plays: GAMES });
+  const group = await newGroup({ games: [{ game: 'Azul', owners: ['Sam'] }], plays: GAMES });
   const iAm = async (tab, name) => {
-    await tab.getByRole('button', { name: 'Games', exact: true }).click();
+    await tab.getByRole('button', { name: 'Game Inventory', exact: true }).click();
     await tab.locator('#game-list button').filter({ hasText: 'Azul' }).click();
     const other = tab.getByRole('button', { name: 'Not you?' });
     await (await other.isVisible() ? other : tab.getByRole('button', { name: '4 stars' })).click();

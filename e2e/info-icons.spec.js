@@ -65,9 +65,9 @@ test('Rivals info icon unfolds, updates live, resets on reopen, and hides withou
 });
 
 test('Game champion info icon only shows with a champion and resets on reopen', async ({ page, newGroup }) => {
-  await open(page, await newGroup({ plays: GAMES, games: [{ game: 'Catan' }] }));
-  await page.getByRole('button', { name: 'Games', exact: true }).click();
-  const games = popup(page, 'Games');
+  await open(page, await newGroup({ plays: GAMES, games: ['Catan', 'Azul', 'Pandemic'].map(game => ({ game, owners: ['Sam'] })) }));
+  await page.getByRole('button', { name: 'Game Inventory', exact: true }).click();
+  const games = popup(page, 'Game Inventory');
 
   // Azul has a champion (Kim).
   await games.getByRole('button', { name: /Azul/ }).click();
@@ -147,7 +147,7 @@ test('Player wins-by-type info icon only shows with more than 8 types', async ({
   // Pat has 0 typed games -> empty-state hint stays in view.
   await popup(page, 'Alex').getByRole('button', { name: 'Back' }).click();
   await list.getByRole('button', { name: /Pat/ }).click();
-  await expect(popup(page, 'Pat')).toContainText('Say what type each game is, under Games, to see what Pat is good at.');
+  await expect(popup(page, 'Pat')).toContainText('Say what type each game is, under Game Inventory, to see what Pat is good at.');
 });
 
 test('Seasons info icon keeps intro and warning in view and never triggers Leave without saving', async ({ page, newGroup }) => {
@@ -194,7 +194,7 @@ test('No overlap and >=44px tap targets at 320, 390 and 1280 pixels', async ({ p
     winners: [longChamp],
     tags: [tag],
   }));
-  await open(page, await newGroup({ plays }));
+  await open(page, await newGroup({ plays, games: [{ game: 'Game 1', owners: ['Kim'] }] }));
 
   for (const width of [320, 390, 1280]) {
     await page.setViewportSize({ width, height: 800 });
@@ -216,8 +216,8 @@ test('No overlap and >=44px tap targets at 320, 390 and 1280 pixels', async ({ p
     await rivals.getByRole('button', { name: 'Close' }).click();
 
     // 2. Game with long champion name
-    await page.getByRole('button', { name: 'Games', exact: true }).click();
-    await popup(page, 'Games').getByRole('button', { name: /Game 1/ }).click();
+    await page.getByRole('button', { name: 'Game Inventory', exact: true }).click();
+    await popup(page, 'Game Inventory').getByRole('button', { name: /Game 1/ }).click();
     const game = popup(page, 'Game 1');
     const champInfo = game.getByRole('button', { name: 'About the champion' });
     const champInfoBox = await checkTapTarget(champInfo);
@@ -229,7 +229,7 @@ test('No overlap and >=44px tap targets at 320, 390 and 1280 pixels', async ({ p
     const champNoteBox = await game.locator('#champion-rule').boundingBox();
     expect(champNoteBox.x + champNoteBox.width).toBeLessThanOrEqual(champDialogBox.x + champDialogBox.width + 1);
     await game.getByRole('button', { name: 'Back' }).click();
-    await popup(page, 'Games').getByRole('button', { name: 'Close' }).click();
+    await popup(page, 'Game Inventory').getByRole('button', { name: 'Close' }).click();
 
     // 3. Player with >8 types
     await page.getByRole('button', { name: 'Players' }).click();

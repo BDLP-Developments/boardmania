@@ -181,7 +181,7 @@ test('replacing a link when the connection drops halfway', async ({ page, newGro
 
 test('a just-watch link shows everything and offers no way to change it', async ({ page, newGroup }) => {
   const rival = { game: 'Chess', date: '2025-10-03', players: ['Alex', 'Kim'], winners: ['Alex'] };
-  const group = await newGroup({ plays: [...GAMES, rival, rival, rival] });
+  const group = await newGroup({ games: [{ game: 'Azul', owners: ['Sam'] }], plays: [...GAMES, rival, rival, rival] });
   await open(page, group.viewKey);
   await expect(page.getByText('You’re watching. This link can’t change anything.')).toBeVisible();
   for (const name of ['Log a game', 'Change the group’s name']) await expect(page.getByRole('button', { name })).toBeHidden();
@@ -208,9 +208,9 @@ test('a just-watch link shows everything and offers no way to change it', async 
   await page.keyboard.press('Escape');
   await page.keyboard.press('Escape');
 
-  await page.getByRole('button', { name: 'Games', exact: true }).click();
+  await page.getByRole('button', { name: 'Game Inventory', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Add a game' })).toBeHidden();
-  await popup(page, 'Games').getByRole('button', { name: /Azul/ }).click();
+  await popup(page, 'Game Inventory').getByRole('button', { name: /Azul/ }).click();
   await expect(popup(page, 'Azul')).toContainText('Kim is the champion');
   await popup(page, 'Azul').getByRole('button', { name: 'About the champion' }).click();
   await expect(popup(page, 'Azul').locator('#champion-rule')).toBeVisible();

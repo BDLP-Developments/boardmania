@@ -10,13 +10,13 @@ import { Die, lookOf, Piece } from '../parts/pieces.tsx';
 import { CloseButton, Icon, Popup } from '../parts/Popup.tsx';
 import { closePopup, dialogOf, drawNow, focusOn, isOnScreen, markSaved, nameX, openPopup, setProblem, setRules, showScreen } from '../popups.ts';
 import { MOST_PLAYERS, moved, perTurn, sandLeft, seatedFrom, seatsFor, type Point, type Setup, type TableTop } from '../roundTable.ts';
-import { gamesOf, matchingGames, nameWords, same } from '../stats.ts';
+import { inventoryGames, recentGames, matchingGames, nameWords, same } from '../stats.ts';
 import { answered, doubtsOf, ended, givenTo, nextOf, passed, paused, questionsOf, reopened, reordered, resumed, skipped, takenOut, totalsFor, undone, type Question } from '../timedGame.ts';
 import { theme } from '../theme.ts';
 import { turnOnTimer, useTimer, useTimerOn } from '../timer.ts';
 import { toast } from '../toast.ts';
 import { count, namesIn } from '../words.ts';
-import { logTimedGame, recentGames, tonight } from './Log.tsx';
+import { logTimedGame, tonight } from './Log.tsx';
 import { SandLengths, SoundSwitch } from './Timer.tsx';
 
 
@@ -528,7 +528,7 @@ function OtherGame() {
   const group = useGroup();
   const [typed, setTyped] = useState('');
   const recent = recentGames(group);
-  const games = typed.trim() ? matchingGames(group, typed) : gamesOf(group).map(({ name }) => name).filter(name => !recent.includes(name));
+  const games = typed.trim() ? matchingGames(group, typed) : inventoryGames(group).map(({ name }) => name).filter(name => !recent.includes(name));
   const choose = (name: string) => {
     getReady({ game: name });
     closePopup('table-game');

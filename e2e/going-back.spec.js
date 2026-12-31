@@ -39,7 +39,7 @@ test('from one pop-up to another, and back again', async ({ page, newGroup }) =>
 });
 
 test('asks before leaving something that isn’t saved', async ({ page, newGroup }) => {
-  await open(page, await newGroup({ plays: GAMES }));
+  await open(page, await newGroup({ games: [{ game: 'Azul', owners: ['Sam'] }, { game: 'Uno', owners: ['Sam'] }], plays: GAMES }));
   const leave = popup(page, 'Leave without saving?');
 
   await page.getByRole('button', { name: 'Change the group’s name' }).click();
@@ -53,8 +53,8 @@ test('asks before leaving something that isn’t saved', async ({ page, newGroup
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(page.getByRole('heading', { level: 1, name: 'The Table' })).toBeVisible();
 
-  await page.getByRole('button', { name: 'Games', exact: true }).click();
-  await popup(page, 'Games').getByRole('button', { name: /Azul/ }).click();
+  await page.getByRole('button', { name: 'Game Inventory', exact: true }).click();
+  await popup(page, 'Game Inventory').getByRole('button', { name: /Azul/ }).click();
   await popup(page, 'Azul').getByRole('button', { name: 'Edit', exact: true }).click();
   await popup(page, 'Edit Azul').getByRole('button', { name: 'Party' }).click();
   await page.getByRole('button', { name: 'Back' }).click();

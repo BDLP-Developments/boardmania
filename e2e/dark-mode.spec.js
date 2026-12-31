@@ -72,6 +72,7 @@ test('start page, error screen, and browser meta tags follow dark mode', async (
 test('race, game nights, pop-ups, logging, and charcoal piece in light, and then in dark without reloading', async ({ page, newGroup }) => {
   const players = ['Alex', 'Sam', 'Kim', 'Bo', 'Jo', 'Mo', 'Pat', 'Zed'];
   const group = await newGroup({
+    games: [{ game: 'Azul', owners: ['Sam'] }],
     plays: [
       ...GAMES,
       { game: 'Azul', date: '2025-12-19', players, winners: ['Zed'], by: 'Zed' },

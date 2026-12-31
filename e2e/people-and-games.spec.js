@@ -174,10 +174,11 @@ test('on a narrow phone, a tap at the edge of one of three nemeses opens that on
 });
 
 test('adding a game, giving it stars, and editing it', async ({ page, newGroup }) => {
-  const group = await newGroup({ plays: GAMES });
+  const group = await newGroup({ games: [{ game: 'Uno', owners: ['Sam'] }, { game: 'Azul', owners: ['Sam'] }], plays: GAMES });
   await open(page, group);
-  await page.getByRole('button', { name: 'Games', exact: true }).click();
-  const games = popup(page, 'Games');
+  await page.getByRole('button', { name: 'Game Inventory', exact: true }).click();
+  const games = popup(page, 'Game Inventory');
+  await expect(games.getByRole('button', { name: /Pandemic/ })).toHaveCount(0);
   await games.getByRole('button', { name: 'Add a game' }).click();
   const add = popup(page, 'Add a game');
   await expect(add.getByLabel('Name', { exact: true })).toBeFocused();
@@ -185,10 +186,13 @@ test('adding a game, giving it stars, and editing it', async ({ page, newGroup }
   await expect(add.getByRole('alert')).toHaveText('Enter the name of a game.');
   await add.getByLabel('Name', { exact: true }).fill('uno');
   await add.getByRole('button', { name: 'Add game' }).click();
+  await expect(add.getByRole('alert')).toHaveText('Choose or add at least one owner.');
+  await expect(add.getByLabel('Someone else')).toBeFocused();
+  await add.getByRole('button', { name: 'Kim' }).click();
+  await add.getByRole('button', { name: 'Add game' }).click();
   await expect(add.getByRole('alert')).toHaveText('You already have Uno.');
   await add.getByLabel('Name', { exact: true }).fill('Root');
   await add.getByRole('button', { name: 'Strategy' }).click();
-  await add.getByRole('button', { name: 'Kim' }).click();
   await add.getByRole('button', { name: 'Add another' }).click();
   await said(page, 'Root is on the list.');
   await expect(add.getByLabel('Name', { exact: true })).toHaveValue('');
@@ -231,11 +235,11 @@ test('adding a game, giving it stars, and editing it', async ({ page, newGroup }
 });
 
 test('two quick taps on the stars, on a slow connection', async ({ page, newGroup }) => {
-  const group = await newGroup({ plays: GAMES });
+  const group = await newGroup({ games: [{ game: 'Uno', owners: ['Sam'] }], plays: GAMES });
   await open(page, group);
   await page.route('**/rating', async route => { await new Promise(done => { setTimeout(done, 400); }); await route.continue(); });
-  await page.getByRole('button', { name: 'Games', exact: true }).click();
-  await popup(page, 'Games').getByRole('button', { name: /Uno/ }).click();
+  await page.getByRole('button', { name: 'Game Inventory', exact: true }).click();
+  await popup(page, 'Game Inventory').getByRole('button', { name: /Uno/ }).click();
   const uno = popup(page, 'Uno');
   await uno.getByRole('button', { name: '2 stars' }).click();
   await popup(page, 'Who are you?').getByRole('button', { name: 'Kim' }).click();
@@ -262,7 +266,7 @@ test('friends’ changes show up without losing what someone is typing', async (
 });
 
 const THIRTY = Array.from({ length: 30 }, (_, at) => `Friend ${String(at + 1).padStart(2, '0')}`);
-const THIRTY_GAMES = Array.from({ length: 30 }, (_, at) => ({ game: `Game ${String(at + 1).padStart(2, '0')}` }));
+const THIRTY_GAMES = Array.from({ length: 30 }, (_, at) => ({ owners: ['Friend 01'], game: `Game ${String(at + 1).padStart(2, '0')}` }));
 
 // Whether nothing covers it: what someone would touch in its middle is the thing itself.
 const inReach = thing => expect.poll(() => thing.evaluate(node => {
@@ -320,8 +324,8 @@ test('with 30 players, adding someone stays in sight below them, and so does wha
 
 test('with 30 games, adding one stays in sight below them', async ({ page, newGroup }) => {
   await open(page, await newGroup({ games: THIRTY_GAMES }));
-  await page.getByRole('button', { name: 'Games', exact: true }).click();
-  const games = popup(page, 'Games');
+  await page.getByRole('button', { name: 'Game Inventory', exact: true }).click();
+  const games = popup(page, 'Game Inventory');
   const add = games.getByRole('button', { name: 'Add a game' });
   await inReach(add);
   expect(await scrolled(games)).toBe(0);
@@ -362,14 +366,14 @@ test('an empty list has adding right under it, and a just-watch link has no bar'
   await isBelow(players.getByText('Someone new?'), players.getByText('Nobody here yet.'));
   await inReach(players.getByLabel('Someone new?'));
   await players.getByRole('button', { name: 'Close' }).click();
-  await page.getByRole('button', { name: 'Games', exact: true }).click();
-  const games = popup(page, 'Games');
+  await page.getByRole('button', { name: 'Game Inventory', exact: true }).click();
+  const games = popup(page, 'Game Inventory');
   await isBelow(games.getByRole('button', { name: 'Add a game' }), games.getByText('No games here yet.'));
 
   const watcher = await phone();
   const { viewKey } = await newGroup({ players: THIRTY, games: THIRTY_GAMES });
   await open(watcher, viewKey);
-  for (const [what, last] of [['Players', /Friend 30/], ['Games', /Game 30/]]) {
+  for (const [what, last] of [['Players', /Friend 30/], ['Game Inventory', /Game 30/]]) {
     await watcher.getByRole('button', { name: what, exact: true }).click();
     const dialog = popup(watcher, what);
     await expect(dialog.getByLabel('Someone new?')).toBeHidden();
@@ -415,9 +419,9 @@ test.describe('on a computer with a mouse', () => {
 
   test('the ranking opens with its game in sight, and the header covers nothing', { tag: '@chromium' }, async ({ page, newGroup }) => {
     const names = ['Azul', 'Catan', 'Everdell', 'Pandemic', 'Root', 'Terraforming Mars', 'Ticket to Ride', 'Wingspan'];
-    await open(page, await newGroup({ plays: names.map(game => ({ ...TIMED[0], game })) }));
-    await page.getByRole('button', { name: 'Games', exact: true }).click();
-    await popup(page, 'Games').getByRole('button', { name: /Wingspan/ }).click();
+    await open(page, await newGroup({ games: names.map(game => ({ game, owners: ['Sam'] })), plays: names.map(game => ({ ...TIMED[0], game })) }));
+    await page.getByRole('button', { name: 'Game Inventory', exact: true }).click();
+    await popup(page, 'Game Inventory').getByRole('button', { name: /Wingspan/ }).click();
     await popup(page, 'Wingspan').getByRole('button', { name: 'See the turn times' }).click();
     const ranking = popup(page, 'Turn times');
     await expect(ranking.getByRole('button', { name: 'Wingspan' })).toBeInViewport({ ratio: 0.99 });

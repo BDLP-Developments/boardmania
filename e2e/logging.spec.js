@@ -132,7 +132,7 @@ test('scores and a note, with the winner needing the best score', async ({ page,
 
 test('a close finish is called out, unless the win changed something bigger, and its page always says so', async ({ page, phone, newGroup }) => {
   const group = await newGroup({
-    games: [{ game: 'Golf', lowestWins: true }],
+    games: [{ game: 'Golf', owners: ['Sam'], lowestWins: true }],
     plays: [{ game: 'Azul', date: '2025-12-01', players: ['Alex', 'Sam'], winners: ['Alex'], scores: [80, 60], by: 'Sam' }],
   });
   await open(page, group);
@@ -159,9 +159,10 @@ test('a close finish is called out, unless the win changed something bigger, and
 });
 
 test('suggests games the group knows, and says what a win changed', async ({ page, newGroup }) => {
-  const group = await newGroup({ plays: GAMES });
+  const group = await newGroup({ games: [{ game: 'Pandemic', owners: ['Sam'] }, { game: 'Azul', owners: ['Sam'] }], plays: GAMES });
   await open(page, group);
   await page.getByRole('button', { name: 'Log a game' }).click();
+  await expect(popup(page, 'What did you play?').getByRole('button', { name: 'Uno' })).toHaveCount(0);
   await page.getByLabel('Something else').fill('pandemc');
   await expect(page.getByText('Is it one of these?')).toBeVisible();
   await page.getByLabel('Something else').fill('azu');
@@ -198,7 +199,7 @@ test('losing the connection while saving leaves exactly one game', { tag: '@both
 });
 
 test('opening a logged game, changing it, and removing it', { tag: '@both' }, async ({ page, newGroup }) => {
-  const group = await newGroup({ plays: GAMES });
+  const group = await newGroup({ games: [{ game: 'Uno', owners: ['Sam'] }], plays: GAMES });
   await open(page, group);
   await page.getByRole('button', { name: /^Uno.*Sam beat Alex/ }).click();
   const play = popup(page, 'Uno');
