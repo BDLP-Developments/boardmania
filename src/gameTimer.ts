@@ -5,7 +5,7 @@ import { askAgain, keepScreenOn } from './awake.ts';
 import { isOpen, onEnter, onGroupChange, page, theGroupId, watching } from './group.ts';
 import { dealToNewNames } from './parts/pieces.tsx';
 import { drop, keep, myGroups, newestLink, read } from './phone.ts';
-import { isLogged, NOTHING, readTable, renamed, savedTable, withNewNames, type OnTable, type Setup } from './roundTable.ts';
+import { isLogged, lastSeats, NOTHING, readSeated, readTable, renamed, savedTable, seatedAs, seatedNow, withNewNames, withSeated, type Seated, type OnTable, type Setup } from './roundTable.ts';
 import { getSoundReady, hasSound, ring } from './sound.ts';
 import { eveningAt, playersOf, same } from './stats.ts';
 import { createStore } from './store.ts';
@@ -63,6 +63,8 @@ function show(table: Partial<OnTable>) {
 function followGroup() {
   if (!page.get().group || !isHere()) return;
   const table = store.get();
+  const before = seated();
+  keepSeats(before, seatedNow(before, page.get().group!, playersOf(page.get().group!).map(({ name }) => name)));
   if (isLogged(table, page.get().group!.plays)) { // It got through after all, or another tab logged it.
     toast(`${table.game!.game} is in the books.`);
     return change(EMPTY);
@@ -75,6 +77,7 @@ function followGroup() {
 
 /** They gave someone another name on this phone, also someone who hasn't played yet. */
 export function renameAtTable(from: string, to: string) {
+  keepSeats(seated(), seatedAs(seated(), from, to));
   const { game, setup } = store.get();
   const everyone = [...game?.order ?? setup.order, ...setup.guests];
   const was = everyone.find(name => same(name) === same(from));
@@ -142,7 +145,24 @@ export function startGame(who: string) {
   store.set({ turns: store.get().turns + 1 });
   change({ game: begun(setup.game, setup.order, who, Date.now()), rung: 0, log: null });
   followGroup(); // So they can be found again, if someone gets another name.
+  rememberSeats();
 }
+
+// ---------- Same as last time ----------
+
+const seated = () => readSeated(read('seats', place()));
+
+function rememberSeats() {
+  const { game, seen } = store.get();
+  if (game) keepSeats(seated(), withSeated(seated(), { order: game.order, seen }));
+}
+
+function keepSeats(before: Seated[], now: Seated[]) {
+  if (!watching() && JSON.stringify(before) !== JSON.stringify(now)) keep('seats', place(), JSON.stringify(now));
+}
+
+/** How the people who sit down now sat last time, or null if there's nothing to change. */
+export const seatsLastTime = () => lastSeats(seated(), store.get().setup.order);
 
 /** Follows one of the rules, such as `play(passed)`. Says whether anything changed. */
 export function play(rule: (game: TimedGame, now: number) => TimedGame): boolean {
@@ -151,6 +171,7 @@ export function play(rule: (game: TimedGame, now: number) => TimedGame): boolean
   if (!after || after === game) return false;
   if (after.past.length !== game.past.length) store.set({ turns: turns + 1 });
   change({ game: after, log: log && { ...log, version: log.version + 1 } });
+  if (after.order !== game.order) rememberSeats();
   return true;
 }
 

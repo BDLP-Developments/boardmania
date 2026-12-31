@@ -77,6 +77,33 @@ test('someone who gets another name keeps their seat and their turns', () => {
   assert.deepEqual(rules.renamed(ready, new Map([['Zed', 'Zelda']])).setup, { game: 'Azul', order: ['Mira', 'Zelda'], first: 'Zelda', guests: ['Zelda'] });
 });
 
+test('the same people can sit as they did last time, also when someone has another name since', () => {
+  const group = (...players) => [{ plays: [{ id: 'p0', game: 'Azul', date: EVENING, players, winners: [], team: '', scores: [] }], games: [], players: [] }, players];
+  const sat = (...order) => ({ order, seen: [] });
+  const seated = [sat('Mira', 'Otis', 'Zed'), sat('Mira', 'Otis'), sat('zed', 'Otis', 'Mira')].reduce(rules.withSeated, []);
+  assert.deepEqual(seated, [sat('zed', 'Otis', 'Mira'), sat('Mira', 'Otis')]); // Only the last time for the same people.
+  assert.deepEqual(rules.lastSeats(seated, ['Otis', 'Zed', 'Mira']), ['Otis', 'Mira', 'Zed']); // Otis stays first, so they still start.
+  assert.equal(rules.lastSeats(seated, ['Otis', 'Mira', 'Zed']), null); // They sit that way already.
+  assert.equal(rules.lastSeats(seated, ['Otis', 'Zed', 'Nora']), null);
+
+  // Nobody was in a logged game yet when they sat down. Once they are, they can be found again.
+  const logged = rules.seatedNow(seated, ...group('Mira', 'Otis', 'Zed'));
+  assert.deepEqual(rules.lastSeats(rules.seatedNow(logged, ...group('Mirre', 'Otis', 'Zed')), ['Otis', 'Zed', 'Mirre']), ['Otis', 'Mirre', 'Zed']);
+  assert.deepEqual(rules.seatedAs(seated, 'Zed', 'Zelda'), [sat('Zelda', 'Otis', 'Mira'), sat('Mira', 'Otis')]); // Changed on this phone.
+  assert.deepEqual(rules.seatedAs(seated, 'Zed', 'Mira'), seated); // Nobody gets two seats.
+
+  assert.deepEqual(rules.readSeated(JSON.stringify(logged)), logged);
+  for (const broken of [null, '{', '{}', '[null, {"order": [1, "Mira", "mira", ""]}, {}]']) assert.deepEqual(rules.readSeated(broken), []);
+  assert.equal(rules.lastSeats(rules.readSeated('[{"order": ["Mira", "Otis\\nZed"]}]'), ['Mira', 'Otis', 'Zed']), null);
+});
+
+test('whoever won the roll starts and gets a seat, but only if they are still here', () => {
+  const people = Array.from({ length: 22 }, (_, at) => `Player ${at}`);
+  assert.deepEqual(rules.seatedFrom(people, 'Player 21'), { order: [...people.slice(0, 19), 'Player 21'], first: 'Player 21' });
+  assert.deepEqual(rules.seatedFrom(people, 'Player 3'), { order: people.slice(0, 20), first: 'Player 3' });
+  for (const some of [people.slice(0, 2), people.slice(0, 21)]) assert.deepEqual(rules.seatedFrom(some, 'Player 21'), { order: some.slice(0, 20), first: '' });
+});
+
 test('says how much sand is left, how long ago it ran out, and how long a turn took', () => {
   assert.deepEqual([0, 1, 59000, 59999, 60000, 60999, 61000, 185000].map(spent => rules.sandLeft(spent, 60)), ['1:00', '1:00', '0:01', '0:01', '+0:00', '+0:00', '+0:01', '+2:05']);
   const each = ms => [rules.perTurn({ ms: ms * 3, turns: 3 }), rules.perTurn({ ms: ms * 3, turns: 3 }, true)];

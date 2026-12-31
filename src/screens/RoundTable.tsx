@@ -1,25 +1,24 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { gameCalled } from '../draft.ts';
 import { createDrag, isCalm } from '../drag.ts';
-import { clearTable, getReady, play, startGame, theTable, useTable, useTurn, watchTable } from '../gameTimer.ts';
-import { page, regulars, theGroup, useGroup } from '../group.ts';
+import { clearTable, getReady, play, seatsLastTime, startGame, theTable, useTable, useTurn, watchTable } from '../gameTimer.ts';
+import { page, playerCalled, regulars, theGroup, useGroup, watching } from '../group.ts';
 import { Chip, onSubmit, Problem } from '../parts/form.tsx';
 import { LayeredHourglass } from '../parts/Hourglass.tsx';
 import { followMoreBelow } from '../parts/fade.ts';
 import { Die, lookOf, Piece } from '../parts/pieces.tsx';
 import { CloseButton, Icon, Popup } from '../parts/Popup.tsx';
 import { closePopup, dialogOf, drawNow, focusOn, isOnScreen, markSaved, nameX, openPopup, setProblem, setRules, showScreen } from '../popups.ts';
-import { moved, perTurn, sandLeft, seatsFor, type Point, type TableTop } from '../roundTable.ts';
+import { MOST_PLAYERS, moved, perTurn, sandLeft, seatedFrom, seatsFor, type Point, type Setup, type TableTop } from '../roundTable.ts';
 import { gamesOf, matchingGames, nameWords, same } from '../stats.ts';
 import { answered, doubtsOf, ended, givenTo, nextOf, passed, paused, questionsOf, reopened, reordered, resumed, skipped, takenOut, totalsFor, undone, type Question } from '../timedGame.ts';
 import { theme } from '../theme.ts';
-import { useTimer } from '../timer.ts';
+import { turnOnTimer, useTimer, useTimerOn } from '../timer.ts';
 import { toast } from '../toast.ts';
 import { count, namesIn } from '../words.ts';
-import { logTimedGame, recentGames } from './Log.tsx';
+import { logTimedGame, recentGames, tonight } from './Log.tsx';
 import { SandLengths, SoundSwitch } from './Timer.tsx';
 
-const MOST_PLAYERS = 20;
 
 /** They ended the game on this screen just now, so the X goes back to it. Coming in later, it closes the screen. */
 let justEnded = false;
@@ -295,6 +294,7 @@ function WholeTable() {
         )}
         {mode === 'end' && <><WhatCounts /><button id="table-log" className="button big" type="button" onClick={logIt}>Log this game</button></>}
         <div className="dock-links">
+          {mode === 'set' && enough && <SameAsLastTime onSeated={() => say('Everyone sits as last time')} />}
           {mode !== 'end' && <button id="open-order" className="link" type="button" disabled={!enough} onClick={openOrder}>Change the order</button>}
           {mode === 'play' && <button id="table-end" className="link" type="button" onClick={end}>End the game</button>}
           {mode === 'end' && <button id="table-go-on" className="link" type="button" onClick={keepPlaying}>Keep playing</button>}
@@ -407,7 +407,83 @@ function WhatCounts() {
   );
 }
 
+// ---------- Starting from Pick a game ----------
+
+/** What to put on the table once they've said what happens to the game that's there. */
+let toTime: Pick<Setup, 'game' | 'order' | 'first'> = { game: '', order: [], first: '' };
+
+/** `people` are in lower case, and `first` is whoever the die chose to start, if anyone. */
+export function TimeThisGame({ game, people, first }: { game: string; people: string[]; first: string }) {
+  const on = useTimerOn();
+  const time = () => {
+    if (watching()) return;
+    const everyone = (people.length ? people : tonight()).map(playerCalled).filter(Boolean); // Just as when they log it.
+    toTime = { game, ...seatedFrom(everyone, first) };
+    if (!theTable().game) return setTheTable();
+    openPopup('table-taken');
+    focusOn('table-taken-title');
+  };
+  return (
+    <button className="button second time-this edits" type="button" onClick={time}>
+      <span>Time this game{!on && <small>Turns on this phone’s hourglass</small>}</span>
+    </button>
+  );
+}
+
+function setTheTable() {
+  turnOnTimer();
+  getReady(toTime);
+  closePopup('picker');
+  openTable();
+}
+
+/** Asks before a game that's still on this phone makes way for another one. */
+export function TableTaken() {
+  return <Popup id="table-taken" labelledBy="table-taken-title">{() => <Taken />}</Popup>;
+}
+
+function Taken() {
+  const { game } = useTable();
+  useEffect(() => { if (!game) closePopup('table-taken'); }, [game]); // Another tab logged it.
+  if (!game) return null;
+  const goBack = () => {
+    closePopup('table-taken');
+    closePopup('picker');
+    openTable();
+  };
+  const replace = () => {
+    const putBack = clearTable();
+    closePopup('table-taken');
+    setTheTable();
+    toast('Gone. Nothing was logged.', { label: 'Bring it back', onClick: putBack });
+  };
+  return (
+    <>
+      <h2 id="table-taken-title" tabIndex={-1}>{game.ended ? `${game.game} isn’t logged yet` : `You’re still timing ${game.game}`}</h2>
+      <p>{`To time ${toTime.game} now, the turns so far have to go.`}</p>
+      <div className="actions">
+        <button className="button" type="button" onClick={goBack}>Back to the game</button>
+        <button className="link" type="button" onClick={replace}>Throw them away</button>
+      </div>
+    </>
+  );
+}
+
 // ---------- Getting ready ----------
+
+/** Only there if exactly these people were timed on this phone before, and sit in another order now. */
+function SameAsLastTime({ onSeated }: { onSeated: () => void }) {
+  useGroup();
+  useTable();
+  const order = seatsLastTime();
+  if (!order) return null;
+  const sit = () => {
+    getReady({ order });
+    focusOn('round-table-title');
+    onSeated();
+  };
+  return <button id="same-seats" className="link" type="button" onClick={sit}>Same as last time</button>;
+}
 
 function GameChips() {
   const group = useGroup();

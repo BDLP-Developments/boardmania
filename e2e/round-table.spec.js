@@ -1,4 +1,4 @@
-const { test, expect, GAMES, open, popup, said, tapTile } = require('./app');
+const { test, expect, GAMES, open, popup, said, tapTile, wordsFit } = require('./app');
 const { NOW, at, opener, timer, notice, noticed } = require('./timer');
 
 // Alex, Sam and Kim know Azul.
@@ -179,6 +179,48 @@ test('a piece moves to another seat by dragging, with the keys or in the list, a
   await expect(button(page, 'End Alex’s turn. Then Kim')).toBeVisible();
 });
 
+const LONG = 'Donaudampfschifffahrtselektrizitätenhauptbetriebswerk';
+test('Pick a game never replaces a timed game without asking, and the same people sit as last time', async ({ page, newGroup }) => {
+  await setTable(page, await newGroup({ plays: GAMES, games: ['Azul', LONG].map(game => ({ game, owners: ['Kim'] })) }));
+  const close = () => table(page).getByRole('button', { name: 'Close' }).click();
+  await close();
+  await page.getByRole('button', { name: 'Pick a game' }).click();
+  for (const name of ['Alex', 'Kim', 'Sam']) await tapTile(popup(page, 'Who’s here?'), name);
+  await page.getByRole('button', { name: 'See the games' }).click();
+  await page.evaluate(() => { Math.random = () => 0.99; });
+  await page.getByRole('button', { name: 'Roll the die' }).click();
+  await expect(page.getByRole('dialog')).toHaveAccessibleName(LONG);
+  const timeIt = page.getByRole('button', { name: 'Time this game', exact: true }); // The hourglass is on already.
+  await timeIt.click();
+  const taken = popup(page, 'You’re still timing Azul');
+  expect(await taken.evaluate(dialog => dialog.scrollWidth <= dialog.clientWidth)).toBe(true); // Also with one long word.
+  await taken.getByRole('button', { name: 'Close' }).click();
+  expect(await seats(page)).toEqual(['Alex', 'Sam', 'Kim']);
+  await timeIt.click();
+  await taken.getByRole('button', { name: 'Throw them away' }).click();
+  await heading(page, 'Set the table');
+  await page.getByRole('button', { name: 'Bring it back' }).click();
+  await heading(page, 'Azul');
+
+  await button(page, 'End the game').click();
+  await button(page, 'Don’t keep it').click();
+  await opener(page).click();
+  await timer(page).getByRole('button', { name: 'Time a whole game' }).click();
+  await button(page, 'Uno').click();
+  for (const name of ['Alex', 'Kim']) await button(page, `${name} is playing`).click();
+  await expect(button(page, 'Same as last time')).toHaveCount(0); // Sam was there too.
+  await button(page, 'Sam is playing').click();
+  await page.setViewportSize({ width: 320, height: 568 });
+  const [start, last, order] = await Promise.all(['Start playing', 'Same as last time', 'Change the order'].map(name => button(page, name).boundingBox()));
+  expect([last.height, order.height]).toEqual([44, 44]); // Each on one line, next to each other and under the button.
+  expect(last.x + last.width <= order.x && start.y + start.height <= last.y).toBe(true);
+  expect(await wordsFit(button(page, 'Start playing'))).toBe(true);
+  await button(page, 'Same as last time').click();
+  await expect(button(page, 'Same as last time')).toHaveCount(0);
+  await button(page, 'Start playing').click();
+  expect(await seats(page)).toEqual(['Alex', 'Sam', 'Kim']);
+});
+
 test('a second tab follows, through a new name and a new link, and only one makes a sound', async ({ page, context, newGroup }) => {
   const group = await newGroup({ plays: GAMES });
   const other = await context.newPage();
@@ -213,6 +255,8 @@ test('a second tab follows, through a new name and a new link, and only one make
   await expect.poll(() => page.url()).not.toContain(group.id);
   await page.reload();
   await expect(back(page)).toHaveAccessibleName('Back to Azul, Samuel’s turn');
+  const satLast = await page.evaluate(() => localStorage.getItem(`boardmania.seats.${new URLSearchParams(location.search).get('group')}`));
+  expect(JSON.parse(satLast).map(({ order }) => order)).toEqual([['Alex', 'Samuel', 'Kim']]);
   await button(other, 'End Samuel’s turn. Then Kim').click();
   await expect(back(page)).toHaveAccessibleName('Back to Azul, Kim’s turn');
   await button(other, 'End the game').click();
