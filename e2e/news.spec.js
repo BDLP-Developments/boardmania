@@ -34,7 +34,7 @@ test('a dot until they’ve looked, also with a link that can only watch', async
   const group = await newGroup({ plays: GAMES });
   await open(page, group.viewKey);
   await expect(gear(page)).toHaveAccessibleName('Settings');
-  await comeBack(page, { count: String(Number(await saved(page, 'count')) - 2), seen: '1.46' });
+  await comeBack(page, { count: String(Number(await saved(page, 'count')) - 2) });
   await expect(gear(page)).toHaveAccessibleName(unseen);
   await expect(gear(page).locator('.dot')).toBeVisible();
   await gear(page).click();
@@ -51,7 +51,13 @@ test('a dot until they’ve looked, also with a link that can only watch', async
   await expect(gear(page)).toHaveAccessibleName('Settings');
   await page.reload();
   await expect(gear(page)).toHaveAccessibleName('Settings');
-  expect(await saved(page, 'seen')).toBe('1.46'); // For a page from before they were counted.
+
+  await comeBack(page, { seen: '1.46' }); // A phone from before they were counted. That was the 60th entry.
+  await expect(gear(page)).toHaveAccessibleName(unseen);
+  await openNews(page);
+  await expect(badges(page)).toHaveCount(await total(page) - 60);
+  expect(await saved(page, 'count')).toBe(String(await total(page)));
+  expect(await saved(page, 'seen')).toBe('1.46'); // For a page that's still open from back then.
 
   await comeBack(page, { count: '9999' }); // A newer page showed them more, and this one doesn't forget that.
   await expect(gear(page)).toHaveAccessibleName('Settings');
