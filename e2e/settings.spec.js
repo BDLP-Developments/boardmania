@@ -43,6 +43,10 @@ test('each choice on a light and on a dark device, remembered for every group', 
   await gear(page).click();
   await tap(page, 'Same as device');
   await looks(page, DARK);
+  await page.emulateMedia({ colorScheme: 'light' });
+  await looks(page, LIGHT); // It follows the device right away, both ways.
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await looks(page, DARK);
   await page.reload();
   await looks(page, DARK);
 
