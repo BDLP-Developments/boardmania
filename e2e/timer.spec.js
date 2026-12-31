@@ -230,6 +230,8 @@ test('stays right after reloading, running, paused, run out and with the clock p
   await left(page, '1:00');
   await later(page, 350);
   await left(page, '0:50'); // It goes on from the whole time.
+  await page.reload();
+  await expect(opener(page)).toHaveText('0:50'); // Also when it was saved before the clock changed.
   await at(page, -7200);
   await page.reload();
   await expect(opener(page)).toHaveText('1:00');
