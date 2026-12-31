@@ -56,7 +56,7 @@ There are no accounts. A group has two links: **anyone with the play-along link 
 
 ## Put it online
 
-The live app runs on Lyndon's Cloudflare account. A pull request to `main` runs the tests, through `.github/workflows/test.yml`, which can’t deploy. A merge to `main` runs them again and then puts the new version online, through `.github/workflows/deploy.yml`. Only the screen tests are left out if exactly the same code passed them in the last week. If a test fails, the live app stays as it was. Some changes to only the guides skip the tests and the deploy: [CONTRIBUTING.md](CONTRIBUTING.md#merging) says which.
+The live app runs on Lyndon's Cloudflare account. A pull request to `main` runs the tests, through `.github/workflows/test.yml`, which can’t deploy. A merge to `main` runs them again and then puts the new version online, through `.github/workflows/deploy.yml`. Only the screen tests are left out if exactly the same code passed them in the last week. If a test fails, the live app stays as it was. Every night `.github/workflows/fill-cache.yml` runs the screen tests once more. That keeps the packages the browsers need in GitHub’s cache, so a slow server can’t hold up a merge. Some changes to only the guides skip the tests and the deploy: [CONTRIBUTING.md](CONTRIBUTING.md#merging) says which.
 
 That needs two secrets in this repository, under **Settings > Secrets and variables > Actions**:
 

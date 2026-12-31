@@ -1,7 +1,7 @@
 name: Screens
 
-# The screen tests, spread over five machines that run at the same time, for test.yml and deploy.yml.
-# WebKit has most of the tests, so it gets four of the machines.
+# The screen tests, spread over five machines that run at the same time, for test.yml, deploy.yml and
+# fill-cache.yml. WebKit has most of the tests, so it gets four of the machines.
 on:
   workflow_call:
 
@@ -35,7 +35,33 @@ jobs:
         run: |
           npm run build
           PORT=3100 nohup node e2e/serve.js > app.log 2>&1 &
-      - run: .github/install-browser.sh ${{ matrix.browser }}
+      # The packages for the browser stay in GitHub's cache, so Ubuntu's servers can't hold this up.
+      # Whatever decides which ones are installed is in the key, so a change gets a new cache by itself.
+      # Without a cache, or if it's stuck, they come from Ubuntu. fill-cache.yml keeps one for main.
+      - name: Which packages?
+        id: packages
+        run: |
+          playwright=$(node -p "require('playwright-core/package.json').version")
+          echo "key=${{ matrix.browser }}-$playwright-$ImageOS-${ImageVersion:-$GITHUB_RUN_ID}-${{ hashFiles('.github/install-browser.sh', '.github/ubuntu-mirror.mjs') }}" >> "$GITHUB_OUTPUT"
+      - name: Get the packages from the cache
+        id: cache
+        uses: actions/cache/restore@v6
+        timeout-minutes: 1
+        continue-on-error: true
+        with:
+          path: ~/ubuntu-packages
+          key: ${{ steps.packages.outputs.key }}
+      - name: Install the browser
+        id: install
+        run: .github/install-browser.sh ${{ matrix.browser }} ~/ubuntu-packages ${{ steps.cache.outputs.cache-hit }}
+      - name: Keep the packages in the cache
+        if: ${{ steps.install.outputs.keep == 'true' && steps.cache.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@v6
+        timeout-minutes: 1
+        continue-on-error: true
+        with:
+          path: ~/ubuntu-packages
+          key: ${{ steps.packages.outputs.key }}
       - name: Wait until the app is there
         run: curl -sSf -o /dev/null --retry 60 --retry-delay 1 --retry-connrefused http://localhost:3100 || { cat app.log; exit 1; }
       # Not "npm run test:screens": that builds the page again, and then the app is gone for a moment.
