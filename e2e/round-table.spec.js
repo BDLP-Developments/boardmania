@@ -408,3 +408,26 @@ test('20 players can start either mode, and the last clock is reachable on a sma
     }
   }
 });
+
+test('Bank mode keeps eight clocks around the oval, including on a small phone', { tag: '@both' }, async ({ page, newGroup }) => {
+  const group = await newGroup({ games: [{ game: 'Azul', owners: ['Kim'] }], plays: GAMES });
+  await setTable(page, group, { start: false });
+  await button(page, 'Bank mode').click();
+  await button(page, 'Someone new').click();
+  await page.getByLabel('Name', { exact: true }).fill('Jo, Mia, Lee, Ben, May');
+  await page.getByRole('button', { name: 'Sit down' }).click();
+  await button(page, 'Start playing').click();
+  await button(page, 'Start all').click();
+  const seats = table(page).locator('.bank-field:not(.rows) .bank-seat');
+  for (const [width, height] of [[390, 844], [320, 568], [844, 390], [1280, 800]]) {
+    await page.setViewportSize({ width, height });
+    await expect(seats).toHaveCount(8);
+    await expect.poll(() => seats.evaluateAll(buttons => buttons.every(button => {
+      const { x, y, width, height } = button.getBoundingClientRect();
+      return button.contains(document.elementFromPoint(x + width / 2, y + height / 2));
+    }))).toBe(true);
+  }
+  await seats.last().click();
+  await expect(seats.last()).toContainText('Paused');
+  await expect(seats.first()).toContainText('Running');
+});

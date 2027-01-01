@@ -22,7 +22,7 @@ export function TimerMode({ bank }: { bank: boolean }) {
       <button type="button" aria-pressed={!bank} onClick={() => bank && getReady({ limits: undefined })}>Classic mode</button>
       <button type="button" aria-pressed={bank} onClick={() => !bank && getReady({ limits: [] })}>Bank mode</button>
     </div>
-    <small id="mode-hint" aria-live="polite">{bank ? 'Each player has one clock for the whole game.' : 'The timer resets each turn.'}</small>
+    <small id="mode-hint" aria-live="polite">{bank ? 'Each player gets a bank of time to use however they choose.' : 'The timer resets each turn.'}</small>
   </div>;
 }
 
@@ -40,7 +40,7 @@ export function BankLimits() {
       closePopup('bank-limits');
     }}>
       <h2 id="bank-limits-title" tabIndex={-1}>Bank mode</h2>
-      <p>Set each player’s minutes for the whole game. Unused time carries over between turns.</p>
+      <p>Give each player a bank of time to use however they choose throughout the game. Unused time carries over between turns.</p>
       {setup.order.map((name, i) => <label key={name}>
         <span>{name}</span>
         <input type="number" inputMode="numeric" name={String(i)} min={1} max={99} required defaultValue={minutes[i]} />
@@ -50,23 +50,27 @@ export function BankLimits() {
   }</Popup>;
 }
 
-// Leave room for the center button and for the status under each clock. Use rows if the clocks would overlap.
+// Try smaller clocks before giving up the oval. Include the status badges and the center controls.
 function positions(count: number, width: number, height: number) {
-  if (count > MOST_AROUND || height < 328) return null;
-  const size = Math.floor(Math.min(154, (width - 168) / 2, (height - 200) / 2));
-  if (size < 76) return null;
-  const wide = (width - size) / 2 - 12;
-  const high = (height - size) / 2 - 18;
-  const along = edgeOf({ x: width / 2, y: height / 2 - 4 }, wide, high, Math.min(high, wide));
-  const points = Array.from({ length: count }, (_, i) => along(i / count));
-  for (const [i, p] of points.entries()) {
-    const q = points[(i + 1) % count];
-    if (Math.hypot(p.x - q.x, p.y - q.y) < size + 16) return null;
-    if (Math.abs(p.x - width / 2) < size / 2 + 62 && Math.abs(p.y - height / 2) < size / 2 + 86) return null;
+  if (count > MOST_AROUND || !width || !height) return null;
+  const middle = { x: width / 2, y: height / 2 - 4 };
+  const controls = height >= 610 ? 148 : height <= 480 ? 78 : 110;
+  const largest = Math.min(154, Math.floor((width - 150) / 2));
+  for (let size = largest; size >= 68; size -= 2) {
+    const wide = (width - size) / 2 - 10;
+    const high = (height - size) / 2 - 18;
+    const along = edgeOf(middle, wide, high, Math.min(high, wide));
+    const points = Array.from({ length: count }, (_, i) => along(i / count));
+    const fits = points.every((p, i) => {
+      const q = points[(i + 1) % count];
+      if (count > 1 && Math.hypot(p.x - q.x, p.y - q.y) < size + 20) return false;
+      return Math.abs(p.x - middle.x) > size / 2 + 65 || Math.abs(p.y - middle.y) > size / 2 + controls;
+    });
+    if (fits) return { size, points: points.map(p => ({
+      ...p, angle: 180 - Math.atan2(p.x - middle.x, middle.y - p.y) * 180 / Math.PI,
+    })) };
   }
-  return { size, points: points.map(p => ({
-    ...p, angle: 180 - Math.atan2(p.x - width / 2, height / 2 - p.y) * 180 / Math.PI,
-  })) };
+  return null;
 }
 
 function changeBanks(rule: (banks: Bank[], now: number) => Bank[]) {
@@ -120,7 +124,7 @@ export function BankTable({ game, banks, onEnd }: Props) {
       <h2 id="round-table-title" tabIndex={-1}>{game.game}</h2>
       <CloseButton popup="round-table" />
     </div>
-    <div ref={field} className={layout ? 'bank-field' : 'bank-field rows'} style={{ '--diameter': `${layout?.size ?? 86}px` } as CSSProperties}>
+    <div ref={field} data-oval={banks.length <= MOST_AROUND} className={layout ? 'bank-field' : 'bank-field rows'} style={{ '--diameter': `${layout?.size ?? 86}px` } as CSSProperties}>
       <div className="tabletop">
         <Hourglass part={Math.max(...banks.map((b, i) => left[i] / b.limit))} running={count > 0} />
         <strong role="status">{status}</strong>
