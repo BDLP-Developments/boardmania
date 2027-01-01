@@ -2,6 +2,8 @@ name: Screens
 
 # The screen tests, spread over five machines that run at the same time, for test.yml and deploy.yml.
 # WebKit has most of the tests, so it gets four of the machines.
+# They run in Playwright's own image, which has the browsers and all they need. So nothing gets installed
+# from Ubuntu's servers, which now and then slow to a crawl.
 on:
   workflow_call:
 
@@ -12,7 +14,14 @@ jobs:
   part:
     name: ${{ matrix.browser }} ${{ matrix.part }}
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    # GitHub tries three times to get the image, but would wait for hours if one try gets stuck.
+    timeout-minutes: 4
+    # When Playwright gets a new version in package-lock.json, change both the version and the digest here.
+    # The digest makes sure it's always exactly the same image. This shows it:
+    # docker buildx imagetools inspect mcr.microsoft.com/playwright:v<version>-resolute
+    container:
+      image: mcr.microsoft.com/playwright:v1.63.0-resolute@sha256:b022639ae9197f864040f92eef7b57c6d4b47db2190f77c909d8a5d902dd4b7e
+      options: --ipc=host --init # Playwright asks for these: more memory for Chromium, and no leftover processes.
     strategy:
       fail-fast: false # So one run shows everything that's wrong.
       matrix:
@@ -26,16 +35,21 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+      - name: Is the image for the version of Playwright in package-lock.json?
+        run: |
+          image=$(node -p 'JSON.parse(fs.readFileSync("/ms-playwright/.docker-info")).driverVersion')
+          ours=$(node -p 'require("./package-lock.json").packages["node_modules/@playwright/test"].version')
+          echo "The image is for Playwright $image, and package-lock.json has $ours."
+          [ "$image" = "$ours" ] || { echo "::error file=.github/workflows/screens.yml::The image is for Playwright $image, but package-lock.json has $ours. Change the image in screens.yml to v$ours, with its digest."; exit 1; }
       - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
       - run: npm ci
-      - name: Start the app, while the browser is installed
+      - name: Start the app
         run: |
           npm run build
           PORT=3100 nohup node e2e/serve.js > app.log 2>&1 &
-      - run: .github/install-browser.sh ${{ matrix.browser }}
       - name: Wait until the app is there
         run: curl -sSf -o /dev/null --retry 60 --retry-delay 1 --retry-connrefused http://localhost:3100 || { cat app.log; exit 1; }
       # Not "npm run test:screens": that builds the page again, and then the app is gone for a moment.
