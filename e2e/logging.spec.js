@@ -7,6 +7,7 @@ const save = page => page.getByRole('button', { name: 'Save game' }).click();
 async function upToWinner(page, game, players) {
   await page.getByRole('button', { name: 'Log a game' }).click();
   await popup(page, 'What did you play?').getByRole('textbox', { name: /Name of the game|Something else/ }).fill(game);
+  if (await page.locator('#log-owner-name').isVisible()) await page.locator('#log-owner-name').fill('Sam');
   await next(page);
   const who = popup(page, `Who played ${game}?`);
   for (const box of await who.getByRole('checkbox').all()) if (await box.isChecked()) await box.locator('..').click();
@@ -37,6 +38,9 @@ test('logging a first game with one winner', { tag: '@both' }, async ({ page, ne
   await page.getByRole('button', { name: 'Strategy' }).click();
   await popup(page, 'What did you play?').getByLabel('Another type').fill('Trading');
   await next(page);
+  await expect(page.getByRole('alert')).toHaveText('Choose or add at least one owner.');
+  await page.getByLabel('Someone else').fill('Sam');
+  await next(page);
   await expect(page.getByLabel('Add someone')).toBeFocused();
   await next(page);
   await expect(popup(page, 'Who played Catan?').getByRole('alert')).toHaveText('Tap everyone who played, or add a name.');
@@ -54,6 +58,7 @@ test('logging a first game with one winner', { tag: '@both' }, async ({ page, ne
   await expect(page.getByRole('heading', { level: 3, name: 'Today' })).toBeVisible();
   const saved = await group.read();
   expect(saved.plays).toMatchObject([{ game: 'Catan', date: '2025-12-30', players: ['Sam', 'Kim', 'Alex'], winners: ['Kim'], team: '', places: [] }]);
+  expect(saved.owners).toMatchObject([{ game: 'catan', name: 'Sam' }]);
   expect(saved.games).toMatchObject([{ name: 'catan', tags: ['Strategy', 'Trading'] }]);
   expect(saved.changes).toMatchObject([{ kind: 'logged', name: 'Sam' }]);
 });

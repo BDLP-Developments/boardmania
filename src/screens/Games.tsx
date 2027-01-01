@@ -3,7 +3,7 @@ import { gameCalled } from '../draft.ts';
 import { currentFilters, filters } from '../filters.ts';
 import { renameGameAtTable } from '../gameTimer.ts';
 import { catchUp, isOpen, onGroupChange, page, playerCalled, regulars, saveToGroup, theGroup, theGroupId, useGroup, watching, whoAmI } from '../group.ts';
-import { addTyped, MOST_TAGS, onSubmit, OptionPicker, optionsFrom, Problem, ScoringPicker, TAG_LENGTH, tagOptions, TaskButton, type Options } from '../parts/form.tsx';
+import { addTyped, MOST_TAGS, onSubmit, OptionPicker, optionsFrom, OWNER_LENGTH, OwnerPicker, Problem, ScoringPicker, TAG_LENGTH, tagOptions, TaskButton, type Options } from '../parts/form.tsx';
 import { Die, Piece, Star } from '../parts/pieces.tsx';
 import { InfoButton, InfoNote, useInfo } from '../parts/Info.tsx';
 import { Popup } from '../parts/Popup.tsx';
@@ -274,8 +274,6 @@ function newGame() {
 
 const isFilling = (form: Form) => games.get().form.id === form.id && isOnScreen('games', 'form');
 
-const OWNER_LENGTH = 40;
-
 /** What they filled in, with a type or owner that's still in its box. Throws if something is off. */
 function readForm(): Form {
   const { form } = games.get();
@@ -383,7 +381,7 @@ function GameForm() {
         <legend>Who wins?</legend>
         <ScoringPicker id="game-scoring" lowest={lowest} onPick={next => setForm({ lowest: next })} />
       </fieldset>
-      <OptionPicker id="owner-picker" legend="Who has a copy?" box={{ id: 'owner-name', label: 'Someone else', max: OWNER_LENGTH, placeholder: 'Their name' }} options={owners} onChange={next => setForm({ owners: next })} />
+      <OwnerPicker id="owner-picker" inputId="owner-name" options={owners} onChange={next => setForm({ owners: next })} />
       <div className="save-bar">
         <Problem id="game-form-error" />
         <div>
