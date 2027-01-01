@@ -1,6 +1,7 @@
 // The timed game on this phone, and getting ready for one: remembering it, its sound, and keeping the screen on. Only
 // `screens/Log.tsx` sends it anywhere. What it looks like is up to `screens/RoundTable.tsx`, and the rules are in `timedGame.ts`.
 
+import { newBank, type Bank } from './bank.ts';
 import { askAgain, keepScreenOn } from './awake.ts';
 import { isOpen, onEnter, onGroupChange, page, theGroupId, watching } from './group.ts';
 import { dealToNewNames } from './parts/pieces.tsx';
@@ -29,7 +30,10 @@ let next: number | undefined;
 
 const isSeen = () => document.visibilityState === 'visible';
 const isHere = () => group !== '' && isOpen(group);
-const isRunning = () => store.get().game?.since !== undefined && isHere();
+const isRunning = () => {
+  const game = store.get().game;
+  return isHere() && (game?.since !== undefined || !!game?.banks?.some(b => b.since !== undefined && b.since + b.left > Date.now()));
+};
 
 // ---------- Remembering it ----------
 
@@ -98,6 +102,8 @@ export function renameGameAtTable(from: string, to: string) {
 /** Looks at the clock again, and once more when the next second starts, or when the sand runs out if nobody sees it. */
 function look() {
   clearTimeout(next);
+  const banks = store.get().game?.banks;
+  if (banks && isHere()) return lookAtBanks(banks);
   if (!isRunning()) return void keepScreenOn('game', false);
   const now = Date.now();
   const before = store.get().game!;
@@ -116,14 +122,32 @@ function look() {
   void keepScreenOn('game', atTable > 0 && isSeen() && spent < FORGOTTEN);
 }
 
+// Wake at the next displayed second or deadline. A sleeping phone catches up from timestamps.
+function lookAtBanks(banks: Bank[]) {
+  const now = Date.now();
+  clock.set({ now });
+  let delay = Infinity;
+  let latest = 0;
+  for (const bank of banks) {
+    if (bank.since === undefined) continue;
+    const deadline = bank.since + bank.left;
+    const left = deadline - now;
+    if (left <= 0) latest = Math.max(latest, deadline);
+    else delay = Math.min(delay, isSeen() ? left % 1000 || 1000 : left + 300);
+  }
+  if (latest && latest > store.get().rung) ringOnce(now, latest, true);
+  if (isFinite(delay)) next = window.setTimeout(look, delay);
+  void keepScreenOn('game', isFinite(delay) && atTable > 0 && isSeen());
+}
+
 /** Every time the sand runs out, once in all the tabs together. */
-function ringOnce(now: number, ranOut: number) {
+function ringOnce(now: number, ranOut: number, bank = false) {
   if (now - ranOut >= LATE || !soundIsOn() || !hasSound()) return;
   const { rung } = readTable(read('game', place()), eveningAt(), now);
-  if (Math.abs(Math.max(rung, store.get().rung) - ranOut) < 1000) return;
+  if (bank ? rung >= ranOut : Math.abs(Math.max(rung, store.get().rung) - ranOut) < 1000) return;
   store.set({ rung: ranOut });
   remember();
-  void ring(() => soundIsOn() && isRunning());
+  void ring(() => soundIsOn() && (bank ? isHere() && store.get().rung === ranOut : isRunning()));
 }
 
 quietWhile(isRunning);
@@ -139,11 +163,16 @@ function change(some: Partial<OnTable>) {
 
 export const getReady = (some: Partial<Setup>) => change({ setup: { ...store.get().setup, ...some } });
 
-export function startGame(who: string) {
+export function startGame(who: string, minutes?: number[]) {
   const { setup } = store.get();
   stopTimer();
   store.set({ turns: store.get().turns + 1 });
-  change({ game: begun(setup.game, setup.order, who, Date.now()), rung: 0, log: null });
+  const game = begun(setup.game, setup.order, who, Date.now());
+  if (minutes) {
+    delete game.since;
+    game.banks = minutes.map(newBank);
+  }
+  change({ game, rung: 0, log: null });
   followGroup(); // So they can be found again, if someone gets another name.
   rememberSeats();
 }
@@ -209,6 +238,7 @@ export function watchTable() {
   };
 }
 
+export const useClock = clock.use;
 export const useTable = store.use;
 export const theTable = store.get;
 export const useGameOn = () => store.useOnly('game') !== null;

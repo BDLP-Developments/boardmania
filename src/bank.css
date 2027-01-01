@@ -1,0 +1,72 @@
+.timer-modes { grid-column: 1 / -1; margin-bottom: 10px; text-align: center; }
+.timer-modes > div { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; border-radius: 16px; background: var(--pale); }
+.timer-modes button { min-height: 44px; padding: 0 4px; border: 0; border-radius: 12px; background: transparent; color: var(--soft); font: 400 18px var(--title); }
+.timer-modes button[aria-pressed=true] { background: var(--violet); color: white; box-shadow: 0 2px var(--violet-dark); }
+.timer-modes small { display: block; margin-top: 7px; font-size: 14px; font-weight: 800; line-height: 1.25; color: var(--soft); text-wrap: balance; }
+.tabletop .bank-minutes { color: var(--accent); font-size: clamp(22px, 6.8vw, 36px); }
+#bank-limits label { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 8px 0; overflow-wrap: anywhere; }
+#bank-limits input { flex: none; width: 84px; min-height: 45px; margin: 0; text-align: center; }
+@media (max-height: 720px), (max-width: 360px) {
+  .timer-modes { margin-bottom: 8px; }
+  .timer-modes button { min-height: 40px; font-size: 16px; }
+  .timer-modes small { font-size: 12px; }
+  .tabletop .bank-minutes { font-size: 21px; }
+}
+@media (max-height: 600px) and (max-width: 559px) {
+  .timer-modes small { display: none; }
+  .tabletop .bank-minutes { font-size: 18px; }
+}
+
+.bank-view { display: flex; flex-direction: column; }
+.bank-view .table-head { position: relative; inset: auto; flex: none; margin: 14px 14px 0; }
+.bank-view .dock { position: relative; inset: auto; flex: none; width: calc(100% - 20px); margin: 8px auto calc(10px + env(safe-area-inset-bottom)); }
+.bank-view .trio .button { gap: 4px; font-size: clamp(15px, 4.25vw, 18px); }
+.bank-view .trio svg { width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width: 2.3; stroke-linecap: round; stroke-linejoin: round; }
+.reset-bank { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-evenly; gap: 8px; padding-bottom: 12px; }
+.bank-field { position: relative; flex: 1; min-height: 0; container-type: size; }
+.bank-field .tabletop {
+  inset: calc(.5 * var(--diameter) + 4px) calc(.2 * var(--diameter) + 10px);
+  border-radius: 50% / 36%; gap: 10px; --room: 124px;
+}
+.bank-field .tabletop strong { font-size: 20px; max-height: 2.16em; overflow: hidden; }
+.bank-field .tabletop small { text-wrap: balance; }
+.bank-field .tabletop .button { padding: 0 10px; width: var(--room); min-height: 46px; margin-bottom: 3px; }
+.bank-field .hourglass { height: 76px; }
+@container (height < 510px) { .bank-field .hourglass { display: none; } }
+.bank-seat {
+  position: absolute; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  width: var(--diameter); height: var(--diameter); border-radius: 50%; border: 4px solid var(--p); padding: 0;
+  container-type: inline-size; background: white; color: var(--dark);
+  box-shadow: 0 0 0 2px white, 0 0 0 4px var(--dark), 0 8px #2b174059;
+}
+.bank-seat:disabled { cursor: default; }
+.bank-seat .piece { width: 26cqw; height: 45cqw; margin: -9cqw 0 -2cqw; }
+.bank-seat b { max-width: 95%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 400 18cqw/1.1 var(--title); }
+.bank-seat span { font: 400 24cqw/1 var(--title); }
+.bank-seat small {
+  position: absolute; bottom: -14px; padding: 2px 7px; border-radius: 12px; white-space: nowrap;
+  background: #ede6ff; box-shadow: 0 0 0 2px var(--dark); font-size: clamp(11px, 12cqw, 15px); font-weight: 900; line-height: 1.2;
+}
+.bank-seat .running { background: #ffd02e; }
+.bank-seat .expired { background: #bb163c; color: white; }
+.bank-seat.flashing { outline: 6px solid #ffd02e; background: #ffdb83; }
+@media (prefers-reduced-motion: no-preference) {
+  .bank-seat.flashing { animation: bank-pulse 1.25s ease-in-out infinite; }
+  @keyframes bank-pulse { 50% { background: white; outline-color: transparent; } }
+}
+
+/* Keep the center controls in reach while a long list of clocks scrolls. */
+.bank-field.rows { display: flex; flex-direction: column; gap: 8px; padding: 10px 0 0; }
+.rows .tabletop { position: static; flex: none; margin: 0 auto; width: min(520px, 95%); border-radius: 24px; gap: 1px 10px; padding: 5px 10px; grid-template-columns: 1fr auto; --room: 100%; }
+.rows .tabletop .button { grid-area: 1 / 2 / 3 / 3; font-size: 17px; }
+.rows .tabletop strong { font-size: 17px; }
+.rows .tabletop small { font-size: 13px; }
+.rows .hourglass { display: none; }
+.rows .bank-seats { display: flex; flex-wrap: wrap; justify-content: center; align-content: flex-start; overflow-y: auto; padding: 10px 4px 20px; gap: 27px 15px; }
+.rows .bank-seat { position: relative; flex: none; }
+@media (max-height: 480px) and (min-width: 560px) {
+  .bank-view .dock { position: absolute; left: auto; right: 10px; bottom: 8px; width: 210px; margin: 0; }
+  .bank-view .trio { grid-template-columns: 1fr; }
+  .bank-view .trio .button { min-height: 40px; }
+  .bank-field { margin-right: 228px; }
+}

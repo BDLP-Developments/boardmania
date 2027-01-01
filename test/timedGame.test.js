@@ -315,3 +315,39 @@ test('asks about the last turn and forgotten ones, but not about a last tap or a
   assert.deepEqual(asks(8000), [[2, 'forgotten', false], [5, 'last', true]]);
   assert.deepEqual(asks(2000), [[2, 'forgotten', false]]);
 });
+
+const { newBank, remaining, tapBank, toggleAll } = require('../src/bank.ts');
+
+test('a bank lasts across turns and Pause all only resumes the clocks it stopped', () => {
+  const ready = [10, 2, 5, 10].map(newBank);
+  assert.equal(tapBank(ready, 0, NOW), ready);
+  const running = toggleAll(ready, NOW);
+  const onePaused = tapBank(running, 0, at(135));
+  assert.equal(remaining(onePaused[0], at(160)), 465000);
+  assert.equal(remaining(onePaused[1], at(160)), 0);
+  assert.equal(tapBank(onePaused, 1, at(160)), onePaused);
+  const held = toggleAll(onePaused, at(160));
+  assert.equal(tapBank(held, 2, at(165)), held);
+  const again = toggleAll(held, at(170));
+  assert.deepEqual(again.map(b => remaining(b, at(175))), [465000, 0, 135000, 435000]);
+  const banks = tapBank(again, 0, at(175));
+  const game = rules.ended({ ...start, since: undefined, banks }, at(180));
+  assert.deepEqual(totals(game), [[140, 2], [120, 1], [170, 1], [170, 1]]);
+  assert.deepEqual(rules.questionsOf(game), []);
+  const loaded = rules.readTimedGame(JSON.stringify(game), at(230));
+  const back = rules.reopened(loaded, at(240));
+  assert.deepEqual(totals(rules.ended(back, at(250))), [[150, 2], [120, 1], [180, 1], [180, 1]]);
+});
+
+test('all 20 banks survive reloading, and an invalid bank cannot become a classic timer', () => {
+  const names = Array.from({ length: 20 }, (_, i) => 'Player ' + i);
+  const banks = toggleAll(names.map(() => newBank(1)), NOW);
+  const game = { ...rules.begun('Uno', names, names[0], NOW), since: undefined, banks: tapBank(banks, 19, at(12)) };
+  const back = rules.readTimedGame(JSON.stringify(game), at(40));
+  assert.equal(rules.reordered(back, names.toReversed()), back);
+  assert.equal(remaining(back.banks[19], at(70)), 48000);
+  assert.equal(remaining(back.banks[0], at(70)), 0);
+  const held = rules.ended({ ...back, banks: toggleAll(back.banks, at(40)) }, at(42));
+  assert.equal(rules.reopened(held, at(50)).banks[0].since, undefined);
+  assert.equal(rules.readTimedGame(JSON.stringify({ ...game, banks: [] }), NOW), null);
+});
