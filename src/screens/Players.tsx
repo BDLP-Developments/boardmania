@@ -223,7 +223,7 @@ function WinsByType({ group, name }: { group: Group; name: string }) {
   const all = winsByTag(group, name);
   const types = all.slice(0, WEB_SPOKES).sort((a, b) => a.tag.localeCompare(b.tag));
   if (!types.length) {
-    return <div id="web"><p className="web-hint">{watching(group) ? 'Nobody has said what type each game is, so there’s nothing to compare yet.' : `Say what type each game is, under Game Inventory, to see what ${name} is good at.`}</p></div>;
+    return <div id="web"><p className="web-hint">{watching(group) ? 'Nobody has said what type each game is, so there’s nothing to compare yet.' : `Say what type each game is, under Inventory, to see what ${name} is good at.`}</p></div>;
   }
   const more = all.length > WEB_SPOKES;
   return (
