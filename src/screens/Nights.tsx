@@ -1,9 +1,8 @@
 import { useState } from 'react';
-import { ALL, filterInWords, filters, inFilter } from '../filters.ts';
+import { localDate } from '../stats.ts';
 import { useGroup } from '../group.ts';
 import { Die, Piece } from '../parts/pieces.tsx';
 import { photosOf } from '../photos.ts';
-import { drawNow } from '../popups.ts';
 import type { Day, Group, Play } from '../types.ts';
 import { count, dayName, summary } from '../words.ts';
 import { showPlay } from './Play.tsx';
@@ -17,22 +16,36 @@ function nightsOf(plays: Play[]): [Day, Play[]][] {
   return [...nights];
 }
 
-/** Everything that was played. The menus over the race pick from these too, apart from the dates. */
+// Clamp to the last day of the shorter month, e.g. March 31 goes back to February 28.
+function monthsAgo(months: number) {
+  const today = new Date();
+  const last = new Date(today.getFullYear(), today.getMonth() - months + 1, 0);
+  last.setDate(Math.min(today.getDate(), last.getDate()));
+  return localDate(last);
+}
+
+/** The log has its own date range, independent of the awards and the race. */
 export function Nights() {
   const group = useGroup();
-  const chosen = filters.use();
+  const [months, setMonths] = useState(0);
   const [shown, setShown] = useState(NIGHTS_AT_A_TIME);
-  const nights = nightsOf(group.plays.filter(inFilter(group, chosen)));
-  const showAll = () => {
-    const top = scrollY;
-    drawNow(() => filters.set(ALL));
-    scrollTo(0, top); // The browser would follow one of the games instead, to wherever it is now.
-    document.querySelector<HTMLElement>('#nights button')?.focus({ preventScroll: true });
+  const from = monthsAgo(months);
+  const nights = nightsOf(group.plays.filter(play => !months || play.date >= from));
+  const choose = (range: number) => {
+    setMonths(range);
+    setShown(NIGHTS_AT_A_TIME);
   };
   return (
-    <section id="nights-side" className="nights-side" aria-labelledby="nights-title">
-      <h2 id="nights-title">Game nights</h2>
-      <button id="nights-filter" className="showing" type="button" hidden={!filterInWords(chosen)} onClick={showAll}>{`${filterInWords(chosen)} only. Show all`}</button>
+    <section id="nights-side" aria-labelledby="nights-title">
+      <h2 id="nights-title">Game log</h2>
+      <div className="log-period" role="group" aria-label="Game log dates">
+        {[0, 6, 1].map(range => (
+          <button key={range} type="button" aria-pressed={months === range} onClick={() => choose(range)}>
+            {range ? count(range, 'month') : 'All time'}
+          </button>
+        ))}
+      </div>
+      {!nights.length && <p>No games in this period.</p>}
       <div id="nights">
         {nights.slice(0, shown).map(([day, plays]) => (
           <section key={day} className="night">
@@ -58,6 +71,7 @@ function OnePlay({ group, play }: { group: Group; play: Play }) {
         {note && <small className="note">{`“${note}”`}</small>}
         {photos > 0 && <small>{count(photos, 'photo')}</small>}
       </span>
+      <span aria-hidden="true" className="play-arrow">›</span>
     </button>
   );
 }

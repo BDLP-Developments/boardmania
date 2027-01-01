@@ -1,5 +1,5 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { currentFilters, filterInWords, filters, gamesToFilter, inFilter, periodsOf, playsInView, seasonInView, trophiesWon, type Filters } from '../filters.ts';
+import { ALL, currentFilters, filterInWords, filters, gamesToFilter, inFilter, periodsOf, playsInView, seasonInView, trophiesWon, type Filters } from '../filters.ts';
 import { useGroup, watching } from '../group.ts';
 import { PeriodOptions } from '../parts/PeriodOptions.tsx';
 import { at, Piece, Track } from '../parts/pieces.tsx';
@@ -20,6 +20,7 @@ export function Race() {
   return (
     <>
       <RaceHead group={group} chosen={chosen} />
+      {filterInWords(chosen) && <button className="showing" type="button" onClick={() => filters.set(ALL)}>{filterInWords(chosen)} only. Show all</button>}
       <Lanes group={group} chosen={chosen} plays={plays} />
       <svg className="empty-art" viewBox="0 0 400 150" aria-hidden="true">
         <g className="shadows"><ellipse cx="54" cy="133" rx="42" ry="7"/><ellipse cx="142" cy="133" rx="42" ry="7"/><ellipse cx="230" cy="133" rx="42" ry="7"/><ellipse cx="322" cy="133" rx="46" ry="7"/></g>

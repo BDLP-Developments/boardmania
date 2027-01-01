@@ -231,6 +231,7 @@ test('adding a game, giving it stars, and editing it', async ({ page, newGroup }
   await popup(page, 'Root').getByRole('button', { name: 'Take it off the list' }).click();
   await said(page, 'Root is off the list.');
   await games.getByRole('button', { name: 'Close' }).click();
+  await page.getByRole('button', { name: 'Recap', exact: true }).click();
   await expect(page.getByRole('button', { name: /^Azul Duel/ })).toHaveCount(2);
 });
 
@@ -261,8 +262,10 @@ test('friends’ changes show up without losing what someone is typing', async (
   await expect(players.getByRole('button', { name: /Zoe/ })).toBeVisible();
   await expect(players.getByLabel('Someone new?')).toHaveValue('Rob');
   await players.getByRole('button', { name: 'Close' }).click();
-  await expect(page.getByRole('button', { name: /^Chess/ })).toContainText('Kim beat Alex');
+  await popup(page, 'Leave without saving?').getByRole('button', { name: 'Leave', exact: true }).click();
   await expect(page.locator('#race').getByRole('button', { name: /^Alex/ })).toContainText('1 win in 5 games');
+  await page.getByRole('button', { name: 'Recap', exact: true }).click();
+  await expect(page.getByRole('button', { name: /^Chess/ })).toContainText('Kim beat Alex');
 });
 
 const THIRTY = Array.from({ length: 30 }, (_, at) => `Friend ${String(at + 1).padStart(2, '0')}`);

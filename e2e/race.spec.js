@@ -21,7 +21,7 @@ test('filtering the race by date, type and game', { tag: '@both' }, async ({ pag
   await page.getByRole('button', { name: 'Party only. Show all' }).click();
   await page.getByRole('region', { name: 'The Table' }).getByLabel('Game', { exact: true }).selectOption('Azul');
   await expect(page.getByText('2 games played so far.')).toBeVisible();
-  await expect(page.getByRole('button', { name: /^Uno/ })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Azul only. Show all' })).toBeVisible();
 });
 
 test('a long race and many game nights unfold', async ({ page, newGroup }) => {
@@ -33,6 +33,7 @@ test('a long race and many game nights unfold', async ({ page, newGroup }) => {
   await expect(race(page)).toHaveCount(8);
   await page.getByRole('button', { name: 'Show the top five' }).click();
   await expect(race(page)).toHaveCount(5);
+  await page.getByRole('button', { name: 'Recap', exact: true }).click();
   await expect(page.getByRole('heading', { level: 3 })).toHaveCount(6);
   await page.getByRole('button', { name: 'Show older games' }).click();
   await expect(page.getByRole('heading', { level: 3 })).toHaveCount(10);
@@ -103,52 +104,24 @@ test('Recap of a period, and of tonight', async ({ page, newGroup }) => {
   await expect(recap).toContainText('Took the title from Kim');
 });
 
-// A phone that can share pictures, or only text. It notes what was shared.
-const canShare = (page, pictures) => page.addInitScript(pictures => {
-  window.shared = [];
-  Object.defineProperty(navigator, 'canShare', { configurable: true, value: data => pictures || !data.files });
-  Object.defineProperty(navigator, 'share', {
-    configurable: true,
-    value: async ({ files, text }) => {
-      if (!files) return void window.shared.push({ text });
-      const [file] = files;
-      const { width, height } = await createImageBitmap(file);
-      const picture = await new Promise(done => { const reader = new FileReader(); reader.onload = () => done(reader.result); reader.readAsDataURL(file); });
-      window.shared.push({ name: file.name, type: file.type, width, height, picture });
-    },
-  });
-}, pictures);
-
-const lastShared = page => page.evaluate(() => window.shared.at(-1) ?? null);
-
-test('Sharing the recap as a picture', { tag: '@both' }, async ({ page, newGroup }, testInfo) => {
-  const name = 'The Extremely Long Named Thursday Evening Board Game Society';
-  const group = await newGroup({ name, plays: [...GAMES, { game: 'Codenames', date: '2025-12-30', players: ['Kim', 'Alex', 'Sam', 'Jo'], team: 'won', note: 'Everyone guessed the last word together, which never happens.' }] });
-  await canShare(page, true);
-  await open(page, group, name);
+test('Recap opens the game log below awards and keeps its range after reading a note', { tag: '@both' }, async ({ page, newGroup }) => {
+  const old = { ...GAMES[0], date: '2024-09-01' };
+  await open(page, await newGroup({ plays: [old, ...GAMES] }));
   await page.getByRole('button', { name: 'Recap' }).click();
-  const recap = popup(page, `${name} recap`);
-  await expect(recap.getByLabel('Recap of')).toHaveValue('tonight');
-  // The picture is made when the recap opens, so it may take a tap or two in a test.
-  await expect.poll(async () => { await recap.getByRole('button', { name: 'Share it' }).click(); return (await lastShared(page))?.type; }).toBe('image/png');
-  const tonight = await lastShared(page);
-  expect(tonight).toMatchObject({ name: 'boardmania-recap.png', width: 1080 });
-  expect(tonight.height).toBeLessThanOrEqual(1350);
-  await testInfo.attach('tonight', { body: Buffer.from(tonight.picture.split(',')[1], 'base64'), contentType: 'image/png' });
-
-  await recap.getByLabel('Recap of').selectOption('all');
-  await expect.poll(async () => { await recap.getByRole('button', { name: 'Share it' }).click(); return (await lastShared(page))?.picture !== tonight.picture; }).toBe(true);
-  const allTime = await lastShared(page);
-  expect(allTime).toMatchObject({ type: 'image/png', width: 1080 });
-  expect(allTime.height).toBeLessThanOrEqual(1350);
-  await testInfo.attach('all time', { body: Buffer.from(allTime.picture.split(',')[1], 'base64'), contentType: 'image/png' });
-  expect(JSON.stringify(await page.evaluate(() => window.shared))).not.toContain(group.viewKey);
-});
-
-test('A phone that can only share text sends the recap in words', async ({ page, newGroup }) => {
-  await canShare(page, false);
-  await open(page, await newGroup({ plays: GAMES }));
-  await page.getByRole('button', { name: 'Recap' }).click();
-  await popup(page, 'The Table recap').getByRole('button', { name: 'Share it' }).click();
-  await expect.poll(() => lastShared(page)).toEqual({ text: expect.stringContaining('The Table: All time\n5 games over 5 game nights') });
+  const recap = popup(page, 'The Table recap');
+  await expect(recap.getByRole('button', { name: /Share it|Copy it/ })).toHaveCount(0);
+  const log = recap.getByRole('region', { name: 'Game log' });
+  await expect(log.getByRole('heading', { level: 3 })).toHaveCount(6);
+  await log.getByRole('button', { name: '6 months' }).click();
+  await expect(log.getByRole('heading', { level: 3 })).toHaveCount(5);
+  await log.getByRole('button', { name: '1 month' }).click();
+  await expect(log.getByRole('heading', { level: 3 })).toHaveCount(2);
+  await expect(recap.getByLabel('Recap of')).toHaveValue('all');
+  await log.getByRole('button', { name: /^Pandemic/ }).click();
+  await expect(popup(page, 'Pandemic')).toContainText('One cube away from losing.');
+  await page.keyboard.press('Escape');
+  await expect(log.getByRole('button', { name: '1 month' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(log.getByRole('button', { name: /^Pandemic/ })).toBeInViewport();
+  await log.getByRole('button', { name: 'All time' }).click();
+  await expect(log.getByRole('heading', { level: 3 })).toHaveCount(6);
 });
