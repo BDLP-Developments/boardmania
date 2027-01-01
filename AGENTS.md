@@ -70,7 +70,7 @@ Screen tests are by far the slowest, and every pull request waits for them. So t
 - Under "Still to decide" in a story, go with the suggestion unless someone objects.
 - Keep a pull request to one story, fill in the template, and write "Closes #…" for the story it finishes.
 - **Show what changed in every pull request,** as the template asks. Give each picture a caption and alt text, and look at it before you use it.
-- **Pictures go on a branch of their own, never the pull request's:** `screenshots/<number>`, named after the issue or pull request. Make it with `git switch --orphan`, so it holds only pictures, and never merge it. Link each picture by commit, as `https://raw.githubusercontent.com/donpuz/boardmania/<commit>/<file>`, so it keeps loading. Never take one from the live app or a real group.
+- **Upload pictures, never commit them, on any branch:** every clone would carry them along. Put `![alt text](./after.png)` in the description and add `--attach ./after.png` to `gh pr create` or `gh pr edit`, which swaps in the uploaded address. It only does that for Markdown pictures, not for `<img>`. It needs `gh` 2.99.0 or newer, and 2.107.0 for `gh pr review`. Never take a picture from the live app or a real group.
 - If players would notice the change, tell them: see [What's new](#whats-new).
 - When reviewing, post each finding as a comment on the pull request, and resolve it once it's fixed.
 
