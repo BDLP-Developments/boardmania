@@ -8,7 +8,7 @@ import { Die, Piece, Star } from '../parts/pieces.tsx';
 import { InfoButton, InfoNote, useInfo } from '../parts/Info.tsx';
 import { Popup } from '../parts/Popup.tsx';
 import { busy, closePopup, dialogOf, drawNow, focusOn, isOnScreen, markSaved, problemIn, release, setProblem, showScreen, type Screen } from '../popups.ts';
-import { averageStars, championsOf, gamesOf, inventoryGames, lowestWins, ownersOf, ratingsOf, same, standings, tagsInUse, tagsOf, timedGames, type GameEntry } from '../stats.ts';
+import { averageStars, championsOf, gamesOf, inventoryGames, localDate, lowestWins, ownersOf, ratingsOf, same, standings, tagsInUse, tagsOf, timedGames, type GameEntry } from '../stats.ts';
 import { createStore } from '../store.ts';
 import { toast } from '../toast.ts';
 import { count, dayName, list, onDay, ownedBy } from '../words.ts';
@@ -71,6 +71,13 @@ function AllGames() {
   const group = useGroup();
   const spelled = new Map(standings(group.plays).map(({ name }) => [same(name), name]));
   const all = inventoryGames(group);
+  const year = localDate().slice(0, 4);
+  const thisYear = new Map<string, number>();
+  for (const play of group.plays) {
+    if (!play.date.startsWith(year)) continue;
+    const key = same(play.game);
+    thisYear.set(key, (thisYear.get(key) ?? 0) + 1);
+  }
   return (
     <div id="games-all">
       <h2 id="games-title" tabIndex={-1}>Inventory</h2>
@@ -91,7 +98,7 @@ function AllGames() {
                   {more.length > 0 && <small>{more.join(', ')}</small>}
                   {owners.length > 0 && <small>{ownedBy(owners)}</small>}
                 </strong>
-                <span>{plays ? count(plays, 'play') : 'Unplayed'}</span>
+                <span className="year-plays">{count(thisYear.get(same(name)) ?? 0, 'play')}<small> this year</small></span>
               </button>
             </li>
           );

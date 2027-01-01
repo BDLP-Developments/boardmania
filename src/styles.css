@@ -741,6 +741,7 @@ dialog::backdrop { background: var(--backdrop); }
 .card .track i { background: var(--paper); }
 .title-link { padding: 0; border: 0; background: none; font: inherit; line-height: inherit; text-align: left; overflow-wrap: anywhere; }
 .title-link:hover { text-decoration: underline; text-decoration-thickness: 3px; text-underline-offset: 4px; }
+.game-list .year-plays { flex: none; text-align: right; font: 400 18px var(--title); color: var(--ink); }
 .game-list small { display: block; margin-top: 2px; color: var(--soft); font: 600 15px/1.35 Nunito, system-ui, sans-serif; }
 .tags { margin-top: 14px; display: flex; flex-wrap: wrap; gap: 8px; }
 .tags:empty { display: none; }

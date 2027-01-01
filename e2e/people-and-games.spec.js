@@ -202,7 +202,7 @@ test('adding a game, giving it stars, and editing it', async ({ page, newGroup }
   await add.getByLabel('Someone else').fill('Robin');
   await add.getByRole('button', { name: 'Add game' }).click();
   await said(page, 'Wingspan is on the list.');
-  await expect(games.getByRole('button', { name: /Wingspan.*Owned by Kim and Robin.*Unplayed/ })).toBeVisible();
+  await expect(games.getByRole('button', { name: /Wingspan.*Owned by Kim and Robin.*0 plays this year/ })).toBeVisible();
 
   await games.getByRole('button', { name: /Azul/ }).click();
   const azul = popup(page, 'Azul');
@@ -428,4 +428,16 @@ test.describe('on a computer with a mouse', () => {
     const [header, room] = await ranking.evaluate(dialog => [dialog.querySelector('header').offsetHeight, parseFloat(getComputedStyle(dialog).scrollPaddingTop)]);
     expect(header).toBeLessThanOrEqual(room); // Whatever gets the focus stops below it.
   });
+});
+
+test('Inventory counts plays this calendar year and keeps the lifetime total on the game', { tag: '@both' }, async ({ page, newGroup }) => {
+  const plays = [
+    { ...GAMES[0], date: '2024-12-31' },
+    { ...GAMES[1], date: '2025-01-01', winners: ['Alex', 'Kim'], scores: [66, 52, 66] },
+  ];
+  await open(page, await newGroup({ games: [{ game: 'Azul', owners: ['Kim'] }], plays }));
+  await page.getByLabel('Count wins from').selectOption('this month');
+  await page.getByRole('button', { name: 'Inventory' }).click();
+  await popup(page, 'Inventory').getByRole('button', { name: /Azul.*1 play this year/ }).click();
+  await expect(popup(page, 'Azul')).toContainText('2 plays. Last played');
 });
