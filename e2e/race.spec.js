@@ -125,3 +125,21 @@ test('Recap opens the game log below awards and keeps its range after reading a 
   await log.getByRole('button', { name: 'All time' }).click();
   await expect(log.getByRole('heading', { level: 3 })).toHaveCount(6);
 });
+
+test('recent game logs end today and include the last day of a shorter month', async ({ page, newGroup }) => {
+  await page.clock.setFixedTime(new Date('2025-03-31T00:30:00+02:00'));
+  const dates = ['2024-09-30', '2025-02-27', '2025-02-28', '2025-03-31', '2025-04-01'];
+  const plays = dates.map(date => ({ ...GAMES[0], date, game: 'Game ' + date }));
+  await open(page, await newGroup({ plays }));
+  await page.getByRole('button', { name: 'Recap' }).click();
+  const log = page.getByRole('region', { name: 'Game log' });
+  const entries = log.getByRole('button', { name: /^Game / });
+  await expect(entries).toHaveCount(5);
+  await log.getByRole('button', { name: '6 months' }).click();
+  await expect(entries).toHaveCount(4);
+  await expect(entries.first()).toContainText('Game 2025-03-31');
+  await log.getByRole('button', { name: '1 month' }).click();
+  await expect(entries).toHaveCount(2);
+  await expect(entries.first()).toContainText('Game 2025-03-31');
+  await expect(entries.last()).toContainText('Game 2025-02-28');
+});

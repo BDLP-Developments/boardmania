@@ -83,6 +83,26 @@ test('shared groups persist plays and validate changes', async () => {
   assert.deepEqual((await request(group)).data.plays, []);
 });
 
+test('logging and editing stop at today in the player’s time zone', async () => {
+  const group = await newGroup();
+  const timeZone = 'Pacific/Kiritimati';
+  const localDay = new Intl.DateTimeFormat('sv-SE', { timeZone });
+  const now = Date.now();
+  const today = localDay.format(now);
+  const tomorrow = localDay.format(now + 86400000);
+  const game = { game: 'Chess', players: ['Alex'], winners: ['Alex'], date: today, timeZone };
+  const saved = await request(`${group}/plays`, 'POST', game);
+  assert.equal(saved.status, 201);
+  const future = { ...game, date: tomorrow };
+  const add = await request(`${group}/plays`, 'POST', future);
+  const edit = await request(`${group}/plays/${saved.data.id}`, 'PUT', future);
+  for (const response of [add, edit]) {
+    assert.equal(response.status, 400);
+    assert.equal(response.data.error, 'Please enter a date no later than today.');
+  }
+  assert.deepEqual((await request(group)).data.plays, [saved.data]);
+});
+
 test('a wrong address or a broken request gets an error the page can show', async () => {
   assert.equal((await request('/api/nothing')).status, 404);
   const send = body => fetch(`${address}/api/groups`, { method: 'POST', body });
@@ -1098,7 +1118,7 @@ test('photos belong to a game, lose their location, and go when it goes', async 
     const response = await fetch(address + url, { method, ...(method === 'PUT' ? { body } : {}) });
     return { status: response.status, data: await response.json() };
   };
-  const play = { game: 'Azul', date: '2027-01-02', players: ['Alex', 'Sam'], winners: ['Alex'] };
+  const play = { game: 'Azul', date: '2026-01-02', players: ['Alex', 'Sam'], winners: ['Alex'] };
   const { data: { id } } = await request(`${group}/plays`, 'POST', play);
   const { data: { id: other } } = await request(`${group}/plays`, 'POST', play);
   const photos = `${group}/plays/${id}/photos`;

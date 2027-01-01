@@ -17,8 +17,7 @@ function nightsOf(plays: Play[]): [Day, Play[]][] {
 }
 
 // Clamp to the last day of the shorter month, e.g. March 31 goes back to February 28.
-function monthsAgo(months: number) {
-  const today = new Date();
+function monthsAgo(today: Date, months: number) {
   const last = new Date(today.getFullYear(), today.getMonth() - months + 1, 0);
   last.setDate(Math.min(today.getDate(), last.getDate()));
   return localDate(last);
@@ -29,8 +28,10 @@ export function Nights() {
   const group = useGroup();
   const [months, setMonths] = useState(0);
   const [shown, setShown] = useState(NIGHTS_AT_A_TIME);
-  const from = monthsAgo(months);
-  const nights = nightsOf(group.plays.filter(play => !months || play.date >= from));
+  const now = new Date();
+  const from = monthsAgo(now, months);
+  const today = localDate(now);
+  const nights = nightsOf(group.plays.filter(play => !months || (play.date >= from && play.date <= today)));
   const choose = (range: number) => {
     setMonths(range);
     setShown(NIGHTS_AT_A_TIME);

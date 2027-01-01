@@ -51,6 +51,12 @@ test('logging a first game with one winner', { tag: '@both' }, async ({ page, ne
   await save(page);
   await expect(popup(page, 'Who won Catan?').getByRole('alert')).toHaveText('Tap who won, or how it ended.');
   await tap(page, 'Kim');
+  const date = page.getByLabel('Played on');
+  await date.fill('2025-12-31');
+  await save(page);
+  await expect(page.getByRole('alert')).toHaveText('Please enter a date no later than today.');
+  await expect(date).toBeFocused();
+  await date.fill('2025-12-30');
   await save(page);
   await popup(page, 'Who are you?').getByRole('button', { name: 'Sam' }).click();
   await said(page, 'Kim wins Catan!');
@@ -223,6 +229,11 @@ test('opening a logged game, changing it, and removing it', { tag: '@both' }, as
   await next(page);
   await tap(page, 'Sam');
   await tap(page, 'Alex');
+  const date = page.getByLabel('Played on');
+  await date.fill('2025-12-31');
+  await page.getByRole('button', { name: 'Save changes' }).click();
+  await expect(page.getByRole('alert')).toHaveText('Please enter a date no later than today.');
+  await expect(date).toBeFocused();
   await page.getByLabel('Played on').fill('2025-12-06');
   await page.getByRole('button', { name: 'Save changes' }).click();
   await popup(page, 'Who are you?').getByLabel('Someone else').fill('Robin');

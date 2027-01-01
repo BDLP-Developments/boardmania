@@ -119,7 +119,7 @@ const START = Buffer.from([0xff, 0xd8, 0xff, 0xda, 0, 2]);
 // A photo of so many bytes, with a number in it to tell it from the others.
 const jpeg = (number, size = 1000) => Buffer.concat([START, Buffer.alloc(size - START.length, number)]);
 const photo = number => String(number).padStart(24, '0');
-const PLAY = { game: 'Azul', date: '2027-01-02', players: ['Alex', 'Sam'], winners: ['Alex'] };
+const PLAY = { game: 'Azul', date: '2026-01-02', players: ['Alex', 'Sam'], winners: ['Alex'] };
 
 async function newGroup() {
   const { data } = await send('/api/groups', 'POST', { name: 'The Table' });
