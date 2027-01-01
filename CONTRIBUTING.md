@@ -51,7 +51,7 @@ Make a branch from the newest `main`. In a fork, tap **Sync fork** on GitHub fir
 
 Show what changed, with made-up games. Put before and after next to each other where that helps. Check the page at 320, 390 and 1280 pixels wide, and in light and dark if colors or layout changed. If there's nothing to see, say so and show something else, such as test output.
 
-Pictures are uploaded to GitHub, never committed to any branch, so the repository stays small. Drag them into the description, or use `gh pr edit --attach`: [AGENTS.md](AGENTS.md#issues-and-pull-requests) says how.
+Pictures are uploaded to GitHub, never committed to any branch, so the repository stays small. Drag them into the description, or use `--attach` with `gh pr create` or `gh pr edit`: [AGENTS.md](AGENTS.md#issues-and-pull-requests) says how.
 
 ### One pull request on top of another
 
