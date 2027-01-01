@@ -66,7 +66,7 @@ Screen tests are by far the slowest, and every pull request waits for them. So t
 
 ## Issues and pull requests
 
-- Work is tracked in [issues](https://github.com/donpuz/boardmania/issues), labelled `now`, `next` or `later`. Build only what you were asked to: a feature request on its own means writing an issue, using the story template.
+- Work is tracked in [issues](https://github.com/BDLP-Developments/boardmania/issues), labelled `now`, `next` or `later`. Build only what you were asked to: a feature request on its own means writing an issue, using the story template.
 - Under "Still to decide" in a story, go with the suggestion unless someone objects.
 - Keep a pull request to one story, fill in the template, and write "Closes #…" for the story it finishes.
 - **Show what changed in every pull request,** as the template asks. Give each picture a caption and alt text, and look at it before you use it.
