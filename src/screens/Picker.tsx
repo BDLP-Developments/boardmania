@@ -8,7 +8,7 @@ import type { Group } from '../types.ts';
 import { startLog, tonight } from './Log.tsx';
 import { followNames, lastPlay, rememberTable, savedTable, setHere, table, tickHere } from './table.ts';
 import { TimeThisGame } from './RoundTable.tsx';
-import { onNoVote, pollVote, showVote, tonightsVote, VoteForm, VoteResult, VoteWait } from './Vote.tsx';
+import { leaveBallot, onNoVote, pollVote, showVote, tonightsVote, VoteForm, VoteResult, VoteWait } from './Vote.tsx';
 
 const show = (screen: string, title: string, again: () => void, more?: Partial<Screen>) => showScreen({ popup: 'picker', screen, title, show: again, ...more });
 
@@ -16,7 +16,7 @@ const TITLES = { here: 'here-title', games: 'picker-title', 'vote-form': 'vote-f
 
 export function Picker() {
   return (
-    <Popup id="picker" labelledBy={TITLES}>
+    <Popup id="picker" labelledBy={TITLES} onClosed={leaveBallot}>
       {screen => {
         switch (screen) {
           case 'here': return <WhosHere />;

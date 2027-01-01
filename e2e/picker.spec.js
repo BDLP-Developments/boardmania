@@ -104,7 +104,9 @@ async function openVote(page, newGroup) {
   const sends = [];
   await page.route('**/ballot', route => new Promise(answer => { sends.push({ route, answer }); }));
   const sent = async count => { await expect.poll(() => sends.length).toBe(count); return sends[count - 1]; };
-  return { group, ballot, mark, sent, waiting: popup(page, 'The vote is on') };
+  const arrive = async ({ route, answer }) => { await route.continue(); answer(); };
+  const banner = page.getByRole('button', { name: /The vote is on|Vote on tonight’s game/ });
+  return { group, ballot, mark, sent, arrive, banner, waiting: popup(page, 'The vote is on') };
 }
 
 const voteAs = async (page, ballot, name) => {
@@ -146,14 +148,23 @@ test('changing a vote before the answer to the first one is here', async ({ page
   await mark('Uno', 'Want').click();
   await caughtUp(page, group, async () => { await second.route.fulfill({ response: secondReply }); second.answer(); });
   await expect(mark('Uno', 'Want')).toBeChecked();
+
+  // The vote ends and another one starts between two looks for news.
+  let goOn;
+  const started = new Promise(done => { goOn = done; });
+  await page.route('**/vote', async look => { await started; await look.continue(); });
+  await group.send('POST', 'end-vote', { vote: (await group.read()).vote.id });
+  await group.send('POST', 'start-vote', { games: ['Azul', 'Uno'] });
+  goOn();
+  await expect(ballot).toContainText('Nobody has voted yet.');
+  for (const game of ['Azul', 'Uno']) await expect(mark(game, 'OK')).toBeChecked();
 });
 
 test('a vote that doesn’t get through can be sent again, also if the page showed how it’s going meanwhile', async ({ page, request, newGroup, ignore }) => {
   ignore.push(/Failed to load resource.*503/);
   await askSooner(page);
-  const { group, ballot, mark, sent, waiting } = await openVote(page, newGroup);
-  const fail = ({ route, answer }) => caughtUp(page, group, async () => { await route.fulfill({ status: 503, json: { error: 'Try again.' } }); answer(); });
-  const arrive = async ({ route, answer }) => { await route.continue(); answer(); };
+  const { group, ballot, mark, sent, arrive, banner, waiting } = await openVote(page, newGroup);
+  const fail = ({ route, answer }, error = 'Try again.') => caughtUp(page, group, async () => { await route.fulfill({ status: 503, json: { error } }); answer(); });
   await mark('Uno', 'Want').click();
   await voteAs(page, ballot, 'Sam');
   await fail(await sent(1));
@@ -174,39 +185,103 @@ test('a vote that doesn’t get through can be sent again, also if the page show
   await fail(change);
   await expect(ballot.getByRole('alert')).toHaveText('Try again.');
   await expect(mark('Uno', 'Pass')).toBeChecked();
+  await ballot.getByRole('button', { name: 'Back' }).click();
+  await popup(page, 'Leave without saving?').getByRole('button', { name: 'Keep going' }).click();
   await voteAs(page, ballot);
-  await arrive(await sent(4));
+  const unseen = await sent(4);
+  await ballot.getByRole('button', { name: 'Back' }).click(); // Nobody has to wait for it.
+  await waiting.getByRole('button', { name: 'Close' }).click();
+  await fail(unseen);
+  await said(page, 'Try again.');
+  await banner.click();
+  await expect(mark('Uno', 'Pass')).toBeChecked();
+  await voteAs(page, ballot);
+  const last = await sent(5);
+  await last.route.fetch(); // Only the answer gets lost, so there's nothing to send again.
   await expect(waiting).toContainText('Uno1 OK, 1 Pass');
+  await fail(last, 'Nothing arrived.');
+  await waiting.getByRole('button', { name: 'Change my vote' }).click();
+  await mark('Uno', 'Want').click();
+  await voteAs(page, ballot);
+  await arrive(await sent(6));
+  await expect(waiting).toContainText('Uno1 Want, 1 OK');
+  expect(await page.getByText('Nothing arrived.').isVisible(), 'a message about the lost answer').toBe(false);
 });
 
-test('what someone changes while their vote is being sent stays, to send as well', async ({ page, newGroup }) => {
-  const { ballot, mark, sent, waiting } = await openVote(page, newGroup);
+test('what someone changes while their vote is being sent stays, to send as well or to leave', async ({ page, newGroup }) => {
+  const { ballot, mark, sent, arrive, banner, waiting } = await openVote(page, newGroup);
   await mark('Uno', 'Want').click();
   await voteAs(page, ballot, 'Sam');
   const first = await sent(1);
   await mark('Azul', 'Pass').click();
-  await first.route.continue();
-  first.answer();
+  await arrive(first);
   await expect(ballot).toContainText('Sam voted.');
   await expect(mark('Azul', 'Pass')).toBeChecked();
   await expect(mark('Uno', 'Want')).toBeChecked();
+  await page.keyboard.press('Escape');
+  await popup(page, 'Leave without saving?').getByRole('button', { name: 'Leave', exact: true }).click();
+  await banner.click();
+  await expect(waiting).toContainText('Uno1 WantAzul1 OK');
+  await waiting.getByRole('button', { name: 'Change my vote' }).click();
+  await mark('Azul', 'Pass').click();
   await voteAs(page, ballot);
   const second = await sent(2);
-  await second.route.continue();
-  second.answer();
-  await expect(waiting).toContainText('Uno1 WantAzul1 Pass');
+  await mark('Uno', 'Pass').click();
+  await arrive(second);
+  await expect(ballot.getByRole('button', { name: 'Send my vote' })).toBeEnabled();
+  await voteAs(page, ballot);
+  await arrive(await sent(3));
+  await expect(waiting).toContainText('Azul1 PassUno1 Pass');
+});
 
-  // Kim takes the phone, says so at a game's stars, and then votes. Nobody sees what Sam chose.
-  await page.keyboard.press('Escape');
-  await page.getByRole('button', { name: 'Inventory', exact: true }).click();
+test('the next person on this phone never sees what someone chose', async ({ page, newGroup }) => {
+  const { ballot, mark, sent, arrive, banner, waiting } = await openVote(page, newGroup);
+  const notYou = async (place, name) => {
+    await place.getByRole('button', { name: 'Not you?' }).click();
+    await popup(page, 'Who are you?').getByRole('button', { name }).click();
+  };
+  const startsAfresh = async name => {
+    await expect(ballot).toContainText(`Voting as ${name}.`);
+    for (const game of ['Azul', 'Uno']) await expect(mark(game, 'OK')).toBeChecked();
+  };
+  // Only who filled it in under the wrong name keeps it.
+  await mark('Uno', 'Want').click();
+  await voteAs(page, ballot, 'Kim');
+  const first = await sent(1);
+  await notYou(ballot, 'Alex'); // While it's being sent.
+  await startsAfresh('Alex');
+  await mark('Uno', 'Pass').click();
+  await notYou(ballot, 'Sam');
+  await expect(ballot).toContainText('Voting as Sam.');
+  await expect(mark('Uno', 'Pass')).toBeChecked();
+  await arrive(first);
+  await expect(ballot).toContainText('Kim voted.');
+  await expect(ballot.getByRole('button', { name: 'Send my vote' })).toBeEnabled();
+  await voteAs(page, ballot);
+  await arrive(await sent(2));
+
+  await waiting.getByRole('button', { name: 'Change my vote' }).click();
+  await expect(mark('Uno', 'Pass')).toBeChecked();
+  await ballot.getByRole('button', { name: 'Back' }).click();
+  await waiting.getByRole('button', { name: 'Close' }).click();
+  await page.getByRole('button', { name: 'Inventory', exact: true }).click(); // Somewhere else, at a game's stars.
   await popup(page, 'Inventory').getByRole('button', { name: /Azul/ }).click();
-  await popup(page, 'Azul').getByRole('button', { name: 'Not you?' }).click();
-  await popup(page, 'Who are you?').getByRole('button', { name: 'Kim' }).click();
+  await notYou(popup(page, 'Azul'), 'Alex');
   await page.keyboard.press('Escape');
   await page.keyboard.press('Escape');
-  await page.getByRole('button', { name: /The vote is on|Vote on tonight’s game/ }).click();
-  await expect(ballot).toContainText('Voting as Kim.');
-  for (const game of ['Azul', 'Uno']) await expect(mark(game, 'OK')).toBeChecked();
+  await banner.click();
+  await startsAfresh('Alex');
+
+  await notYou(ballot, 'Sam');
+  await waiting.getByRole('button', { name: 'Change my vote' }).click();
+  await notYou(ballot, 'Alex'); // While it's being changed.
+  await startsAfresh('Alex');
+  await notYou(ballot, 'Sam');
+  await expect(mark('Uno', 'Pass')).toBeChecked();
+  await notYou(ballot, 'Alex');
+  await ballot.getByRole('button', { name: 'Back' }).click(); // Alex has nothing to lose, so it doesn't ask.
+  await ballot.getByRole('button', { name: 'Close' }).click();
+  await expect(ballot).toBeHidden();
 });
 
 test('the ballot says when you’ll see how it’s going, until you’ve voted', async ({ page, newGroup }) => {
