@@ -346,3 +346,65 @@ test('a logged game shows its times, and only someone who plays along can time o
   await said(page, 'Azul is updated.');
   expect((await group.read()).plays[0].times).toEqual([]);
 });
+
+test('Bank mode gives a new fifth player their own clock and rings when it runs out', { tag: '@both' }, async ({ page, newGroup }) => {
+  await notice(page);
+  const group = await newGroup({ games: [{ game: 'Azul', owners: ['Sam'] }], plays: GAMES });
+  await setTable(page, group, { start: false });
+  await expect(button(page, 'Classic mode')).toHaveAttribute('aria-pressed', 'true');
+  await button(page, 'Bank mode').click();
+  await button(page, 'Someone new').click();
+  await page.getByLabel('Name', { exact: true }).fill('Robin, Lee');
+  await page.getByRole('button', { name: 'Sit down' }).click();
+  await button(page, 'Adjust time per player').click();
+  const limits = popup(page, 'Bank mode');
+  await limits.getByLabel('Lee').fill('1');
+  await limits.getByRole('button', { name: 'Save times' }).click();
+  await button(page, 'Start playing').click();
+  const clocks = table(page).locator('.bank-seat');
+  await expect(clocks).toHaveCount(5);
+  await button(page, 'Start all').click();
+  await later(page, 15);
+  const alex = clocks.filter({ hasText: 'Alex' });
+  await alex.click();
+  await later(page, 60);
+  await expect(alex).toContainText('9:45');
+  await expect(clocks.filter({ hasText: 'Sam' })).toContainText('9:00');
+  await expect(table(page).locator('.flashing')).toContainText('Lee');
+  expect((await noticed(page)).notes).toBe(3);
+  await button(page, 'Got it').click();
+  await expect(table(page).locator('.flashing')).toHaveCount(0);
+  await alex.click();
+  await later(page, 65);
+  await expect(alex).toContainText('9:40');
+  await button(page, 'End the game').click();
+  await button(page, 'Keep playing').click();
+  await expect(alex).toContainText('9:40');
+});
+
+test('20 players can start either mode, and the last clock is reachable on a small phone', async ({ page, newGroup }) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  for (const mode of ['Classic mode', 'Bank mode']) {
+    const group = await newGroup({ games: [{ game: 'Azul', owners: ['Kim'] }], plays: GAMES });
+    await setTable(page, group, { start: false });
+    await button(page, mode).click();
+    await button(page, 'Someone new').click();
+    await page.getByLabel('Name', { exact: true }).fill(Array.from({ length: 17 }, (_, i) => 'Guest ' + (i + 1)).join(', '));
+    await page.getByRole('button', { name: 'Sit down' }).click();
+    await expect(table(page).locator('.token')).toHaveCount(20);
+    await button(page, 'Start playing').click();
+    if (mode === 'Classic mode') {
+      await expect(button(page, 'End Alex’s turn. Then Sam')).toBeVisible();
+    } else {
+      await button(page, 'Start all').click();
+      const last = table(page).locator('.bank-seat').last();
+      await last.click();
+      await later(page, 10);
+      await page.reload();
+      await back(page).click();
+      await expect(last).toContainText('Guest 17');
+      await expect(last).toContainText('10:00');
+      await expect(table(page).locator('.bank-seat').first()).toContainText('9:50');
+    }
+  }
+});

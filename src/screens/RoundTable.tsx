@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
+import { BankTable, BankLimits, TimerMode, minutesFor } from './BankTable.tsx';
 import { gameCalled } from '../draft.ts';
 import { createDrag, isCalm } from '../drag.ts';
 import { clearTable, getReady, play, seatsLastTime, startGame, theTable, useTable, useTurn, watchTable } from '../gameTimer.ts';
@@ -39,7 +40,27 @@ function keepPlaying(): boolean {
 }
 
 export function RoundTable() {
-  return <Popup id="round-table" className="round-table" labelledBy="round-table-title" corner="none">{() => <WholeTable />}</Popup>;
+  return <>
+    <Popup id="round-table" className="round-table" labelledBy="round-table-title" corner="none">{() => <TableContents />}</Popup>
+    <BankLimits />
+  </>;
+}
+
+function TableContents() {
+  const { game } = useTable();
+  useEffect(watchTable, []);
+  if (game?.banks && !game.ended) return <div className="table-view bank-view">
+    <Background color="plain" />
+    <BankTable game={game} banks={game.banks} onEnd={endGame} />
+  </div>;
+  return <WholeTable />;
+}
+
+function endGame() {
+  play(ended);
+  justEnded = true;
+  nameX('round-table', true);
+  focusOn('round-table-title');
 }
 
 /** The way back, on the group's page. Its name leaves out the time, or a screen reader would say it every second. */
@@ -47,6 +68,7 @@ export function TableButton() {
   const { game } = useTable();
   const { spent, length } = useTurn();
   if (!game) return null;
+  if (game.banks && !game.ended) return <button id="open-table" className="button second" type="button" aria-label={`Back to ${game.game}, Bank mode`} onClick={openTable}>Clocks</button>;
   const { who, since } = game;
   const isPaused = since === undefined && !game.ended;
   return (
@@ -105,12 +127,13 @@ function WholeTable() {
   const mode = !game ? 'set' : game.ended ? 'end' : 'play';
   const order = game?.order ?? setup.order;
   const enough = order.length > 1;
-  const now = mode === 'play' ? game!.who : mode === 'set' && enough ? starterOf(setup) : '';
+  const bank = mode === 'set' && !!setup.limits;
+  const minutes = bank ? minutesFor(setup) : [];
+  const now = mode === 'play' ? game!.who : mode === 'set' && !bank && enough ? starterOf(setup) : '';
   // Someone who moves gets their new place in the page once nothing moves any more, for Tab and screen readers.
   const shown = [...listed.filter(name => order.includes(name)), ...order.filter(name => !listed.includes(name))];
   const totals = mode === 'end' ? totalsFor(game!, order) : [];
 
-  useEffect(watchTable, []);
   const lastMode = useRef(mode);
   useEffect(() => { // It was logged after all, or another tab did something with it.
     if (lastMode.current === 'end' && mode === 'set' && isOnScreen('round-table')) closePopup('round-table');
@@ -175,6 +198,10 @@ function WholeTable() {
   }
 
   function tapMiddle() {
+    if (bank) {
+      openPopup('bank-limits');
+      return focusOn('bank-limits-title');
+    }
     const { game: playing, setup: ready } = theTable();
     if (!playing) {
       const others = ready.order.filter(name => name !== starterOf(ready)); // Rolling again always gives someone else.
@@ -233,16 +260,13 @@ function WholeTable() {
     const { game: name, order: seated } = theTable().setup;
     if (!name) return toast('Tap the game you’re playing.');
     if (seated.length < 2) return toast('Tap at least two people.');
+    if (bank) {
+      startGame(seated[0], minutesFor(theTable().setup));
+      return focusOn('round-table-middle');
+    }
     startGame(starterOf(theTable().setup));
     focusOn('round-table-middle');
     sayTurn();
-  }
-
-  function end() {
-    play(ended);
-    justEnded = true;
-    nameX('round-table', true);
-    focusOn('round-table-title');
   }
 
   function logIt() {
@@ -276,15 +300,18 @@ function WholeTable() {
         className={`tabletop${top && !top.around ? ' wide' : ''}${top && isShort(top) ? ' short' : ''}${top && isFlat(top) ? ' flat' : ''}`}
         type="button"
         disabled={mode === 'end' || (mode === 'set' && !enough)}
-        aria-label={middleLabel}
+        aria-label={bank && enough ? 'Adjust time per player' : middleLabel}
         onClick={tapMiddle}
         style={top && { left: top.x, top: top.y, width: top.width, height: top.height, borderRadius: top.round, '--room': `${top.room}px` } as CSSProperties}
       >
-        {top && (mode === 'play' ? <Turn top={top} turns={turns} /> : mode === 'set' ? <Starter name={enough ? now : ''} die={top.height > (top.around ? 200 : 110)} hint={top.height > 70} /> : <Slowest order={order} totals={totals} />)}
+        {top && (mode === 'play' ? <Turn top={top} turns={turns} /> : bank && enough ? <>
+          <strong className="bank-minutes">{minutes.every(n => n === minutes[0]) ? `${minutes[0]} min each` : 'Custom times'}</strong>
+          <small>Tap to adjust</small>
+        </> : mode === 'set' ? <Starter name={enough ? now : ''} die={top.height > (top.around ? 200 : 110)} hint={top.height > 70} /> : <Slowest order={order} totals={totals} />)}
       </button>
       <div ref={spot} className="spot" aria-hidden="true" />
       <div ref={dock} className="dock">
-        {mode === 'set' && <><Tray onSit={sitDown} /><button id="table-start" className="button big" type="button" onClick={start}>Start playing</button></>}
+        {mode === 'set' && <><Tray onSit={sitDown} /><TimerMode bank={bank} /><button id="table-start" className="button big" type="button" onClick={start}>Start playing</button></>}
         {mode === 'play' && (
           <div className="trio">
             <button id="table-undo" className="button second" type="button" disabled={!game!.past.length} aria-label="Undo the last turn" onClick={undo}>Undo</button>
@@ -296,7 +323,7 @@ function WholeTable() {
         <div className="dock-links">
           {mode === 'set' && enough && <SameAsLastTime onSeated={() => say('Everyone sits as last time')} />}
           {mode !== 'end' && <button id="open-order" className="link" type="button" disabled={!enough} onClick={openOrder}>Change the order</button>}
-          {mode === 'play' && <button id="table-end" className="link" type="button" onClick={end}>End the game</button>}
+          {mode === 'play' && <button id="table-end" className="link" type="button" onClick={endGame}>End the game</button>}
           {mode === 'end' && <button id="table-go-on" className="link" type="button" onClick={keepPlaying}>Keep playing</button>}
           {mode === 'end' && <button id="table-drop" className="link" type="button" onClick={throwAway}>Don’t keep it</button>}
         </div>
@@ -603,7 +630,8 @@ function Order() {
   const { length } = useTimer();
   const { say, said } = useSaid();
   const order = game?.order ?? setup.order;
-  const isOver = !order.length || Boolean(game?.ended);
+  const isOver = !order.length || Boolean(game?.ended || game?.banks);
+  const bank = !game && !!setup.limits;
   useEffect(() => { if (isOver && isOnScreen('table-order')) closePopup('table-order'); }, [isOver]); // In another tab.
   const move = (name: string, by: number) => {
     const at = order.indexOf(name);
@@ -617,13 +645,15 @@ function Order() {
   );
   return (
     <>
-      <h2 id="table-order-title" tabIndex={-1}>Who goes after who?</h2>
-      <p>{game ? 'It stays the same person’s turn.' : 'The turn goes down the list, and then back to the top.'}</p>
+      <h2 id="table-order-title" tabIndex={-1}>{bank ? 'Where does everyone sit?' : 'Who goes after who?'}</h2>
+      <p>{bank ? 'Arrange the clocks around the table.' : game ? 'It stays the same person’s turn.' : 'The turn goes down the list, and then back to the top.'}</p>
       <ol className="seat-list">
         {order.map((name, at) => <li key={name}><b>{at + 1}</b><Piece name={name} /><strong>{name}</strong>{arrow(name, -1, at > 0)}{arrow(name, 1, at < order.length - 1)}</li>)}
       </ol>
-      <div className="sand-head"><h3>Sand for each turn</h3><SoundSwitch id="table-sound" /></div>
-      <SandLengths length={length} />
+      {!bank && <>
+        <div className="sand-head"><h3>Sand for each turn</h3><SoundSwitch id="table-sound" /></div>
+        <SandLengths length={length} />
+      </>}
       {said}
     </>
   );

@@ -35,7 +35,7 @@ export interface Seats {
 }
 
 /** Even steps along the edge of a table with straight sides and round ends. `bend` is how high each end is. */
-function edgeOf(middle: Point, wide: number, high: number, bend: number): Seats['along'] {
+export function edgeOf(middle: Point, wide: number, high: number, bend: number): Seats['along'] {
   const points: (Point & { far: number })[] = [];
   const steps = 60;
   let far = 0;
@@ -116,6 +116,8 @@ export function moved(order: string[], from: number, to: number, around: boolean
 
 /** What they've chosen before the first turn. */
 export interface Setup {
+  /** Minutes by name for Bank mode. Absent in Classic mode. */
+  limits?: [string, number][];
   game: string;
   order: string[];
   /** Who starts, or '' for whoever sits at the top. */
@@ -168,7 +170,11 @@ export function readTable(saved: string | null, evening: string, now: number): O
   const seen = readSeen(entry?.seen);
   const game = entry?.game ? readTimedGame(JSON.stringify(entry.game), now) : null;
   const old = entry?.evening === evening ? entry.setup as Partial<Record<keyof Setup, unknown>> | null : null;
-  const setup = game || !old ? NOTHING : { game: text(old.game), order: readNames(old.order).slice(0, MOST_PLAYERS), first: text(old.first), guests: readNames(old.guests) };
+  const setup: Setup = game || !old ? NOTHING : { game: text(old.game), order: readNames(old.order).slice(0, MOST_PLAYERS), first: text(old.first), guests: readNames(old.guests) };
+  if (!game && Array.isArray(old?.limits)) {
+    setup.limits = old.limits.filter(pair => Array.isArray(pair) && typeof pair[0] === 'string' &&
+      Number.isInteger(pair[1]) && pair[1] >= 1 && pair[1] <= 99).slice(0, MOST_PLAYERS);
+  }
   const { id, version } = (entry?.log ?? {}) as { id?: unknown; version?: unknown };
   const log = game && typeof id === 'string' && /^[a-f0-9]{24}$/.test(id) ? { id, version: Number.isInteger(version) ? version as number : 1 } : null;
   return { setup, game, seen, seenGame: text(entry?.seenGame), rung: typeof entry?.rung === 'number' ? entry.rung : 0, log };
@@ -216,7 +222,7 @@ export function renamed(table: OnTable, names: ReadonlyMap<string, string>, call
   const { setup, game, seen } = table;
   return {
     ...table,
-    setup: { game: called, order: setup.order.map(now), first: now(setup.first), guests: setup.guests.map(now) },
+    setup: { ...(setup.limits && { limits: setup.limits.map(([name, n]): [string, number] => [now(name), n]) }), game: called, order: setup.order.map(now), first: now(setup.first), guests: setup.guests.map(now) },
     game: game && { ...game, game: called, order: game.order.map(now), out: game.out.map(now), who: now(game.who), past: game.past.map(turn => ({ ...turn, who: now(turn.who) })) },
     seen: seen.map(([name, ...rest]) => [now(name), ...rest]),
   };
