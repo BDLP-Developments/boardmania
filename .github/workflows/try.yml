@@ -1,0 +1,20 @@
+name: Try the vote tests
+on: { push: { branches: [donpuz/try-vote] } }
+permissions: { contents: read }
+jobs:
+  repeat:
+    name: ${{ matrix.browser }} ${{ matrix.workers }} at once ${{ matrix.copy }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    strategy: { fail-fast: false, matrix: { browser: [webkit, chromium], workers: [2, 10], copy: [1, 2, 3] } }
+    container: { image: 'mcr.microsoft.com/playwright:v1.63.0-resolute@sha256:b022639ae9197f864040f92eef7b57c6d4b47db2190f77c909d8a5d902dd4b7e', options: --ipc=host --init }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: |
+          sed -i -E "s/, grep: .*\/ \},/ },/; s/, grepInvert: .*\/ \},/ },/" playwright.config.js
+          npm run build > /dev/null 2>&1
+          npx playwright test --project=${{ matrix.browser }} --workers ${{ matrix.workers }} --repeat-each 25 -g "a vote from two phones|before the answer to the first|get through can be sent|being sent stays|next person on this phone|a vote goes to who|ballot says when|calling off a vote|quick taps on the ballot" > out.txt 2>&1 || true
+          echo "MAIN"; grep -E "^ +\[|passed|failed|^    (Error|Timeout)|cannot load|^    > " out.txt | grep -v "✓\|✘\|Context" | sed -E 's/:[0-9]+:[0-9]+//; s/[0-9a-f]{48}/G/' | sort | uniq -c
