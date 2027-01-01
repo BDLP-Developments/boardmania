@@ -187,6 +187,10 @@ test('a vote that doesn’t get through can be sent again, also if the page show
   await expect(mark('Uno', 'Pass')).toBeChecked();
   await ballot.getByRole('button', { name: 'Back' }).click();
   await popup(page, 'Leave without saving?').getByRole('button', { name: 'Keep going' }).click();
+  await mark('Uno', 'Want').click();
+  await ballot.getByRole('button', { name: 'Back' }).click(); // As it was saved, so there's nothing to lose.
+  await waiting.getByRole('button', { name: 'Change my vote' }).click();
+  await mark('Uno', 'Pass').click();
   await voteAs(page, ballot);
   const unseen = await sent(4);
   await ballot.getByRole('button', { name: 'Back' }).click(); // Nobody has to wait for it.
@@ -234,7 +238,8 @@ test('what someone changes while their vote is being sent stays, to send as well
   await expect(waiting).toContainText('Azul1 PassUno1 Pass');
 });
 
-test('the next person on this phone never sees what someone chose', async ({ page, newGroup }) => {
+test('the next person on this phone never sees what someone chose', async ({ page, newGroup, ignore }) => {
+  ignore.push(/Failed to load resource.*503/);
   const { ballot, mark, sent, arrive, banner, waiting } = await openVote(page, newGroup);
   const notYou = async (place, name) => {
     await place.getByRole('button', { name: 'Not you?' }).click();
@@ -274,6 +279,7 @@ test('the next person on this phone never sees what someone chose', async ({ pag
 
   await notYou(ballot, 'Sam');
   await waiting.getByRole('button', { name: 'Change my vote' }).click();
+  await mark('Azul', 'Want').click();
   await notYou(ballot, 'Alex'); // While it's being changed.
   await startsAfresh('Alex');
   await notYou(ballot, 'Sam');
@@ -281,7 +287,59 @@ test('the next person on this phone never sees what someone chose', async ({ pag
   await notYou(ballot, 'Alex');
   await ballot.getByRole('button', { name: 'Back' }).click(); // Alex has nothing to lose, so it doesn't ask.
   await ballot.getByRole('button', { name: 'Close' }).click();
-  await expect(ballot).toBeHidden();
+
+  await banner.click(); // After closing it while it's being sent, and then that fails.
+  await mark('Azul', 'Want').click();
+  await voteAs(page, ballot);
+  const third = await sent(3);
+  await ballot.getByRole('button', { name: 'Close' }).click();
+  await third.route.fulfill({ status: 503, json: { error: 'Try again.' } });
+  third.answer();
+  await said(page, 'Try again.');
+  await page.getByRole('button', { name: 'Inventory', exact: true }).click();
+  await popup(page, 'Inventory').getByRole('button', { name: /Azul/ }).click();
+  await notYou(popup(page, 'Azul'), 'Kim');
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
+  await banner.click();
+  await expect(waiting).toContainText('Kim and Sam voted.');
+});
+
+test('a vote goes to who the page names, also if another tab changes who this phone belongs to', async ({ page, newGroup }) => {
+  const { group, ballot, mark, sent, arrive, banner, waiting } = await openVote(page, newGroup);
+  await mark('Uno', 'Want').click();
+  const tab = await page.context().newPage();
+  await open(tab, group);
+  await tab.getByRole('button', { name: 'Inventory', exact: true }).click();
+  await popup(tab, 'Inventory').getByRole('button', { name: /Azul/ }).click();
+  await tab.getByRole('button', { name: '4 stars' }).click();
+  await popup(tab, 'Who are you?').getByRole('button', { name: 'Kim' }).click();
+  await expect(popup(tab, 'Azul')).toContainText('4.0 stars from 1 player');
+
+  const sendsFor = async (name, count) => {
+    const send = await sent(count);
+    expect(send.route.request().postDataJSON().name).toBe(name);
+    await arrive(send);
+    await expect(waiting).toContainText('Sam voted.');
+  };
+  await voteAs(page, ballot, 'Sam'); // The page named nobody yet, so it asks.
+  await sendsFor('Sam', 1);
+  await tab.getByRole('button', { name: 'Not you?' }).click();
+  await popup(tab, 'Who are you?').getByRole('button', { name: 'Kim' }).click();
+  await waiting.getByRole('button', { name: 'Change my vote' }).click();
+  await mark('Uno', 'Pass').click();
+  await group.send('POST', 'rename', { name: 'Friday Night' });
+  await page.evaluate(() => window.dispatchEvent(new Event('online')));
+  await expect(page.locator('#group-title')).toHaveText('Friday Night'); // Other news doesn't change who it is either.
+  await expect(ballot).toContainText('Voting as Sam.');
+  await expect(mark('Uno', 'Pass')).toBeChecked();
+  await voteAs(page, ballot);
+  await sendsFor('Sam', 2);
+
+  await waiting.getByRole('button', { name: 'Close' }).click();
+  await banner.click(); // From here on, it's Kim's turn.
+  await expect(ballot).toContainText('Voting as Kim.');
+  await expect(mark('Uno', 'OK')).toBeChecked();
 });
 
 test('the ballot says when you’ll see how it’s going, until you’ve voted', async ({ page, newGroup }) => {
