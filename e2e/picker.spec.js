@@ -316,6 +316,10 @@ test('a vote goes to who the page names, also if another tab changes who this ph
   await popup(tab, 'Who are you?').getByRole('button', { name: 'Kim' }).click();
   await expect(popup(tab, 'Azul')).toContainText('4.0 stars from 1 player');
 
+  const renamed = async (from, to) => { // By a friend, on another phone.
+    await group.send('POST', 'rename-player', { from, to });
+    await caughtUp(page, group, () => page.evaluate(() => window.dispatchEvent(new Event('online'))));
+  };
   const sendsFor = async (name, count) => {
     const send = await sent(count);
     expect(send.route.request().postDataJSON().name).toBe(name);
@@ -328,9 +332,7 @@ test('a vote goes to who the page names, also if another tab changes who this ph
   await popup(tab, 'Who are you?').getByRole('button', { name: 'Kim' }).click();
   await waiting.getByRole('button', { name: 'Change my vote' }).click();
   await mark('Uno', 'Pass').click();
-  await group.send('POST', 'rename', { name: 'Friday Night' });
-  await page.evaluate(() => window.dispatchEvent(new Event('online')));
-  await expect(page.locator('#group-title')).toHaveText('Friday Night'); // Other news doesn't change who it is either.
+  await renamed('Alex', 'Alexander'); // Other news doesn't change who it is either.
   await expect(ballot).toContainText('Voting as Sam.');
   await expect(mark('Uno', 'Pass')).toBeChecked();
   await voteAs(page, ballot);
@@ -350,8 +352,19 @@ test('a vote goes to who the page names, also if another tab changes who this ph
   await said(tab, 'Kim is now Kimberly.');
   await page.evaluate(() => window.dispatchEvent(new Event('online')));
   await expect(ballot).toContainText('Voting as Kimberly.');
-  await voteAs(page, ballot);
-  await sendsFor('Kimberly', 3);
+  await mark('Uno', 'Want').click();
+  await renamed('Kimberly', 'Kim'); // This phone doesn't know who that is now, but it's still the same person voting.
+  await expect(ballot.getByText('Voting as')).toBeHidden();
+  await expect(mark('Uno', 'Want')).toBeChecked();
+  await voteAs(page, ballot, 'Kim');
+  await sendsFor('Kim', 3);
+
+  await tab.evaluate(key => { localStorage.setItem(key, 'Alexander'); }, `boardmania.me.${group.id}`);
+  await renamed('Alexander', 'Alex'); // That's who the phone belongs to, and not who votes here.
+  await expect(waiting).toContainText('Kim and Sam voted.');
+  await renamed('Kim', 'Kimmy'); // What was sent doesn't stay for whoever is next.
+  await expect(ballot.getByText('Voting as')).toBeHidden();
+  await expect(mark('Uno', 'OK')).toBeChecked();
 });
 
 test('the ballot says when you’ll see how it’s going, until you’ve voted', async ({ page, newGroup }) => {

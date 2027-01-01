@@ -45,8 +45,8 @@ export function tonightsVote({ vote, changes = [], plays }: Group): Vote | null 
 const ballotOf = (vote: Vote | null | undefined, who: string) => vote?.mine.find(({ name }) => same(name) === same(who));
 export const myBallot = (vote: Vote) => ballotOf(vote, signature());
 
-/** Who is voting, or '' if they haven't said or go by another name now. */
-const voter = () => signature() && ballot.get().name;
+/** Who is voting, or '' if they haven't said. */
+const voter = () => ballot.get().name;
 
 /**
  * Whether what's filled in is for another vote, or from someone else. As long as it's open, it only goes to whoever holds
@@ -54,7 +54,7 @@ const voter = () => signature() && ballot.get().name;
  */
 function isNotTheirs(vote: Vote) {
   const { vote: id, name } = ballot.get();
-  return id !== vote.id || Boolean(voter() && same(name) !== same(signature()) && !(voteShowing() && playerCalled(name)));
+  return id !== vote.id || Boolean(name && same(name) !== same(signature()) && !(voteShowing() && playerCalled(name)));
 }
 
 const voterBallot = (vote: Vote) => ballotOf(vote, voter());
@@ -113,6 +113,13 @@ setRules('picker', { unsaved: () => isOnScreen('picker', 'vote-form') && isChang
 
 const voteShowing = () => (['vote-form', 'vote-wait', 'vote-result'] as const).some(screen => isOnScreen('picker', screen));
 
+/** Someone else votes here, or the same person under another name. */
+function voteAs(vote: Vote, name: string) {
+  // Whoever filled in a first vote may only see now that it has the wrong name on it. They keep their choices.
+  if (isChanged(vote) && !voterBallot(vote)) ballot.set({ name });
+  else if (same(name) !== same(voter())) startAfresh(vote, name, ballot.get().choosing);
+}
+
 /** Goes to another screen when the vote needs one. What friends did meanwhile shows by itself, without touching what they're filling in. */
 function refreshVote() {
   if (!page.get().group || !voteShowing()) return;
@@ -120,17 +127,17 @@ function refreshVote() {
   if (!vote) {
     closePopup('picker');
     toast('That vote is over.');
-  } else if (isNotTheirs(vote) || !isOnScreen('picker', voteScreen(vote))) showVote();
+    return;
+  }
+  if (vote.id === ballot.get().vote && isNotTheirs(vote)) voteAs(vote, signature());
+  if (vote.id !== ballot.get().vote || !isOnScreen('picker', voteScreen(vote))) showVote();
 }
 onGroupChange(refreshVote);
 
 const voteAsSomeoneElse = () => askWhoIAm(name => {
   const vote = page.get().group && tonightsVote(theGroup());
   if (!name || !vote || !voteShowing()) return;
-  const { choosing } = ballot.get();
-  // Whoever filled in a first vote may only see now that it has the wrong name on it. They keep their choices.
-  if (isChanged(vote) && !voterBallot(vote)) ballot.set({ name });
-  else if (same(name) !== same(voter())) startAfresh(vote, name, choosing);
+  voteAs(vote, name);
   refreshVote();
 }, regulars(), true);
 
