@@ -15,6 +15,7 @@ test('what someone types stays when a friend’s change arrives halfway', { tag:
   // Opening it asks for the group too, so that's the answer to hold back.
   await type(page.getByLabel('Something else'), 'Spirit Island', () => page.getByRole('button', { name: 'Log a game' }).click());
   await type(page.getByLabel('Another type'), 'Co-op');
+  await page.getByLabel('Someone else').fill('Sam');
   await page.getByRole('button', { name: 'Next', exact: true }).click();
   for (const name of ['Sam', 'Kim']) await tapTile(popup(page, 'Who played Spirit Island?'), name);
   await page.getByRole('button', { name: 'Next', exact: true }).click();
@@ -45,6 +46,7 @@ test('a note stays when a photo turns out halfway not to open', { tag: '@both' }
   await open(page, await newGroup({ plays: GAMES }));
   await page.getByRole('button', { name: 'Log a game' }).click();
   await page.getByLabel('Name of the game').fill('Chess');
+  await page.getByLabel('Someone else').fill('Sam');
   await page.getByRole('button', { name: 'Next', exact: true }).click();
   await popup(page, 'Who played Chess?').getByLabel('Add someone').fill('Robin');
   await page.getByRole('button', { name: 'Next', exact: true }).click();

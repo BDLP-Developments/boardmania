@@ -83,6 +83,12 @@ export function addTyped({ shown, chosen, typed }: Options, max: number): Option
   return options;
 }
 
+export const OWNER_LENGTH = 40;
+
+export function OwnerPicker({ id, inputId, options, onChange }: Pick<OptionPickerProps, 'id' | 'options' | 'onChange'> & { inputId: string }) {
+  return <OptionPicker id={id} legend="Who has a copy?" box={{ id: inputId, label: 'Someone else', max: OWNER_LENGTH, placeholder: 'Their name' }} options={options} onChange={onChange} />;
+}
+
 interface OptionPickerProps {
   id: string;
   legend: string;

@@ -4,15 +4,15 @@ import {
   type Draft, type Ending, type Joint,
 } from '../draft.ts';
 import { logAs, tableIsLogged, theTable, useTable } from '../gameTimer.ts';
-import { addressOf, catchUp, isOpen, openGroup, page, regulars, request, RequestError, setNewNames, setPlays, signature, theGroup, theGroupId, useGroup, watching } from '../group.ts';
+import { addressOf, catchUp, isOpen, openGroup, page, regulars, saveToGroup, request, RequestError, setNewNames, setPlays, signature, theGroup, theGroupId, useGroup, watching } from '../group.ts';
 import { toTop } from '../keyboard.ts';
-import { addTyped, Chip, MOST_TAGS, onSubmit, OptionPicker, Problem, ScoringPicker, TAG_LENGTH, tagOptions, TaskButton, Tile, type Options } from '../parts/form.tsx';
+import { addTyped, Chip, MOST_TAGS, onSubmit, optionsFrom, OptionPicker, OWNER_LENGTH, OwnerPicker, Problem, ScoringPicker, TAG_LENGTH, tagOptions, TaskButton, Tile, type Options } from '../parts/form.tsx';
 import { followMoreBelow } from '../parts/fade.ts';
 import { dealToNewNames, Piece } from '../parts/pieces.tsx';
 import { CloseButton, Icon, Popup } from '../parts/Popup.tsx';
 import { MOST_PHOTOS, photosOf, photoUrl, savePhoto, shrinkPhoto } from '../photos.ts';
 import { busy, closePopup, drawNow, focusOn, isOnScreen, isRunning, isSaving, lastScreen, markSaved, nameX, openPopup, release, setProblem, setRules } from '../popups.ts';
-import { averageTurn, closeFinish, eveningAt, eveningOf, gamesOf, localDate, lowestWins, matchingGames, recentGames, same, tagsInUse, tagsOf, whatChanged } from '../stats.ts';
+import { averageTurn, closeFinish, eveningAt, eveningOf, gamesOf, localDate, lowestWins, matchingGames, ownersOf, recentGames, same, tagsInUse, tagsOf, whatChanged } from '../stats.ts';
 import { isLogged } from '../roundTable.ts';
 import { createStore } from '../store.ts';
 import { totalsFor } from '../timedGame.ts';
@@ -43,6 +43,7 @@ interface LogDraft extends Draft {
   typedGame: string;
   /** The types picked for a game that has none yet. */
   tags: Options;
+  owners: Options;
   /** The types it had, for if they correct its name. */
   carried: string[];
   /** Until they choose the players. */
@@ -87,8 +88,8 @@ setRules('log', {
   before: saving => ((theDraft().editing || (theDraft().fromTable && theTable().game)) && !saving ? lastScreen() : null),
   notSaving: () => theDraft().shrinking,
   filledIn: () => {
-    const { game, typedGame, tags, fresh, playing, winners, ending, joint, scores, scoring, typedPlayer, note, date, photos, untimed } = theDraft();
-    return JSON.stringify([typedGame.trim() || game, tags.chosen, fresh ? [] : [...playing].sort(), [...winners].sort(), ending, joint, scoring,
+    const { game, typedGame, tags, owners, fresh, playing, winners, ending, joint, scores, scoring, typedPlayer, note, date, photos, untimed } = theDraft();
+    return JSON.stringify([typedGame.trim() || game, tags.chosen, owners.chosen, owners.typed, fresh ? [] : [...playing].sort(), [...winners].sort(), ending, joint, scoring,
       [...scores].filter(([, score]) => score).sort(), tags.typed, typedPlayer, note, date, photos.map(({ id }) => id), Boolean(untimed)]);
   },
 });
@@ -105,7 +106,7 @@ const noTags = (chosen: string[] = []) => tagOptions(tagsInUse(theGroup(), games
 
 function open(some: Partial<LogDraft>) {
   const draft: LogDraft = {
-    id: randomId(12), form: {}, editing: false, was: '', step: 1, recent: recentGames(theGroup()), game: '', typedGame: '', tags: noTags(), carried: [], fresh: true,
+    id: randomId(12), form: {}, editing: false, was: '', step: 1, recent: recentGames(theGroup()), game: '', typedGame: '', tags: noTags(), owners: optionsFrom(regulars(), []), carried: [], fresh: true,
     names: regulars(), playing: new Set(), typedPlayer: '', winners: new Set(), ending: '', joint: '', scores: new Map(), scoresShown: false, scoring: null,
     note: '', noteShown: false, date: localDate(), photos: [], fromTable: 0, removed: [], shrinking: false, unsure: false, noted: false, sending: '',
     ...some,
@@ -231,6 +232,9 @@ function goToStep(step: Step) {
   else focusOn('log-title');
 }
 
+const needsOwner = (group: Group, draft: LogDraft, name: string) =>
+  !!name && !(draft.editing && same(name) === same(draft.was)) && !ownersOf(group, name).length;
+
 /** Only asks for a type if the game has none yet. */
 const asksForTags = (group: Group, draft: LogDraft, typed = draft.typedGame.trim()) => typed !== '' && !tagsOf(group, spelling(group, draft, typed)).length;
 
@@ -280,6 +284,14 @@ async function nextStep(form: HTMLFormElement) {
       return focusOn('game');
     }
     if (asked && !finishTags()) return;
+    if (needsOwner(theGroup(), theDraft(), theDraft().game)) {
+      const owners = addTyped(theDraft().owners, OWNER_LENGTH);
+      change({ owners });
+      if (!owners.chosen.length) {
+        complain('Choose or add at least one owner.');
+        return focusOn('log-owner-name');
+      }
+    }
     goToStep(2);
   } else if (step === 2) {
     addPlayers();
@@ -322,6 +334,11 @@ async function saveLog() {
   if (by === null || !stillOpen()) return; // They went back, or left while it was asking.
   const draft = theDraft();
   const { editing, game } = draft;
+  // Wait until Save so abandoning the log doesn't create an inventory entry.
+  if (draft.owners.chosen.length && needsOwner(theGroup(), draft, game)) {
+    await saveToGroup('POST add-game', { game, owners: draft.owners.chosen, tags: draft.tags.chosen, lowestWins: draftLowest(theGroup(), draft) });
+    if (!stillOpen()) return;
+  }
   const details = detailsOf(theGroup(), draft);
   const extras = extrasOf(theGroup(), draft, draft.tags.chosen);
   const newPhotos = draft.photos.some(photo => !photo.saved) || draft.removed.length > 0;
@@ -496,6 +513,7 @@ function TheGame() {
   const group = useGroup();
   const draft = useDraft();
   const { recent, game, typedGame, tags } = draft;
+  const title = typedGame.trim() || game;
   const matches = suggestions(group, draft, typedGame.trim());
   const exact = matches.length === 1 && matches[0] === typedGame.trim();
   return (
@@ -509,6 +527,15 @@ function TheGame() {
         <div className="chips">{matches.map(name => <Chip key={name} name={name} onClick={() => pickGame(name)} />)}</div>
       </div>
       <OptionPicker id="log-tags" legend="What type of game is it?" box={{ id: 'log-tag', label: 'Another type', max: TAG_LENGTH }} hidden={!asksForTags(group, draft)} options={tags} onChange={next => change({ tags: next })} />
+      {needsOwner(group, draft, title) && <>
+        <fieldset className="tag-picker">
+          <legend>Who wins?</legend>
+          <ScoringPicker id="log-game-scoring" lowest={draftLowest(group, { ...draft, game: title })}
+            onPick={lowest => change({ scoring: { game: title, lowest } })} />
+        </fieldset>
+        <OwnerPicker id="log-owners" inputId="log-owner-name"
+          options={draft.owners} onChange={owners => { logError(); change({ owners }); }} />
+      </>}
     </>
   );
 }
