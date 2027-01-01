@@ -208,9 +208,9 @@ test('a just-watch link shows everything and offers no way to change it', async 
   await page.keyboard.press('Escape');
   await page.keyboard.press('Escape');
 
-  await page.getByRole('button', { name: 'Game Inventory', exact: true }).click();
+  await page.getByRole('button', { name: 'Inventory', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Add a game' })).toBeHidden();
-  await popup(page, 'Game Inventory').getByRole('button', { name: /Azul/ }).click();
+  await popup(page, 'Inventory').getByRole('button', { name: /Azul/ }).click();
   await expect(popup(page, 'Azul')).toContainText('Kim is the champion');
   await popup(page, 'Azul').getByRole('button', { name: 'About the champion' }).click();
   await expect(popup(page, 'Azul').locator('#champion-rule')).toBeVisible();
