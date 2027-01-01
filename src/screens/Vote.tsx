@@ -2,7 +2,7 @@
 
 import { addressOf, catchUp, onGroupChange, page, playerCalled, regulars, request, saveToGroup, signature, theGroup, theGroupId, useGroup, watching } from '../group.ts';
 import { onSubmit, Problem, TaskButton } from '../parts/form.tsx';
-import { busy, closePopup, drawNow, focusOn, isOnScreen, problemIn, release, setProblem, showScreen } from '../popups.ts';
+import { busy, closePopup, drawNow, focusOn, isOnScreen, isRunning, problemIn, release, setProblem, showScreen } from '../popups.ts';
 import { ownersOf, same } from '../stats.ts';
 import { createStore } from '../store.ts';
 import { toast } from '../toast.ts';
@@ -89,6 +89,8 @@ const voteAsSomeoneElse = () => askWhoIAm(refreshVote, regulars(), true);
 
 // ---------- Voting ----------
 
+const clearMarks = () => ballot.set({ marks: ballot.get().marks.map(() => 'ok') });
+
 async function sendVote() {
   const { vote, marks, again } = ballot.get();
   if (!signature()) await new Promise(resolve => { askWhoIAm(resolve, regulars(), true); });
@@ -98,10 +100,12 @@ async function sendVote() {
   ballot.set({ again: false }); // So the reply shows how it's going.
   try {
     await saveToGroup('PUT ballot', { vote, name, marks });
-    ballot.set({ marks: ballot.get().marks.map(() => 'ok') }); // Someone else may vote on this phone next.
+    // Someone else may vote on this phone next. But friends' news can come before this answer, so they may be changing theirs already.
+    if (ballot.get().marks === marks) clearMarks();
   } catch (error) {
-    ballot.set({ again });
+    ballot.set({ again: again || ballot.get().again });
     await catchUp(); // It may be over.
+    refreshVote(); // News may have shown how it's going meanwhile. What they filled in is still there to send again.
     throw error;
   }
 }
@@ -121,7 +125,10 @@ export function VoteForm() {
   const me = signature();
   const voted = myBallot(vote);
   const elsewhere = me && !voted && vote.voters.some(name => same(name) === same(me));
-  const mark = (index: number, value: Mark) => ballot.set({ marks: ballot.get().marks.map((old, at) => (at === index ? value : old)) });
+  const mark = (index: number, value: Mark) => ballot.set({
+    marks: ballot.get().marks.map((old, at) => (at === index ? value : old)),
+    again: ballot.get().again || isRunning('picker/send'), // What they change while it's being sent isn't in there, so they stay here to send that too.
+  });
   return (
     <form id="vote-form" noValidate onSubmit={onSubmit(() => busy('picker/send', sendVote, problemIn('vote-error')))}>
       <h2 id="vote-form-title" tabIndex={-1}>What do you want to play?</h2>
@@ -178,7 +185,7 @@ export function VoteWait() {
         <div id="wait-actions" className="actions" hidden={callingOff}>
           {vote.voters.length > 0 && <TaskButton id="vote-count" task="picker/count" onClick={() => busy('picker/count', countVotes, problemIn('wait-error'))}>Count the votes</TaskButton>}
           <button id="vote-change" className="link" type="button" onClick={changeVote}>Change my vote</button>
-          <button id="wait-other" className="link" type="button" onClick={voteAsSomeoneElse}>Someone else votes on this device</button>
+          <button id="wait-other" className="link" type="button" onClick={() => { clearMarks(); voteAsSomeoneElse(); }}>Someone else votes on this device</button>
           <button id="vote-off-ask" className="link" type="button" onClick={() => ask(true, 'vote-off-no')}>Call it off</button>
         </div>
         <div id="vote-off" className="actions" hidden={!callingOff}>
