@@ -73,7 +73,7 @@ function AllGames() {
   const all = inventoryGames(group);
   return (
     <div id="games-all">
-      <h2 id="games-title" tabIndex={-1}>Game Inventory</h2>
+      <h2 id="games-title" tabIndex={-1}>Inventory</h2>
       <p id="no-games" hidden={all.length > 0}>No games here yet.</p>
       <ul id="game-list" className="player-list game-list">
         {all.map(({ name, plays }) => {

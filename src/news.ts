@@ -13,6 +13,7 @@ export interface News {
 }
 
 export const news: News[] = [
+  { date: '2027-01-01', title: 'Bank time for a whole game', text: 'Choose Bank mode when you set the table. Start all the clocks together, then tap your own piece to pause or resume. Classic mode still gives you fresh time each turn.' },
   { date: '2026-12-31', title: 'Game Inventory', text: 'Add a game with the name of someone who owns it. When you log a game, suggestions come from your group’s collection. For a new game, choose or add an owner as you log it.' },
   { date: '2026-12-30', title: 'Who takes the longest turns?', text: 'Turn on the hourglass under the gear at the top, tap it, and choose Time a whole game, or start from Pick a game. Log it afterwards, and a player’s page shows their average turn and a game’s page who’s quickest.' },
   { date: '2026-12-29', title: 'An hourglass for slow turns', text: 'Turn on the hourglass under the gear at the top. Then tap it next to Log a game to time a turn, and turn it over for the next one.' },

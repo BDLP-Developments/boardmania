@@ -1,6 +1,7 @@
 // The rules of a timed game: whose turn it is, how long each one took, and what to save with the game. Nothing here
 // knows how it's drawn, and nothing is sent anywhere.
 
+import { readBanks, stop, toggleAll, type Bank } from './bank.ts';
 import { same } from './stats.ts';
 
 const MINUTE = 60 * 1000;
@@ -28,6 +29,7 @@ export interface Turn {
  * at it. Turns belong to a name and not to a seat, so the order can change halfway.
  */
 export interface TimedGame {
+  banks?: Bank[];
   game: string;
   /** Everyone, in the order they sit. */
   order: string[];
@@ -102,7 +104,7 @@ export const broughtBack = (game: TimedGame, name: string): TimedGame => (
 
 /** Everyone in another order. The turn and its time stay with whoever has them. */
 export const reordered = (game: TimedGame, order: string[]): TimedGame => (
-  game.ended || order.length !== game.order.length || !game.order.every(name => order.includes(name)) ? game : { ...game, order }
+  game.ended || game.banks || order.length !== game.order.length || !game.order.every(name => order.includes(name)) ? game : { ...game, order }
 );
 
 /** Gives the turn back to whoever had it before, with the time since then, because they were still playing. */
@@ -132,14 +134,20 @@ export const resumed = (game: TimedGame, now: number): TimedGame => (
 
 // ---------- At the end ----------
 
-export const ended = (game: TimedGame, now: number): TimedGame => (
-  game.ended ? game : { ...paused(game, now), ended: game.since === undefined ? 'paused' : 'running' }
-);
+export function ended(game: TimedGame, now: number): TimedGame {
+  if (game.ended) return game;
+  if (game.banks) {
+    const banks = game.banks.map(b => stop(b, now, true));
+    return { ...game, banks, ended: game.banks.some(b => b.since !== undefined) ? 'running' : 'paused' };
+  }
+  return { ...paused(game, now), ended: game.since === undefined ? 'paused' : 'running' };
+}
 
 /** Back to the game after all. The last turn goes on, without the time in between. */
 export function reopened(game: TimedGame, now: number): TimedGame {
   if (!game.ended) return game;
   const { ended, counts, ...rest } = game;
+  if (rest.banks) return ended === 'running' && rest.banks.some(b => b.held) ? { ...rest, banks: toggleAll(rest.banks, now) } : rest;
   return ended === 'running' ? resumed(rest, now) : rest;
 }
 
@@ -159,6 +167,7 @@ const turnsOf = ({ past, who, spent, counts }: TimedGame): Turn[] => [...past, {
 
 /** The turns of a game that has ended which may not count. All others do. */
 export function questionsOf(game: TimedGame): Question[] {
+  if (game.banks) return [];
   const turns = turnsOf(game);
   const isTap = (ms: number, at: number) => at === game.past.length && ms < SLIP;
   const lengths = turns.filter(({ skipped, ms }, at) => !skipped && !isTap(ms, at)).map(({ ms }) => ms).sort((a, b) => a - b);
@@ -188,6 +197,13 @@ export function answered(game: TimedGame, at: number, counts: boolean): TimedGam
  * someone without any. Past a day or 1,000 turns the rest is left out with its time, so the average stays right.
  */
 export function totalsFor(game: TimedGame, players: string[]): ({ ms: number; turns: number } | null)[] {
+  if (game.banks) {
+    const banks = game.banks;
+    return players.map(player => {
+      const bank = banks[game.order.findIndex(name => same(name) === same(player))];
+      return bank?.turns ? { ms: bank.limit - bank.left, turns: bank.turns } : null;
+    });
+  }
   const leftOut = new Set(questionsOf(game).filter(({ counts }) => !counts).map(({ at }) => at));
   const turns = turnsOf(game).filter((_, at) => !leftOut.has(at));
   return players.map(player => {
@@ -236,6 +252,11 @@ export function readTimedGame(saved: string | null, now: number): TimedGame | nu
   });
   const out = order.filter(name => name !== who && listOf(entry.out).includes(name));
   const game: TimedGame = { game: entry.game, order, out, who, past, spent: isTime(entry.spent, DAY) ? entry.spent : 0 };
+  if (entry.banks !== undefined) {
+    const ended = entry.ended === 'running' || entry.ended === 'paused' ? entry.ended : undefined;
+    const banks = readBanks(entry.banks, order.length, now, !!ended);
+    return banks ? { ...game, banks, ended } : null;
+  }
   if (entry.ended === 'running' || entry.ended === 'paused') {
     return { ...game, ended: entry.ended, ...(typeof entry.counts === 'boolean' && { counts: entry.counts }) };
   }

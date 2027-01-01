@@ -53,8 +53,8 @@ test('asks before leaving something that isn’t saved', async ({ page, newGroup
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(page.getByRole('heading', { level: 1, name: 'The Table' })).toBeVisible();
 
-  await page.getByRole('button', { name: 'Game Inventory', exact: true }).click();
-  await popup(page, 'Game Inventory').getByRole('button', { name: /Azul/ }).click();
+  await page.getByRole('button', { name: 'Inventory', exact: true }).click();
+  await popup(page, 'Inventory').getByRole('button', { name: /Azul/ }).click();
   await popup(page, 'Azul').getByRole('button', { name: 'Edit', exact: true }).click();
   await popup(page, 'Edit Azul').getByRole('button', { name: 'Party' }).click();
   await page.getByRole('button', { name: 'Back' }).click();

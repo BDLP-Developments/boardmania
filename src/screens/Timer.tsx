@@ -64,11 +64,12 @@ function TurnTimer() {
 }
 
 /** A timed game has both of these too. */
-export function SoundSwitch({ id }: { id: string }) {
+export function SoundSwitch({ id, text }: { id: string; text?: boolean }) {
   const { sound } = useTimer();
   return (
-    <button id={id} className="icon-button" type="button" role="switch" aria-checked={sound} aria-label="Sound" title={sound ? 'Sound is on' : 'Sound is off'} onClick={() => chooseSound(!sound)}>
+    <button id={id} className={text ? 'button second' : 'icon-button'} type="button" role="switch" aria-checked={sound} aria-label="Sound" title={sound ? 'Sound is on' : 'Sound is off'} onClick={() => chooseSound(!sound)}>
       <Icon path={`M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z${sound ? 'M15.5 9.5q2 2.5 0 5M18.5 6.5q4.5 5.5 0 11' : 'M16 9.5l5 5M21 9.5l-5 5'}`} />
+      {text && (sound ? 'On' : 'Off')}
     </button>
   );
 }
