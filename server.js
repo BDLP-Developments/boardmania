@@ -95,6 +95,15 @@ function readPlay(body) {
 
   const validDate = /^\d{4}-\d{2}-\d{2}$/.test(date) && !Number.isNaN(Date.parse(`${date}T00:00:00Z`)) && new Date(`${date}T00:00:00Z`).toISOString().slice(0, 10) === date;
   check(game && validDate && players.length >= 1 && players.length <= 20 && unique(players), 'Enter a game, a valid date, and 1–20 different players.');
+  // Use the server clock in the player's time zone. Older clients omit the zone.
+  const timeZone = body.timeZone ?? 'UTC';
+  let today;
+  try {
+    today = new Intl.DateTimeFormat('sv-SE', { timeZone }).format(new Date());
+  } catch {
+    check(false, 'Invalid time zone.');
+  }
+  check(date <= today, 'Please enter a date no later than today.');
   check(['', 'won', 'lost', 'side'].includes(team), 'Invalid request.');
   if (team === 'won' || team === 'lost') winners = team === 'won' ? players : [];
   check(unique(winners) && winners.every(name => players.includes(name)), 'Every winner must be one of the players.');

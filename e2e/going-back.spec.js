@@ -22,9 +22,10 @@ test('the X, a tap outside and Escape go back one step', { tag: '@both' }, async
 
 test('from one pop-up to another, and back again', async ({ page, newGroup }) => {
   await open(page, await newGroup({ plays: GAMES }));
+  await page.getByRole('button', { name: 'Recap', exact: true }).click();
   await page.getByRole('button', { name: /^Pandemic/ }).click();
   await popup(page, 'Pandemic').getByRole('button', { name: 'Pandemic', exact: true }).click();
-  await expect(page.getByRole('dialog')).toContainText('1 play. Last played: Fri, Dec 12.');
+  await expect(popup(page, 'Pandemic')).toContainText('1 play. Last played: Fri, Dec 12.');
   await page.getByRole('button', { name: 'Back' }).click();
   await popup(page, 'Pandemic').getByRole('button', { name: /^Kim/ }).click();
   await expect(popup(page, 'Kim')).toContainText('2 wins in 4 games');
@@ -32,8 +33,10 @@ test('from one pop-up to another, and back again', async ({ page, newGroup }) =>
   await expect(popup(page, 'Pandemic')).toContainText('One cube away');
   await popup(page, 'Pandemic').getByRole('button', { name: 'Change this game' }).click();
   await expect(popup(page, 'What did you play?')).toBeVisible();
-  await page.getByRole('button', { name: 'Close' }).click();
+  await popup(page, 'What did you play?').getByRole('button', { name: 'Close' }).click();
   await expect(popup(page, 'Pandemic')).toContainText('One cube away');
+  await page.keyboard.press('Escape');
+  await expect(popup(page, 'The Table recap')).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog')).toHaveCount(0);
 });

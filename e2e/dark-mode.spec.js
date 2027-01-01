@@ -85,14 +85,15 @@ test('race, game nights, pop-ups, logging, and charcoal piece in light, and then
 
   const readColors = () => page.evaluate(() => {
     const html = getComputedStyle(document.documentElement);
-    const nights = getComputedStyle(document.querySelector('.nights-side'));
+    const recapCard = getComputedStyle(document.querySelector('#recap'));
     const select = getComputedStyle(document.querySelector('.race-head select'));
     const raceSide = getComputedStyle(document.querySelector('.race-side'));
     const c7 = getComputedStyle(document.querySelector('.c7'));
     return {
       bg: html.backgroundColor,
       color: html.color,
-      nightsBg: nights.backgroundColor,
+      groupBg: getComputedStyle(document.querySelector('.group')).backgroundColor,
+      recapBg: recapCard.backgroundColor,
       selectBg: select.backgroundColor,
       selectImage: select.backgroundImage,
       cup: raceSide.getPropertyValue('--cup').trim(),
@@ -104,7 +105,8 @@ test('race, game nights, pop-ups, logging, and charcoal piece in light, and then
   const light = await readColors();
   expect(light.bg).toBe('rgb(255, 208, 46)');
   expect(light.color).toBe('rgb(43, 23, 64)');
-  expect(light.nightsBg).toBe('rgb(255, 255, 255)');
+  expect(light.groupBg).toBe(light.bg);
+  expect(light.recapBg).toBe('rgb(255, 255, 255)');
   expect(light.selectBg).toBe('rgb(255, 229, 138)');
   expect(light.selectImage).toContain('/chevron.svg');
   expect(light.cup).toBe('#fff');
@@ -116,7 +118,7 @@ test('race, game nights, pop-ups, logging, and charcoal piece in light, and then
   // Race, game nights, dark chevron icon, gold cup on dark table, and lightened charcoal piece .c7.
   const race = await page.evaluate(() => {
     const html = getComputedStyle(document.documentElement);
-    const nights = getComputedStyle(document.querySelector('.nights-side'));
+    const recapCard = getComputedStyle(document.querySelector('#recap'));
     const track = getComputedStyle(document.querySelector('.track'));
     const select = getComputedStyle(document.querySelector('.race-head select'));
     const raceSide = getComputedStyle(document.querySelector('.race-side'));
@@ -125,7 +127,8 @@ test('race, game nights, pop-ups, logging, and charcoal piece in light, and then
     return {
       bg: html.backgroundColor,
       color: html.color,
-      nightsBg: nights.backgroundColor,
+      groupBg: getComputedStyle(document.querySelector('.group')).backgroundColor,
+      recapBg: recapCard.backgroundColor,
       trackBg: track.backgroundColor,
       selectBg: select.backgroundColor,
       selectImage: select.backgroundImage,
@@ -136,7 +139,8 @@ test('race, game nights, pop-ups, logging, and charcoal piece in light, and then
   });
   expect(race.bg).toBe('rgb(27, 16, 41)');
   expect(race.color).toBe('rgb(246, 240, 255)');
-  expect(race.nightsBg).toBe('rgb(41, 26, 61)');
+  expect(race.groupBg).toBe(race.bg);
+  expect(race.recapBg).toBe('rgb(41, 26, 61)');
   expect(race.trackBg).toBe('rgb(41, 26, 61)');
   expect(race.selectBg).toBe('rgb(41, 26, 61)');
   expect(race.selectImage).toContain('/chevron-dark.svg');
@@ -144,7 +148,7 @@ test('race, game nights, pop-ups, logging, and charcoal piece in light, and then
   expect(race.cup).toBe('#ffc61a');
   expect(race.c7Face).toBe('#7a6d96');
   expect(race.c7Side).toBe('#51466b');
-  expect(contrastRatio(race.color, race.nightsBg)).toBeGreaterThanOrEqual(4.5);
+  expect(contrastRatio(race.color, race.recapBg)).toBeGreaterThanOrEqual(4.5);
 
   // Rivals pop-up: dark card, yellow highlight for .ahead with dark text.
   await page.getByRole('button', { name: 'Rivals' }).click();

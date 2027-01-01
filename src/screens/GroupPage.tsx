@@ -8,7 +8,6 @@ import { count } from '../words.ts';
 import { showGames } from './Games.tsx';
 import { openInvite } from './Invite.tsx';
 import { startLog } from './Log.tsx';
-import { Nights } from './Nights.tsx';
 import { openPicker } from './Picker.tsx';
 import { showPlayers } from './Players.tsx';
 import { Race } from './Race.tsx';
@@ -61,7 +60,6 @@ export function GroupPage() {
         <Race />
         <LogBar />
       </section>
-      <Nights />
     </main>
   );
 }

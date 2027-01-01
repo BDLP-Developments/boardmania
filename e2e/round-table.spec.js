@@ -329,12 +329,14 @@ test('a logged game shows its times, and only someone who plays along can time o
   const game = popup(page, 'Azul');
   const show = async key => {
     await page.goto(`/?group=${key}`);
+    await page.getByRole('button', { name: 'Recap', exact: true }).click();
     await page.getByRole('button', { name: /^Azul/ }).click();
     await expect(game.getByRole('button', { name: /^Alex/ })).toContainText('35 seconds a turn');
   };
   await show(group.viewKey);
   await expect(game.getByRole('button', { name: 'Change this game' })).toBeHidden();
-  await game.getByRole('button', { name: 'Close' }).click();
+  await game.getByRole('button', { name: 'Back' }).click();
+  await page.keyboard.press('Escape');
   await opener(page).click();
   await expect(timer(page).getByRole('button', { name: 'Next turn' })).toBeVisible();
   await expect(timer(page).getByRole('button', { name: 'Time a whole game' })).toBeHidden();

@@ -51,9 +51,16 @@ test('logging a first game with one winner', { tag: '@both' }, async ({ page, ne
   await save(page);
   await expect(popup(page, 'Who won Catan?').getByRole('alert')).toHaveText('Tap who won, or how it ended.');
   await tap(page, 'Kim');
+  const date = page.getByLabel('Played on');
+  await date.fill('2025-12-31');
+  await save(page);
+  await expect(page.getByRole('alert')).toHaveText('Please enter a date no later than today.');
+  await expect(date).toBeFocused();
+  await date.fill('2025-12-30');
   await save(page);
   await popup(page, 'Who are you?').getByRole('button', { name: 'Sam' }).click();
   await said(page, 'Kim wins Catan!');
+  await page.getByRole('button', { name: 'Recap', exact: true }).click();
   await expect(page.getByRole('button', { name: /^Catan/ })).toContainText('Kim beat Sam and Alex');
   await expect(page.getByRole('heading', { level: 3, name: 'Today' })).toBeVisible();
   const saved = await group.read();
@@ -128,6 +135,7 @@ test('scores and a note, with the winner needing the best score', async ({ page,
   await save(page);
   await notNow(page);
   await said(page, 'Kim wins Golf!');
+  await page.getByRole('button', { name: 'Recap', exact: true }).click();
   await page.getByRole('button', { name: /^Golf/ }).click();
   const play = popup(page, 'Golf');
   await expect(play.getByRole('listitem')).toContainText(['Kim won70', 'Sam2nd80', 'Alex3rd90']);
@@ -156,6 +164,7 @@ test('a close finish is called out, unless the win changed something bigger, and
 
   const watcher = await phone();
   await open(watcher, group.viewKey);
+  await watcher.getByRole('button', { name: 'Recap', exact: true }).click();
   for (const game of ['Golf', 'Azul']) {
     await watcher.getByRole('button', { name: new RegExp(`^${game}`) }).first().click();
     await expect(popup(watcher, game).locator('#play-date')).toHaveText('Today · Won by a single point');
@@ -200,24 +209,31 @@ test('losing the connection while saving leaves exactly one game', { tag: '@both
   await save(page);
   await said(page, /^Kim wins Chess/);
   expect((await group.read()).plays.filter(({ game }) => game === 'Chess')).toHaveLength(1);
+  await page.getByRole('button', { name: 'Recap', exact: true }).click();
   await expect(page.getByRole('button', { name: /^Chess/ })).toHaveCount(1);
 });
 
 test('opening a logged game, changing it, and removing it', { tag: '@both' }, async ({ page, newGroup }) => {
   const group = await newGroup({ games: [{ game: 'Uno', owners: ['Sam'] }], plays: GAMES });
   await open(page, group);
+  await page.getByRole('button', { name: 'Recap', exact: true }).click();
   await page.getByRole('button', { name: /^Uno.*Sam beat Alex/ }).click();
   const play = popup(page, 'Uno');
   await expect(play).toContainText('Fri, Dec 5');
   await expect(play).toContainText('Logged by Sam');
   await play.getByRole('button', { name: 'Change this game' }).click();
-  const form = page.getByRole('dialog');
+  const form = popup(page, 'What did you play?');
   await expect(form).toHaveAccessibleName('What did you play?');
   await expect(form.getByRole('button', { name: 'Uno' })).toHaveAttribute('aria-pressed', 'true');
   await next(page);
   await next(page);
   await tap(page, 'Sam');
   await tap(page, 'Alex');
+  const date = page.getByLabel('Played on');
+  await date.fill('2025-12-31');
+  await page.getByRole('button', { name: 'Save changes' }).click();
+  await expect(page.getByRole('alert')).toHaveText('Please enter a date no later than today.');
+  await expect(date).toBeFocused();
   await page.getByLabel('Played on').fill('2025-12-06');
   await page.getByRole('button', { name: 'Save changes' }).click();
   await popup(page, 'Who are you?').getByLabel('Someone else').fill('Robin');
@@ -238,6 +254,7 @@ test('opening a logged game, changing it, and removing it', { tag: '@both' }, as
 test('a note is kept until it’s saved', async ({ page, newGroup }) => {
   const group = await newGroup({ plays: GAMES });
   await open(page, group);
+  await page.getByRole('button', { name: 'Recap', exact: true }).click();
   await page.getByRole('button', { name: /^Pandemic/ }).click();
   const play = popup(page, 'Pandemic');
   await play.getByRole('button', { name: 'Edit what happened' }).click();
@@ -246,7 +263,7 @@ test('a note is kept until it’s saved', async ({ page, newGroup }) => {
   await play.getByLabel('What happened?').fill('Two cubes');
   await play.getByRole('button', { name: 'Back' }).click();
   await expect(play.getByRole('button', { name: 'Finish what you were writing' })).toBeFocused();
-  await play.getByRole('button', { name: 'Close' }).click();
+  await play.getByRole('button', { name: 'Back' }).click();
   await page.getByRole('button', { name: /^Pandemic/ }).click();
   await play.getByRole('button', { name: 'Finish what you were writing' }).click();
   await expect(play.getByLabel('What happened?')).toHaveValue('Two cubes');
@@ -284,6 +301,7 @@ test('adding photos to a game, and looking at them', { tag: '@both' }, async ({ 
   await save(page);
   await notNow(page);
   await said(page, /^Kim wins Chess/);
+  await page.getByRole('button', { name: 'Recap', exact: true }).click();
   const row = page.getByRole('button', { name: /^Chess/ });
   await expect(row).toContainText('2 photos');
   await row.click();
@@ -294,7 +312,7 @@ test('adding photos to a game, and looking at them', { tag: '@both' }, async ({ 
   await expect(viewer.getByRole('img', { name: 'Chess, photo 2 of 2' })).toBeInViewport({ ratio: .9 });
   await page.keyboard.press('Escape');
   await expect(viewer).toBeHidden();
-  await popup(page, 'Chess').getByRole('button', { name: 'Close' }).click();
+  await popup(page, 'Chess').getByRole('button', { name: 'Back' }).click();
   expect((await group.read()).photos).toHaveLength(2);
 });
 
@@ -351,7 +369,8 @@ test('playing again in one tap from the toast and from tonight’s games', async
   await expect(form).toBeHidden();
   await expect(popup(page, 'Leave without saving?')).toBeHidden();
 
-  // Round 2: open Round 1 from Game nights (logged this evening) and tap Play again.
+  // Round 2: open Round 1 from the game log in Recap (logged this evening) and tap Play again.
+  await page.getByRole('button', { name: 'Recap', exact: true }).click();
   await page.getByRole('button', { name: /^Golf/ }).first().click();
   const play = popup(page, 'Golf');
   await expect(play.getByRole('button', { name: 'Play again' })).toBeVisible();
@@ -416,6 +435,7 @@ test('Play again works for team wins, skips edited and old games, and hides on j
   await said(page, /^Alex and Kim win Codenames as a team/);
 
   // Old game does not offer Play again on its popup or after editing.
+  await page.getByRole('button', { name: 'Recap', exact: true }).click();
   await page.getByRole('button', { name: /^Uno.*Sam beat Alex/ }).click();
   const old = popup(page, 'Uno');
   await expect(old.getByRole('button', { name: 'Play again' })).toBeHidden();
@@ -428,6 +448,7 @@ test('Play again works for team wins, skips edited and old games, and hides on j
 
   // Just-watch link hides Play again even on a game logged this evening.
   await open(page, group.viewKey);
+  await page.getByRole('button', { name: 'Recap', exact: true }).click();
   await page.getByRole('button', { name: /^Codenames/ }).first().click();
   const watchPlay = popup(page, 'Codenames');
   await expect(watchPlay).toBeVisible();

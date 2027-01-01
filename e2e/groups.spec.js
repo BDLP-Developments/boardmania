@@ -187,11 +187,13 @@ test('a just-watch link shows everything and offers no way to change it', async 
   for (const name of ['Log a game', 'Change the group’s name']) await expect(page.getByRole('button', { name })).toBeHidden();
   await expect(page.getByLabel('Count wins from').locator('option', { hasText: 'seasons…' })).toHaveCount(0);
 
+  await page.getByRole('button', { name: 'Recap', exact: true }).click();
   await page.getByRole('button', { name: /^Pandemic/ }).click();
   const play = popup(page, 'Pandemic');
   await expect(play).toContainText('One cube away from losing.');
   for (const name of ['Edit what happened', 'Change this game', 'Remove this game']) await expect(play.getByRole('button', { name })).toBeHidden();
-  await play.getByRole('button', { name: 'Close' }).click();
+  await play.getByRole('button', { name: 'Back' }).click();
+  await page.keyboard.press('Escape');
 
   await page.getByRole('button', { name: 'Players', exact: true }).click();
   await expect(page.getByLabel('Someone new?')).toBeHidden();

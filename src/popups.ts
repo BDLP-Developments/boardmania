@@ -139,7 +139,9 @@ function goBack(id: PopupId) {
   if (own?.back?.(saving)) return;
   const before = own?.before ? own.before(saving) : onTop.includes(id) ? null : path.at(-2);
   if (before?.popup !== id) closePopup(id);
-  before?.show();
+  // A play opens on top of Recap. Keep the log's position, date range and focused entry on return.
+  if (before?.popup === 'recap' && isOnScreen('recap')) arrive(before);
+  else before?.show();
 }
 
 /** The X, a tap outside and Escape all go back, but ask first if that would lose something. */

@@ -315,6 +315,10 @@ async function nextStep(form: HTMLFormElement) {
     const problem = scoreProblem(theGroup(), draft);
     if (problem) return complain(problem);
     if (!draft.date) return complain('Pick the day you played.');
+    if (draft.date > localDate()) {
+      complain('Please enter a date no later than today.');
+      return focusOn('date');
+    }
     await saveLog();
   }
 }
@@ -340,6 +344,7 @@ async function saveLog() {
     if (!stillOpen()) return;
   }
   const details = detailsOf(theGroup(), draft);
+  const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   const extras = extrasOf(theGroup(), draft, draft.tags.chosen);
   const newPhotos = draft.photos.some(photo => !photo.saved) || draft.removed.length > 0;
   const photosChanged = newPhotos && !draft.noted ? { photosChanged: true } : {}; // Trying again isn't another change.
@@ -348,7 +353,7 @@ async function saveLog() {
   const version = draft.fromTable ? { version: draft.fromTable } : {};
   let reply: SavedPlay;
   try {
-    reply = editing ? await request(`${plays}/${draft.id}`, 'PUT', { ...details, ...extras, ...photosChanged, by }) : await request(plays, 'POST', { id: draft.id, ...version, ...details, ...extras, by });
+    reply = editing ? await request(`${plays}/${draft.id}`, 'PUT', { ...details, timeZone, ...extras, ...photosChanged, by }) : await request(plays, 'POST', { id: draft.id, ...version, ...details, timeZone, ...extras, by });
   } catch (error) {
     if (editing && error instanceof RequestError && error.status === 404 && !error.noGroup) {
       if (stillOpen()) closePopup('log');
@@ -603,7 +608,7 @@ function TheWinner() {
       <Times />
       {draft.fromTable > 0 && group.plays.some(({ id }) => id === draft.id) && <p className="log-again">It’s logged already. Saving puts this one in its place.</p>}
       <label htmlFor="date">Played on</label>
-      <input id="date" type="date" aria-describedby="log-error" value={draft.date} onChange={event => change({ date: event.target.value as Day })} />
+      <input id="date" type="date" max={localDate()} aria-describedby="log-error" value={draft.date} onChange={event => pick({ date: event.target.value as Day })} />
       <p id="log-as" className="log-as" hidden={!me}><span>{`${editing ? 'Changing this' : 'Logging this'} as ${me}.`}</span> <button id="log-as-other" type="button" onClick={() => askWhoIAm(() => {}, peopleHere(players), true)}>Not you?</button></p>
     </>
   );
