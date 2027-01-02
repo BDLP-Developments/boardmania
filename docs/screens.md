@@ -20,6 +20,7 @@ The page is drawn with [React](https://react.dev). There's no router and no othe
 | `src/gameTimer.ts`, `src/drag.ts` | Keeping a timed game going on this phone, and dragging the pieces. `src/screens/RoundTable.tsx` draws it, and `src/screens/Log.tsx` logs it. |
 | `src/awake.ts` | Keeping the screen on, for both timers. |
 | `src/keyboard.ts`, `src/toast.ts` | Room for a phone's keyboard, and the short messages over the page. |
+| `src/press.ts` | Ends the look of something pressed once a finger scrolls. `:active` in `styles.css` draws it. |
 
 ## The parts of a screen
 

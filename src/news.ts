@@ -16,7 +16,7 @@ export interface News {
 
 export const news: News[] = [
   { date: '2027-01-01', title: 'Your game log is in Recap', text: 'It moved there from your group’s page. Tap Recap and scroll past the awards to find past games, with a month, six months or all time to choose from.' },
-  { date: '2027-01-01', title: 'Small fixes', text: 'Recap closes with one tap again, and today’s game saves right after midnight.' },
+  { date: '2027-01-01', title: 'Small fixes', text: 'Recap closes with one tap again, today’s game saves right after midnight, and no grey box flashes over what you tap on an iPhone.' },
   { date: '2027-01-01', title: 'More room at the table', text: 'In Bank mode, each player gets a bank of time to use however they choose throughout the game. Up to eight clocks now fit around the table.' },
   { date: '2027-01-01', title: 'Bank time for a whole game', text: 'Choose Bank mode when you set the table. Start all the clocks together, then tap your own piece to pause or resume. Classic mode still gives you fresh time each turn.' },
   { date: '2026-12-31', title: 'Game Inventory', text: 'See how many times you’ve played each game this year. Tap a game for its all-time total. When you log a game, suggestions come from your group’s collection. For a new game, choose or add an owner as you log it.' },
