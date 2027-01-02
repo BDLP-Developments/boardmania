@@ -6,7 +6,7 @@ Thanks for helping out! This is how a change gets from an idea to the people who
 
 ## Where to start
 
-Work is tracked in [issues](https://github.com/donpuz/boardmania/issues), labelled `now`, `next` or `later`. Pick one, or open a new one with the story or bug template.
+Work is tracked in [issues](https://github.com/BDLP-Developments/boardmania/issues), labelled `now`, `next` or `later`. Pick one, or open a new one with the story or bug template.
 
 - **Start with what a player gets:** "As a …, I want …, so …".
 - **Under "Done when",** write what someone can see or do, so anyone can check it.
@@ -18,7 +18,7 @@ Work is tracked in [issues](https://github.com/donpuz/boardmania/issues), labell
 You need Node.js 22.19 or newer. If you can't push to this repository, fork it on GitHub first, and clone your fork instead.
 
 ```sh
-git clone https://github.com/donpuz/boardmania.git
+git clone https://github.com/BDLP-Developments/boardmania.git
 cd boardmania
 npm ci
 npm start
@@ -40,6 +40,8 @@ The third line gets the browsers, and you only need it once. The README says [ho
 ## Open a pull request
 
 Make a branch from the newest `main`. In a fork, tap **Sync fork** on GitHub first to get it. The checks on your first pull request from there may wait until a maintainer lets them run.
+
+This repository is a fork too, so choose `BDLP-Developments/boardmania` as the base repository, or add `-R BDLP-Developments/boardmania` to `gh pr create`.
 
 - **Keep it small:** one story, or one step of a big one.
 - **The title becomes the commit on `main`,** so it has a fixed form, such as `feat: join by scanning a code`. A check looks at it. [Titles and commits](AGENTS.md#titles-and-commits) lists the types.

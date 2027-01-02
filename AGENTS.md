@@ -66,9 +66,10 @@ Screen tests are by far the slowest, and every pull request waits for them. So t
 
 ## Issues and pull requests
 
-- Work is tracked in [issues](https://github.com/donpuz/boardmania/issues), labelled `now`, `next` or `later`. Build only what you were asked to: a feature request on its own means writing an issue, using the story template.
+- Work is tracked in [issues](https://github.com/BDLP-Developments/boardmania/issues), labelled `now`, `next` or `later`. Build only what you were asked to: a feature request on its own means writing an issue, using the story template.
 - Under "Still to decide" in a story, go with the suggestion unless someone objects.
 - Keep a pull request to one story, fill in the template, and write "Closes #…" for the story it finishes.
+- **Open it with `gh pr create -R BDLP-Developments/boardmania`.** This repository is a fork, so without `-R` it may go to the original.
 - **Show what changed in every pull request,** as the template asks. Give each picture a caption and alt text, and look at it before you use it.
 - **Upload pictures, never commit them, on any branch:** every clone would carry them along. Put `![alt text](./after.png)` in the description and add `--attach ./after.png` to `gh pr create` or `gh pr edit`, which swaps in the uploaded address. It only does that for Markdown pictures, not for `<img>`. Issues, comments and reviews take `--attach` too. It needs `gh` 2.99.0 or newer, and 2.107.0 for `gh pr review`. Never take a picture from the live app or a real group.
 - If players would notice the change, tell them: see [What's new](#whats-new).
