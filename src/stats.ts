@@ -21,7 +21,7 @@ export interface Champion { name: string; since: Day; defended: number }
 export interface TurnAverage { name: string; turns: number; seconds: number; toGo: number }
 /** `place` is null until they have enough turns. */
 export interface TurnRank extends TurnAverage { place: number | null }
-export interface Award { emoji: string; title: string; who: string[]; headline: string; words: string }
+export interface Award { title: string; who: string[]; headline: string; words: string }
 
 // Names match in any case.
 export function same(name: string): string {
@@ -535,13 +535,13 @@ export function mostWins(plays: Play[], title: string): Award[] {
   if (!winners.length) return [];
   const names = winners.map(({ name }) => name);
   const crowd = names.length > 3;
-  return [{ emoji: '👑', title, who: crowd ? [] : names, headline: crowd ? `${names.length} players tied` : listNames(names), words: `${times(winners[0].number, 'win')}${names.length > 1 ? ' each' : ''}` }];
+  return [{ title, who: crowd ? [] : names, headline: crowd ? `${names.length} players tied` : listNames(names), words: `${times(winners[0].number, 'win')}${names.length > 1 ? ' each' : ''}` }];
 }
 
 // The longest note, because that's probably the best story.
 export function bestStory(plays: Play[]): Award[] {
   const [story] = plays.flatMap(({ game, note }) => (note ? [{ game, note }] : [])).sort((a, b) => b.note.length - a.note.length);
-  return story ? [{ emoji: '📖', title: 'One for the books', who: [], headline: story.game, words: `“${[...story.note].length > 160 ? `${[...story.note].slice(0, 157).join('').trim()}…` : story.note}”` }] : [];
+  return story ? [{ title: 'One for the books', who: [], headline: story.game, words: `“${[...story.note].length > 160 ? `${[...story.note].slice(0, 157).join('').trim()}…` : story.note}”` }] : [];
 }
 
 // Titles that someone else holds since these games. A game's first champion took it from nobody, so that isn't one.
@@ -559,7 +559,7 @@ export function titleChanges(group: Group, plays: Play[]): Award[] {
     const words = !won.length ? `Doesn’t share the title with ${listNames(names(lost))} any more`
       : lost.length ? `Took the title from ${listNames(names(lost))}` : `Now ${won.length > 1 ? 'share' : 'shares'} the title with ${listNames(names(kept))}`;
     const who = names(won.length ? won : kept);
-    return [{ emoji: '🏆', title: `${game} champion${who.length > 1 ? 's' : ''}`, who, headline: listNames(who), words }];
+    return [{ title: `${game} champion${who.length > 1 ? 's' : ''}`, who, headline: listNames(who), words }];
   });
 }
 
@@ -567,7 +567,7 @@ export function titleChanges(group: Group, plays: Play[]): Award[] {
 export function nightAwards(group: Group, plays: Play[], tell: (play: Play) => string): Award[] {
   if (!plays.length) return [];
   const games = gamesPlayed(plays);
-  const played = { emoji: '🎲', title: 'What we played', who: [], headline: listNames(games.map(({ name }) => name)), words: plays.map(play => `${games.length > 1 ? `${play.game}: ` : ''}${tell(play)}.`).join(' ') };
+  const played = { title: 'What we played', who: [], headline: listNames(games.map(({ name }) => name)), words: plays.map(play => `${games.length > 1 ? `${play.game}: ` : ''}${tell(play)}.`).join(' ') };
   return [...mostWins(plays, 'Winner of the night'), played, ...titleChanges(group, plays), ...bestStory(plays)];
 }
 
@@ -615,7 +615,7 @@ export function closeFinish({ players, winners, team, scores }: Play, lowest = f
 export function recapAwards(group: Group, plays: Play[]): Award[] {
   const awards: Award[] = [];
   const ranked = standings(plays);
-  const add = (emoji: string, title: string, who: string[], headline: string, words: string) => awards.push({ emoji, title, who, headline, words });
+  const add = (title: string, who: string[], headline: string, words: string) => awards.push({ title, who, headline, words });
   awards.push(...mostWins(plays, 'Top of the table'));
 
   // The biggest jump from the first half of someone's games to the second.
@@ -628,25 +628,25 @@ export function recapAwards(group: Group, plays: Play[]): Award[] {
     return [{ name, number: late / (own.length - half) - early / half, words: `Won ${early} of the first ${half}, then ${late} of the last ${own.length - half}` }];
   });
   const [riser] = topOf(improved, 0.2, 1);
-  if (riser) add('📈', 'Most improved', [riser.name], riser.name, riser.words);
+  if (riser) add('Most improved', [riser.name], riser.name, riser.words);
 
   const rivalry = biggestRivalry(plays);
-  if (rivalry?.heat) add('⚔️', 'Biggest rivalry', rivalry.names, rivalry.names.join(' vs. '), `${rivalry.wins.join(' – ')} in ${times(rivalry.together, 'game')} together`);
+  if (rivalry?.heat) add('Biggest rivalry', rivalry.names, rivalry.names.join(' vs. '), `${rivalry.wins.join(' – ')} in ${times(rivalry.together, 'game')} together`);
 
   const seconds = topOf(ranked.map(({ name }) => ({ name, number: plays.filter(play => placeOf(play, name) === 2).length })), 2, 1);
-  if (seconds.length) add('🥈', 'So close', [seconds[0].name], seconds[0].name, `Came 2nd ${seconds[0].number} times`);
+  if (seconds.length) add('So close', [seconds[0].name], seconds[0].name, `Came 2nd ${seconds[0].number} times`);
 
   const [regular] = topOf(ranked.map(({ name, plays: number }) => ({ name, number })), 3, 1);
-  if (regular && regular.number * 2 >= plays.length) add('🪑', 'Always at the table', [regular.name], regular.name, `Played ${regular.number} of ${times(plays.length, 'game')}`);
+  if (regular && regular.number * 2 >= plays.length) add('Always at the table', [regular.name], regular.name, `Played ${regular.number} of ${times(plays.length, 'game')}`);
 
   const favourites = topOf(gamesPlayed(plays).map(({ name, plays: number }) => ({ name, number })), 2, 3);
-  if (favourites.length) add('🎲', 'Most played', [], listNames(favourites.map(({ name }) => name)), `${favourites[0].number} times${favourites.length > 1 ? ' each' : ''}`);
+  if (favourites.length) add('Most played', [], listNames(favourites.map(({ name }) => name)), `${favourites[0].number} times${favourites.length > 1 ? ' each' : ''}`);
 
   const [loved] = gamesPlayed(plays).map(({ name }) => ({ name, ratings: ratingsOf(group, name) }))
     .map(({ name, ratings }) => ({ name, number: ratings.length, average: averageStars(ratings) ?? 0 }))
     .filter(({ number, average }) => number > 1 && average >= 3.5)
     .sort((a, b) => b.average - a.average || b.number - a.number);
-  if (loved) add('⭐', 'Best loved', [], loved.name, `${loved.average.toFixed(1)} stars from ${loved.number} players`);
+  if (loved) add('Best loved', [], loved.name, `${loved.average.toFixed(1)} stars from ${loved.number} players`);
 
   awards.push(...bestStory(plays));
   return awards;
