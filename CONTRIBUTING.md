@@ -19,7 +19,7 @@ Every issue can have a [status](https://docs.github.com/en/issues/tracking-your-
 
 1. **Check that nobody is on it.** Look at who's assigned, the status and the comments.
 2. **Assign yourself.** An agent assigns whoever it works for.
-3. **Then set it to In progress.** Do it in this order, because assigning someone moves an issue from Backlog to Todo.
+3. **Set it to In progress.** Assigning someone only moves an issue from Backlog to Todo.
 4. **Write "Closes #12" in the pull request to `main`.** GitHub moves the issue to In review when the pull request is ready for review, and to Done when it's merged.
 
 **If you stop,** take yourself off the issue and set it back to Backlog.
@@ -33,8 +33,8 @@ Every issue can have a [status](https://docs.github.com/en/issues/tracking-your-
 gh api repos/BDLP-Developments/boardmania/issues/<n> --jq .status.name
 # Set it
 gh api -X PATCH repos/BDLP-Developments/boardmania/issues/<n> -f status='In progress'
-# List what's being worked on
-gh issue list -R BDLP-Developments/boardmania --search 'status:"in progress"'
+# List what's in progress or in review
+gh issue list -R BDLP-Developments/boardmania --search 'category:started'
 ```
 
 ## Get it running
