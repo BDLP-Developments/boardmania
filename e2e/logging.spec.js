@@ -227,25 +227,32 @@ test('losing the connection while saving leaves exactly one game', { tag: '@both
 test('another spelling of a game asks only what the group hasn’t said about it, and keeps the answer', async ({ page, newGroup }) => {
   const group = await newGroup({ games: [{ game: 'Café', owners: ['Sam'], lowestWins: true }], plays: [{ ...GAMES[2], game: 'Orléans' }] }); // Nobody owns Orléans.
   await open(page, group);
-  await page.getByRole('button', { name: 'Log a game' }).click();
   const what = popup(page, 'What did you play?');
+  const logIt = async game => {
+    await next(page);
+    for (const name of ['Sam', 'Alex']) {
+      const box = popup(page, `Who played ${game}?`).getByRole('checkbox', { name });
+      if (!await box.isChecked()) await box.locator('..').click();
+    }
+    await next(page);
+    await tap(page, 'Sam');
+    await save(page);
+    if (game === 'Café') await notNow(page); // It only asks once.
+    await said(page, new RegExp(`^Sam wins ${game}`));
+  };
+  await page.getByRole('button', { name: 'Log a game' }).click();
   await what.getByLabel('Something else').fill('Cafes'); // Another game, so far.
   await expect(what.getByText('Who has a copy?')).toBeVisible();
   await what.getByLabel('Something else').fill('Cafe');
   await expect(what.getByText('Who has a copy?')).toBeHidden();
   await expect(what.getByText('Who wins?')).toBeHidden();
+  await logIt('Café');
 
+  await page.getByRole('button', { name: 'Log a game' }).click();
   await what.getByLabel('Something else').fill('Orleans');
   await what.getByRole('button', { name: 'Fewest points' }).click();
   await what.getByRole('button', { name: 'Sam', exact: true }).click();
-  await next(page);
-  const who = popup(page, 'Who played Orléans?');
-  for (const name of ['Sam', 'Alex']) await who.getByRole('checkbox', { name }).locator('..').click();
-  await next(page);
-  await tap(page, 'Sam');
-  await save(page);
-  await notNow(page);
-  await said(page, /^Sam wins Orléans/);
+  await logIt('Orléans');
   const { games, owners } = await group.read();
   expect(games.find(({ name }) => name === 'café').lowestWins).toBe(true);
   expect(games.find(({ name }) => name === 'orléans').lowestWins).toBe(true);
