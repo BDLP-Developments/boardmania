@@ -27,6 +27,8 @@ interface Form {
   tags: Options;
   owners: Options;
   lowest: boolean;
+  /** The group's own spelling of a new game, once it was filled in for them. */
+  offered: string;
   /** What was sent already. If a reply gets lost, the next try has to say it all again, or take it back. */
   sent: { tags: boolean; lowest: boolean; owners: string[] };
 }
@@ -43,7 +45,7 @@ const games = createStore<Games>({ game: { name: '', plays: 0, last: '' }, savin
 
 function emptyForm(): Form {
   const none = optionsFrom([], []);
-  return { id: {}, game: '', before: { tags: [], owners: [], lowest: false }, name: '', tags: none, owners: none, lowest: false, sent: { tags: false, lowest: false, owners: [] } };
+  return { id: {}, game: '', before: { tags: [], owners: [], lowest: false }, name: '', tags: none, owners: none, lowest: false, offered: '', sent: { tags: false, lowest: false, owners: [] } };
 }
 
 const findGame = (name: string) => gamesOf(theGroup()).find(game => same(game.name) === same(name));
@@ -303,8 +305,13 @@ async function addGame(another: boolean) {
     focusOn('owner-name');
     throw new Error('Choose or add at least one owner.');
   }
-  const known = gameCalled(theGroup(), name, inventoryGames(theGroup()));
-  if (known) throw new Error(`You already have ${known}.`);
+  const known = gameCalled(theGroup(), name);
+  if (known && ownersOf(theGroup(), known).length) throw new Error(`You already have ${known}.`);
+  // Under another spelling it would be a second game, without the times they played it. They can still say it is one.
+  if (known && same(known) !== same(name) && form.offered !== known) {
+    setForm({ name: known, offered: known });
+    throw new Error(`Your group calls this ${known}, so that’s the name now. Tap again to add it, or change the name back.`);
+  }
   if (another) focusOn('game-name'); // iPhones only keep the keyboard open during the tap.
   try {
     await saveToGroup('POST add-game', { game: name, tags: form.tags.chosen, owners: form.owners.chosen, lowestWins: form.lowest });

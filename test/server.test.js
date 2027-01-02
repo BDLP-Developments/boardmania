@@ -28,9 +28,19 @@ export default {
   fetch(request, env, context) {
     const time = request.headers.get('X-Now');
     now = time && RealDate.parse(time);
-    return app.fetch(request, env, context);
+    const removed = request.headers.get('X-Removes');
+    return app.fetch(request, removed ? { ...env, DB: removing(env.DB, removed) } : env, context);
   },
 };
+
+// A friend removes this play just before the app saves something.
+const removing = (db, play) => ({
+  prepare: sql => db.prepare(sql),
+  batch: async changes => {
+    await db.prepare('DELETE FROM plays WHERE id = ?').bind(play).run();
+    return db.batch(changes);
+  },
+});
 `);
 let server;
 let address;
@@ -630,6 +640,36 @@ test('a game can be added with its types and owners', async () => {
   assert.equal((await request(group)).data.games.length, 1);
 });
 
+test('a new game and its owners are saved together with the play, or not at all', async () => {
+  const group = await newGroup();
+  const root = { game: 'Root', date: '2026-02-28', players: ['Sam', 'Kim'], winners: ['Sam'] };
+  const owned = async () => {
+    const { data: { plays, games, owners } } = await request(group);
+    return [plays.length, games.map(({ listed }) => listed), owners];
+  };
+  for (const bad of [{ date: '2999-01-01' }, { winners: ['Lee'] }, { owners: 'Sam' }]) {
+    assert.equal((await request(`${group}/plays`, 'POST', { ...root, owners: ['Sam'], ...bad })).status, 400, JSON.stringify(bad));
+  }
+  assert.deepEqual(await owned(), [0, [], []]);
+
+  const id = 'ab'.repeat(12);
+  for (let sent = 0; sent < 2; sent++) assert.equal((await request(`${group}/plays`, 'POST', { id, ...root, owners: ['Sam'] })).status, 201); // Sent again after a lost reply.
+  assert.deepEqual(await owned(), [1, ['Root'], [{ game: 'root', name: 'Sam' }]]);
+
+  // Changing it to another new game keeps the first one.
+  assert.equal((await request(`${group}/plays/${id}`, 'PUT', { ...root, game: 'Azul', winners: ['Lee'], owners: ['Kim'] })).status, 400);
+  assert.equal((await owned())[2].length, 1);
+  assert.equal((await request(`${group}/plays/${id}`, 'PUT', { ...root, game: 'Azul', owners: ['Kim'] })).status, 200);
+  assert.deepEqual((await owned())[2], [{ game: 'azul', name: 'Kim' }, { game: 'root', name: 'Sam' }]);
+
+  // A friend removes the play at the same moment.
+  const { data: { games, owners } } = await request(group);
+  const late = await request(`${group}/plays/${id}`, 'PUT', { ...root, game: 'Chess', owners: ['Kim'], lowestWins: true, tags: ['Duel'] }, { 'X-Removes': id });
+  assert.deepEqual([late.status, late.data.error], [404, 'Play not found.']);
+  const { data: now } = await request(group);
+  assert.deepEqual([now.plays, now.games, now.owners], [[], games, owners]);
+});
+
 test('places are worked out from the scores', async () => {
   const group = await newGroup();
   const azul = { game: 'Azul', date: '2026-02-28', players: ['Alex', 'Sam', 'Kim', 'Lee'], winners: ['Sam'] };
@@ -780,10 +820,10 @@ test('a timed game is logged once, whatever gets lost, and never over what a fri
     assert.equal(await game.isDone(1), true);
     const changed = await game.now();
     const { data: was } = await request(group);
-    const { status, data: { already, ...play }, changes } = await game.send(1, { by: 'Wren', lowestWins: true, tags: ['Party'] });
+    const { status, data: { already, ...play }, changes } = await game.send(1, { by: 'Wren', lowestWins: true, tags: ['Party'], owners: ['Wren'] });
     assert.deepEqual([status, already, [play], await game.now()], [200, true, changed, changed]);
     assert.deepEqual(changes, was.changes.filter(entry => entry.play === game.id));
-    assert.deepEqual((await request(group)).data, was); // Nothing is left behind, such as who logged it or which score wins.
+    assert.deepEqual((await request(group)).data, was); // Nothing is left behind, such as who logged it, who owns it or which score wins.
   }
 
   // They played on after the first try, or ticked another turn. Only the newer one counts, whichever arrives last.
@@ -990,7 +1030,7 @@ test('a view-only link shows everything and changes nothing', async () => {
   assert.deepEqual(seen, { ...rest, canEdit: false });
   assert.ok(!JSON.stringify(seen).includes(made.id)); // Nothing in there gives the other link away.
   for (const [path, method, body] of [
-    ['/plays', 'POST', azul], [`/plays/${play.id}`, 'PUT', { ...azul, game: 'Catan' }], [`/plays/${play.id}`, 'PATCH', { note: 'Hi' }], [`/plays/${play.id}`, 'DELETE'],
+    ['/plays', 'POST', { ...azul, owners: ['Sam'] }], [`/plays/${play.id}`, 'PUT', { ...azul, game: 'Catan', owners: ['Sam'] }], [`/plays/${play.id}`, 'PATCH', { note: 'Hi' }], [`/plays/${play.id}`, 'DELETE'],
     ['/tags', 'PUT', { game: 'Azul', tags: ['Tiles'] }], ['/piece', 'PUT', { name: 'Sam', color: 1, shape: 5 }],
     ['/rating', 'PUT', { name: 'Sam', game: 'Azul', stars: 5 }], ['/rename-player', 'POST', { from: 'Sam', to: 'Samuel' }], ['/new-link', 'POST', { key: 'c3'.repeat(24) }],
     ['/add-game', 'POST', { game: 'Root' }], ['/edit-game', 'POST', { from: 'Azul', to: 'Azul 2' }], ['/remove-game', 'POST', { game: 'Azul' }], ['/owners', 'PUT', { game: 'Azul', add: ['Sam'] }],

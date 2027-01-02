@@ -235,6 +235,38 @@ test('adding a game, giving it stars, and editing it', async ({ page, newGroup }
   await expect(page.getByRole('button', { name: /^Azul Duel/ })).toHaveCount(2);
 });
 
+test('adding a game they played under another spelling keeps its plays, unless it’s another game', async ({ page, newGroup }) => {
+  const group = await newGroup({ plays: [{ ...GAMES[2], game: 'Café' }, GAMES[2]] }); // Logged before games had owners.
+  await open(page, group);
+  await page.getByRole('button', { name: 'Inventory', exact: true }).click();
+  const games = popup(page, 'Inventory');
+  const add = popup(page, 'Add a game');
+  const name = add.getByLabel('Name', { exact: true });
+  await games.getByRole('button', { name: 'Add a game' }).click();
+  await name.fill('Cafe');
+  await add.getByRole('button', { name: 'Sam' }).click();
+  await add.getByRole('button', { name: 'Add another' }).click();
+  await expect(add.getByRole('alert')).toHaveText('Your group calls this Café, so that’s the name now. Tap again to add it, or change the name back.');
+  await expect(name).toHaveValue('Café');
+  await add.getByRole('button', { name: 'Add another' }).click();
+  await said(page, 'Café is on the list.');
+  await name.fill('Cafe');
+  await add.getByRole('button', { name: 'Add game' }).click();
+  await expect(add.getByRole('alert')).toHaveText('You already have Café.');
+  await name.fill('Uno!');
+  await add.getByRole('button', { name: 'Add game' }).click();
+  await expect(name).toHaveValue('Uno');
+  await name.fill('Uno!');
+  await add.getByRole('button', { name: 'Add game' }).click();
+  await said(page, 'Uno! is on the list.');
+  await expect(games.getByRole('listitem')).toHaveCount(2);
+  await expect(games.getByRole('button', { name: /Café.*Owned by Sam.*1 play this year/ })).toBeVisible();
+  await expect(games.getByRole('button', { name: /Uno!.*0 plays this year/ })).toBeVisible();
+  await games.getByRole('button', { name: 'Close' }).click();
+  await page.getByRole('button', { name: 'Log a game' }).click();
+  await expect(popup(page, 'What did you play?').getByRole('button', { name: 'Café', exact: true })).toBeVisible();
+});
+
 test('two quick taps on the stars, on a slow connection', async ({ page, newGroup }) => {
   const group = await newGroup({ games: [{ game: 'Uno', owners: ['Sam'] }], plays: GAMES });
   await open(page, group);
