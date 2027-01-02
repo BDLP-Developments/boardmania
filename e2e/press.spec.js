@@ -2,8 +2,8 @@ const { test, expect, GAMES, open, popup } = require('./app');
 
 // What something looks like: itself and what's in it.
 const look = control => control.evaluate(element => [element, ...element.querySelectorAll('*')].map(part => {
-  const { transform, filter, boxShadow, backgroundColor } = getComputedStyle(part);
-  return [transform, filter, boxShadow, backgroundColor].join();
+  const { transform, backgroundColor } = getComputedStyle(part); // Not the glow around it, which alone is hard to see.
+  return [transform, backgroundColor].join();
 }).join('\n'));
 
 /** The lowest contrast between the words in it and what's behind them. Nothing it's used on is see-through. */
@@ -69,6 +69,7 @@ test('every kind of control shows a finger on it until it scrolls, and without t
 
   await page.getByRole('button', { name: 'Log a game' }).click();
   await press(page, page.locator('#log .chips button').first());
+  await press(page, page.locator('#log-close'));
   await page.locator('#log .chips button').first().click();
   await page.getByRole('button', { name: 'Next' }).click();
   const tile = page.locator('#log .tile').first();
@@ -92,4 +93,8 @@ test('words stay easy to read under a finger, picked or not, in light and dark',
     await press(page, games.first());
     await press(page, games.last());
   }
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
+  await page.getByLabel('Type of game').selectOption('Cards');
+  await press(page, page.getByRole('button', { name: /only\. Show all$/ })); // Still in the dark.
 });

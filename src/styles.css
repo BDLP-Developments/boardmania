@@ -46,7 +46,7 @@
   --select-table: #291a3d; --title-pill: #432f61; --logo-ring: #432f61;
   --error: #ff9aaa; --race-cup: #ffc61a;
   --toast-bg: #0f0818; --backdrop: #0a0412cc;
-  --press-paper: #503a78; --press-table: #432f61;
+  --press-paper: var(--violet-dark); --press-table: var(--violet-dark);
   --glass: #5a4380; --timer-glass: #6d5398; --cap: #a98bff; --cap-side: #7a56e0;
   --chevron: url("/chevron-dark.svg"); --calendar: url("/calendar-dark.svg");
 }
@@ -72,16 +72,16 @@ button, select, label:has(input[type=radio], input[type=checkbox]) { cursor: poi
   border-radius: 4px; background-color: var(--press) !important; box-shadow: 0 0 0 4px var(--press);
 }
 :root:not(.scrolling) :is([data-mode='set'], [data-mode='play']) .token:active .disc { background: var(--press); }
-/* The color for each kind goes with its words: yellow or lilac under dark ones at day and light ones at night. Later ones win. */
+/* The color for each kind is never the one it already has, and goes with its words: yellow under dark ones, deep violet under light ones.
+   Later ones win. */
 :where(.home, .race-side) { --press: var(--press-table); }
-:where(.log, .turn.up) { --press: var(--scrim-light); }
+:where(.log, .photo) { --press: var(--violet-dark); }
 :where(.tile, .chips button, .waiting button, .log input) { --press: var(--press-paper); }
 :where(.chips [aria-pressed='true'], .game-chips [aria-pressed='true'], .tile:has(:checked), .ahead) { --press: var(--highlight-dark); }
 :where(#picker-chips button) { --press: var(--press-paper); }
 :where(.log-period [aria-pressed='true'], .timer-modes [aria-pressed='true'], .kinds label:has(:checked), .vote-banner) { --press: var(--violet-dark); }
-:where(.tabletop:has(.up)) { --press: var(--danger-dark); }
+:where(.turn.up, .tabletop:has(.up)) { --press: var(--danger-dark); }
 :where(.bank-seat, .token) { --press: var(--die-side); }
-:where(.photo) { --press: var(--photo-bg); }
 :focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
 .defs { position: absolute; }
 
