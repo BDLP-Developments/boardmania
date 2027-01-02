@@ -30,7 +30,7 @@ Pull requests run `check`, `test` and `test:screens`. Run all three before openi
 ## Where things go
 
 - `server.js`: the API, a Cloudflare Worker in plain JavaScript.
-- `migrations`: the database's tables. To change one, add the next numbered file and never edit an old one.
+- `migrations`: the database's tables. To change one, add the next numbered file and never edit an old one. Previews then need [one more step](README.md#preview-a-change-to-the-tables).
 - `src/screens` and `src/parts`: what's on the page, in React and TypeScript.
 - `src/stats.ts` and `src/draft.ts`: working things out. They never touch the page.
 - `test`: tests for the rules and the API. `e2e`: what a player does, in a real browser.
@@ -55,7 +55,9 @@ Screen tests are by far the slowest, and every pull request waits for them. So t
 - **Just-watch links can't change anything.** Refuse the change in `server.js`, and hide the button with the class `edits`.
 - **The security headers refuse inline scripts, inline styles in the HTML, and anything from another site.** Don't loosen `public/_headers` to get around that.
 - **Never focus a `<select>` from code.** Safari on iPhones opens it. Focus the title instead.
-- **Previews have their own settings.** If you add something to `wrangler.jsonc`, `.github/preview.js` may need it too, but never with a live name or ID. Only `.github/workflows/preview.yml` uses the `PREVIEW_` secrets, and it never uses the others.
+- **Previews have their own settings.** If you add something to `wrangler.jsonc`, `.github/preview.js` may need it too, but never with a live name or ID. Only `.github/workflows/preview.yml` uses the `PREVIEW_` secrets, and it never uses the others or changes a database.
+- **A preview's address gives away the live one.** Keep it out of comments, logs and pictures.
+- **All previews share the staging database,** and only a deploy from `main` changes its tables. For a pull request with a migration, [use a database of its own](README.md#preview-a-change-to-the-tables) in `.github/preview.json`, and never change `staging` there. Set `own` back to `null` before merging.
 - **Ask before adding a library.** The page has only React, on purpose.
 
 ## How it should look and read

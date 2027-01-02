@@ -1,7 +1,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { spawnSync } = require('node:child_process');
-const { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } = require('node:fs');
+const { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } = require('node:fs');
 const { tmpdir } = require('node:os');
 const { join, resolve } = require('node:path');
 
@@ -9,30 +9,27 @@ const { join, resolve } = require('node:path');
 const script = resolve(__dirname, '../.github/preview.js');
 const live = JSON.parse(readFileSync(resolve(__dirname, '../wrangler.jsonc'), 'utf8'));
 const ACCOUNT = '0123456789abcdef0123456789abcdef';
+const STAGING = { name: 'boardmania-staging', id: '11111111-1111-4111-8111-111111111111' };
+const OWN = { name: 'boardmania-votes', id: '22222222-2222-4222-8222-222222222222' };
+const LIVE_ID = live.d1_databases[0].database_id;
 
 // Keeps the account in a file. Every command has to come with the preview's own settings.
 const standIn = `#!/usr/bin/env node
 const fs = require('node:fs');
 const [, ...args] = process.argv.slice(2);
 const account = JSON.parse(fs.readFileSync('account.json', 'utf8'));
-const settings = fs.readFileSync(args[args.indexOf('--config') + 1], 'utf8');
-const command = args.slice(0, args[1] === 'migrations' ? 3 : args[0] === 'd1' || args[1] === 'delete' ? 2 : 1).join(' ');
+const settings = JSON.parse(fs.readFileSync(args[args.indexOf('--config') + 1], 'utf8'));
+const command = args.slice(0, args[1] === 'migrations' ? 3 : args[1] === 'delete' ? 2 : 1).join(' ');
 account.ran.push(command);
-const fail = words => { save(); console.error(words); process.exit(1); };
 const save = () => fs.writeFileSync('account.json', JSON.stringify(account));
-if (account.breaks === command) fail('Someone broke it: /accounts/${ACCOUNT}/d1, ask someone@example.com [code: 10000]');
+const fail = words => { save(); console.error(words); process.exit(1); };
+if (account.breaks === command) fail('Someone broke it: /accounts/${ACCOUNT}/workers, ask someone@example.com, see https://boardmania.example.workers.dev [code: 10000]');
 const given = name => args[args.indexOf(name) + 1];
-if (command === 'd1 list') console.log(JSON.stringify(account.databases.map(name => ({ name, uuid: 'id-of-' + name }))));
-if (command === 'd1 create') {
-  if (account.databases.length >= 10) fail('Too many databases');
-  account.databases.push(args[2]);
-}
-if (command === 'd1 delete') account.databases = account.databases.filter(name => name !== args[2]);
-if (command === 'd1 migrations apply') account.migrated = JSON.parse(settings);
+if (command === 'd1 migrations apply') account.migrated = settings;
 if (command === 'preview') {
   account.previews = [...new Set([...account.previews, given('--name')])];
-  account.online = JSON.parse(settings);
-  console.log(JSON.stringify({ preview: { urls: account.noAddress ? [] : ['https://' + given('--name') + '.example.workers.dev'], author: 'someone@example.com' } }));
+  account.online = settings;
+  console.log(JSON.stringify({ preview: { urls: account.urls ?? ['https://' + given('--name') + '-' + settings.name + '.example.workers.dev'], author: 'someone@example.com' } }));
 }
 if (command === 'preview delete') {
   if (!account.previews.includes(given('--name'))) fail('Not found [code: 10025]');
@@ -41,142 +38,206 @@ if (command === 'preview delete') {
 save();
 `;
 
-function account(t, start = {}, app = live) {
+// A branch with these databases and migrations, next to a main that has one migration.
+function branch(t, { databases = {}, migrations = {}, onMain = {}, app = live, ...start } = {}) {
   const folder = mkdtempSync(join(tmpdir(), 'preview-'));
   t.after(() => rmSync(folder, { recursive: true }));
   const file = name => join(folder, name);
+  const git = (...args) => {
+    const { status, stderr } = spawnSync('git', ['-c', 'user.name=Test', '-c', 'user.email=test@example.com', '-c', 'commit.gpgsign=false', ...args], { cwd: folder, encoding: 'utf8' });
+    assert.equal(status, 0, stderr);
+  };
+  const commit = files => {
+    for (const [name, sql] of Object.entries(files)) sql === null ? rmSync(file(`migrations/${name}`)) : writeFileSync(file(`migrations/${name}`), sql);
+    git('add', 'migrations');
+    git('commit', '-q', '--allow-empty', '-m', 'tables');
+  };
+  mkdirSync(file('migrations'));
+  mkdirSync(file('.github'));
+  git('init', '-q', '-b', 'main');
+  git('remote', 'add', 'origin', folder);
+  commit({ '0001_start.sql': 'first' });
+  git('switch', '-q', '-c', 'branch');
+  commit(migrations);
+  git('switch', '-q', 'main');
+  commit(onMain);
+  git('switch', '-q', 'branch');
+
   writeFileSync(file('npx'), standIn, { mode: 0o755 });
   writeFileSync(file('wrangler.jsonc'), `// A comment\n${JSON.stringify(app)}`);
-  writeFileSync(file('account.json'), JSON.stringify({ databases: [], previews: [], ran: [], ...start }));
-  return (action, number = '12', env = {}) => {
+  writeFileSync(file('.github/preview.json'), JSON.stringify({ staging: STAGING, own: null, ...databases }));
+  writeFileSync(file('account.json'), JSON.stringify({ previews: [], ran: [], ...start }));
+  return (action, { number = '12', ...env } = {}) => {
     writeFileSync(file('output'), '');
     const { status, stdout, stderr } = spawnSync(process.execPath, [script, action, number], {
       cwd: folder, encoding: 'utf8',
-      env: { ...process.env, PATH: `${folder}:${process.env.PATH}`, GITHUB_OUTPUT: file('output'), CLOUDFLARE_API_TOKEN: 'made-up', CLOUDFLARE_ACCOUNT_ID: ACCOUNT, ...env },
+      env: { ...process.env, PATH: `${folder}:${process.env.PATH}`, GITHUB_OUTPUT: file('output'), GITHUB_REF: 'refs/pull/12/merge', CLOUDFLARE_API_TOKEN: 'made-up', CLOUDFLARE_ACCOUNT_ID: ACCOUNT, ...env },
     });
     return { status, log: stdout + stderr, output: readFileSync(file('output'), 'utf8'), ...JSON.parse(readFileSync(file('account.json'), 'utf8')), hacked: existsSync(file('hacked')) };
   };
 }
 
-const ONLINE = 'url=https://pr-12.example.workers.dev\nstate=online\n';
-const full = Array.from({ length: 10 }, (_, at) => `boardmania-pr-${at + 101}`);
+const ONLINE = 'name=pr-12-boardmania-preview\nstate=online\n';
+const MAIN = { GITHUB_REF: 'refs/heads/main' };
+const d1 = ({ name, id }) => [{ binding: 'DB', database_name: name, database_id: id }];
 
-test('gives each pull request its own database, and uses it again after a push', t => {
-  const run = account(t);
+test('puts pull requests online with the staging database, and only ever touches their preview', t => {
+  const run = branch(t);
   const first = run('online');
   assert.equal(first.status, 0, first.log);
   assert.equal(first.output, ONLINE);
-  assert.deepEqual(first.databases, ['boardmania-pr-12']);
-  assert.ok(first.ran.indexOf('d1 migrations apply') < first.ran.indexOf('preview'), 'the tables are there before the app');
-  assert.deepEqual(run('online').databases, ['boardmania-pr-12']);
-  const both = run('online', '13');
-  assert.deepEqual(both.databases, ['boardmania-pr-12', 'boardmania-pr-13']);
-  assert.deepEqual(both.previews, ['pr-12', 'pr-13']);
-  assert.equal(both.online.previews.d1_databases[0].database_id, 'id-of-boardmania-pr-13');
+  assert.deepEqual(first.online.previews.d1_databases, d1(STAGING));
+  run('online');
+  const { previews, online, ran } = run('online', { number: '13' });
+  assert.deepEqual(previews, ['pr-12', 'pr-13']);
+  assert.deepEqual(online.previews.d1_databases, d1(STAGING));
+  assert.deepEqual(ran, ['preview', 'preview', 'preview']);
 });
 
 test('never uses anything live, whatever wrangler.jsonc says', t => {
-  const database = live.d1_databases[0];
-  const bucket = live.r2_buckets[0];
-  const { status, log, online, migrated } = account(t, {}, {
+  const { status, log, online } = branch(t, { app: {
     ...live, account_id: 'f'.repeat(32), routes: ['games.example.com'], vars: { A: 'b' }, build: { command: 'touch hacked' },
-    compatibility_flags: ['nodejs_compat'], previews: { d1_databases: [database], r2_buckets: [bucket] },
-  })('online');
+    compatibility_flags: ['nodejs_compat'], previews: { d1_databases: live.d1_databases, r2_buckets: live.r2_buckets },
+  } })('online');
   assert.equal(status, 0, log);
-  const d1 = [{ binding: 'DB', database_name: 'boardmania-pr-12', database_id: 'id-of-boardmania-pr-12' }];
   assert.deepEqual(online, {
     name: 'boardmania-preview', workers_dev: false, preview_urls: true,
     main: live.main, compatibility_date: live.compatibility_date, compatibility_flags: ['nodejs_compat'], assets: live.assets,
-    d1_databases: d1, previews: { d1_databases: d1, r2_buckets: [{ binding: 'PHOTOS', bucket_name: 'boardmania-preview-photos' }] },
+    d1_databases: d1(STAGING),
+    previews: { d1_databases: d1(STAGING), r2_buckets: [{ binding: 'PHOTOS', bucket_name: 'boardmania-preview-photos' }], vars: { PHOTO_ROOM: 100_000_000 } },
   });
-  assert.deepEqual(migrated, online);
-  assert.notEqual(online.name, live.name);
-  for (const secret of [database.database_id, bucket.bucket_name]) assert.ok(!JSON.stringify(online).includes(`"${secret}"`));
   assert.match(log, /::warning::.*account_id, routes, vars, build, previews/);
 });
 
 test('says nothing about settings it leaves out of today’s wrangler.jsonc', t => {
-  assert.doesNotMatch(account(t)('online').log, /::warning::/);
+  assert.doesNotMatch(branch(t)('online').log, /::warning::/);
 });
 
-test('changes nothing in an account with the live database', t => {
-  for (const action of ['online', 'remove']) {
-    const { status, log, output, ran, databases } = account(t, { databases: ['boardmania'] })(action);
-    assert.equal(status, 1);
-    assert.equal(output, '');
-    assert.match(log, /live database/);
-    assert.deepEqual(databases, ['boardmania']);
-    assert.deepEqual(ran, ['d1 list']);
+test('stops if its settings name the live database or bucket', t => {
+  const other = { ...live, d1_databases: [{ ...live.d1_databases[0], database_name: 'else', database_id: OWN.id }], r2_buckets: [] };
+  const cases = [
+    { databases: { staging: { ...STAGING, id: LIVE_ID } } },
+    { databases: { staging: { ...STAGING, name: 'boardmania' } } },
+    { databases: { own: { ...OWN, id: LIVE_ID } } },
+    { databases: { own: { ...OWN, id: ` ${LIVE_ID.toUpperCase()}` } } },
+    { databases: { own: { ...OWN, name: 'boardmania' } } },
+    { databases: { own: { ...OWN, id: LIVE_ID } }, app: other }, // Also if the branch changed wrangler.jsonc.
+    { databases: { own: OWN }, app: other },
+    { app: { ...live, r2_buckets: [{ binding: 'PHOTOS', bucket_name: 'boardmania-preview-photos' }] } },
+  ];
+  for (const start of cases) {
+    for (const [action, env] of [['online'], ['migrate', start.databases?.own ? {} : MAIN]]) {
+      const { status, log, output, ran } = branch(t, start)(action, env);
+      assert.deepEqual({ status, output, ran }, { status: 1, output: '', ran: [] }, JSON.stringify(start));
+      assert.match(log, /belongs to the live app/);
+    }
   }
 });
 
-test('says so when there’s no room for another database, without failing', t => {
-  const run = account(t, { databases: full });
-  const { status, log, output, previews } = run('online');
-  assert.deepEqual({ status, output, previews }, { status: 0, output: 'state=full\n', previews: [] });
-  assert.match(log, /::warning::.*all 10 databases.*boardmania-pr-101/);
-  assert.equal(run('remove', '101').status, 0);
-  assert.equal(run('online').output, ONLINE);
+test('stops if a database isn’t filled in, or "own" is the shared one', t => {
+  for (const databases of [{ staging: { ...STAGING, id: '' } }, { own: {} }, { own: { ...OWN, id: 'boardmania-votes' } }, { own: STAGING }, { own: { ...OWN, id: STAGING.id } }]) {
+    const { status, ran } = branch(t, { databases })('online');
+    assert.deepEqual({ status, ran }, { status: 1, ran: [] }, JSON.stringify(databases));
+  }
 });
 
-test('still updates a preview that has its database when there’s no room for another', t => {
-  assert.equal(account(t, { databases: [...full.slice(1), 'boardmania-pr-12'] })('online').output, ONLINE);
+test('keeps a change to the tables off staging, unless the branch has a database of its own', t => {
+  for (const migrations of [{ '0002_votes.sql': 'new' }, { '0001_start.sql': 'changed' }, { '0001_start.sql': null, '0001_begin.sql': 'first' }]) {
+    const { status, log, output, ran } = branch(t, { migrations })('online');
+    assert.deepEqual({ status, output, ran }, { status: 0, output: 'state=migration\n', ran: [] }, log);
+    const own = branch(t, { migrations, databases: { own: OWN } })('online');
+    assert.equal(own.output, ONLINE, own.log);
+    assert.deepEqual(own.online.previews.d1_databases, d1(OWN));
+    assert.deepEqual(own.online.previews.vars, { PHOTO_ROOM: 10_000_000 });
+    assert.deepEqual(own.ran, ['preview']);
+  }
 });
 
-test('removes only this preview and its database, and can do that twice', t => {
-  const run = account(t, { databases: ['boardmania-pr-1', 'boardmania-pr-12', 'boardmania-pr-120'], previews: ['pr-1', 'pr-12', 'pr-120'] });
+test('a branch that misses a migration from main still gets a preview', t => {
+  assert.equal(branch(t, { onMain: { '0002_votes.sql': 'new' } })('online').output, ONLINE);
+  // The same one on both, such as after bringing the branch up to date.
+  assert.equal(branch(t, { onMain: { '0002_votes.sql': 'new' }, migrations: { '0002_votes.sql': 'new' } })('online').output, ONLINE);
+});
+
+test('only main changes the tables of staging', t => {
+  const onMain = branch(t)('migrate', MAIN);
+  assert.equal(onMain.status, 0, onMain.log);
+  assert.deepEqual([onMain.ran, onMain.migrated.d1_databases], [['d1 migrations apply'], d1(STAGING)]);
+  const elsewhere = branch(t)('migrate');
+  assert.deepEqual([elsewhere.status, elsewhere.ran], [1, []]);
+  // By hand, with someone's own sign-in.
+  const own = branch(t, { databases: { own: OWN } })('migrate', { GITHUB_REF: '', CLOUDFLARE_API_TOKEN: '', CLOUDFLARE_ACCOUNT_ID: '' });
+  assert.equal(own.status, 0, own.log);
+  assert.deepEqual(own.migrated.d1_databases, d1(OWN));
+  // On main it's always staging, even if an "own" got there.
+  assert.deepEqual(branch(t, { databases: { own: OWN } })('migrate', MAIN).migrated.d1_databases, d1(STAGING));
+});
+
+test('a deploy goes well before there’s a staging database', t => {
+  const { status, ran } = branch(t, { databases: { staging: { ...STAGING, id: '' } } })('migrate', MAIN);
+  assert.deepEqual({ status, ran }, { status: 0, ran: [] });
+});
+
+test('can’t be merged while the branch has a database of its own', t => {
+  assert.equal(branch(t)('mergeable').status, 0);
+  for (const databases of [{ own: OWN }, { staging: OWN }]) {
+    const { status, log } = branch(t, { databases })('mergeable');
+    assert.equal(status, 1);
+    assert.match(log, /^::error .*set "own" to null/m);
+  }
+});
+
+test('removes only this preview, and can do that twice', t => {
+  const run = branch(t, { previews: ['pr-1', 'pr-12', 'pr-120'] });
   for (let time = 0; time < 2; time++) {
-    const { status, output, databases, previews } = run('remove');
-    assert.deepEqual({ status, output, databases, previews }, {
-      status: 0, output: 'state=removed\n', databases: ['boardmania-pr-1', 'boardmania-pr-120'], previews: ['pr-1', 'pr-120'],
-    });
+    const { status, output, previews } = run('remove');
+    assert.deepEqual({ status, output, previews }, { status: 0, output: 'state=removed\n', previews: ['pr-1', 'pr-120'] });
   }
+  assert.deepEqual(run('remove').ran, ['preview delete', 'preview delete', 'preview delete']);
 });
 
-test('finishes removing one that was only half there', t => {
-  assert.deepEqual(account(t, { databases: ['boardmania-pr-12'] })('remove').databases, []);
-  assert.deepEqual(account(t, { previews: ['pr-12'] })('remove').previews, []);
-});
-
-for (const [action, breaks] of [
-  ['online', 'd1 list'], ['online', 'd1 create'], ['online', 'd1 migrations apply'], ['online', 'd1 execute'], ['online', 'preview'],
-  ['remove', 'preview delete'], ['remove', 'd1 delete'],
-]) {
-  test(`fails if "${breaks}" does, and keeps the account and email addresses out of the log`, t => {
-    const { status, log, output, ran } = account(t, { breaks, databases: action === 'remove' ? ['boardmania-pr-12'] : [] })(action);
+for (const [action, breaks, env] of [['online', 'preview'], ['remove', 'preview delete'], ['migrate', 'd1 migrations apply', MAIN]]) {
+  test(`fails if "${breaks}" does, and keeps the account and every address out of the log`, t => {
+    const { status, log, output } = branch(t, { breaks })(action, env);
     assert.equal(status, 1);
     assert.equal(output, '');
-    assert.match(log, /Someone broke it: \/accounts\/\[account\]\/d1, ask \[email\]/);
-    if (breaks === 'd1 migrations apply') assert.ok(!ran.includes('preview'), 'the app would miss its tables');
+    assert.match(log, /Someone broke it: \/accounts\/\[account\]\/workers, ask \[email\], see https:\/\/\[address\]/);
   });
 }
 
-test('fails if the preview has no address, without showing who made it', t => {
-  const { status, log, output } = account(t, { noAddress: true })('online');
-  assert.deepEqual({ status, output }, { status: 1, output: '' });
-  assert.match(log, /no address/);
-  assert.doesNotMatch(log, /someone@example/);
+test('never shows the address of a preview, which gives away the live one', t => {
+  const { log, output } = branch(t)('online');
+  assert.doesNotMatch(log + output, /example|workers\.dev/);
+});
+
+test('fails if the preview isn’t where the comment would say', t => {
+  for (const urls of [[], ['https://else.example.workers.dev']]) {
+    const { status, log, output } = branch(t, { urls })('online');
+    assert.deepEqual({ status, output }, { status: 1, output: '' });
+    assert.match(log, /isn’t at an address/);
+    assert.doesNotMatch(log, /example/);
+  }
 });
 
 test('does nothing without both secrets, so it never uses someone’s own sign-in', t => {
   for (const missing of ['CLOUDFLARE_API_TOKEN', 'CLOUDFLARE_ACCOUNT_ID']) {
     for (const action of ['online', 'remove']) {
-      const { status, output, ran } = account(t)(action, '12', { [missing]: '' });
-      assert.deepEqual({ status, output, ran }, { status: 0, output: 'state=off\n', ran: [] });
+      const { status, output, ran } = branch(t)(action, { [missing]: '' });
+      assert.deepEqual({ status, output, ran }, { status: 1, output: '', ran: [] });
     }
   }
 });
 
 test('only takes the number of a pull request', t => {
   for (const number of ['', '0', '12 ', '-1', '../12', '12; touch hacked', '$(touch hacked)']) {
-    const { status, ran, hacked } = account(t)('remove', number);
+    const { status, ran, hacked } = branch(t)('remove', { number });
     assert.deepEqual({ status, ran, hacked }, { status: 1, ran: [], hacked: false }, number);
   }
-  assert.equal(account(t)('something').status, 1);
+  assert.equal(branch(t)('something').status, 1);
 });
 
 // What the pull request says about it: .github/preview-comment.sh, with a stand-in for GitHub's comments.
-function comment(t, state, { comments = [], url = '', pull = '12' } = {}) {
+function comment(t, state, { comments = [], name = '', pull = '12' } = {}) {
   const folder = mkdtempSync(join(tmpdir(), 'preview-comment-'));
   t.after(() => rmSync(folder, { recursive: true }));
   writeFileSync(join(folder, 'comments'), JSON.stringify(comments.map(({ by = 'github-actions[bot]', body }, at) => ({ id: at + 1, user: { login: by }, body }))));
@@ -189,7 +250,7 @@ printf '%s\\n%s' "$to" "$body" > "${folder}/sent"
 `, { mode: 0o755 });
   const { status, stderr } = spawnSync(resolve(__dirname, '../.github/preview-comment.sh'), {
     encoding: 'utf8',
-    env: { ...process.env, PATH: `${folder}:${process.env.PATH}`, GITHUB_REPOSITORY: 'someone/boardmania', STATE: state, URL: url, PULL: pull, COMMIT: 'abcdef1234567890', RUN: 'https://example.com/run' },
+    env: { ...process.env, PATH: `${folder}:${process.env.PATH}`, GITHUB_REPOSITORY: 'someone/boardmania', STATE: state, NAME: name, PULL: pull, COMMIT: 'abcdef1234567890', RUN: 'https://example.com/run' },
   });
   assert.equal(status, 0, stderr);
   if (!existsSync(join(folder, 'sent'))) return null;
@@ -198,36 +259,39 @@ printf '%s\\n%s' "$to" "$body" > "${folder}/sent"
   return { to: to.replace('repos/someone/boardmania/issues/', ''), text: text.join('\n') };
 }
 
-const url = 'https://pr-12.example.workers.dev';
-const ours = { body: `<!-- preview -->\n**[Try this pull request](${url})** in a preview` };
+const name = 'pr-12-boardmania-preview';
+const ours = { body: `<!-- preview -->\n**You can try this pull request**\n\n\`\`\`\n${name}\n\`\`\`` };
 
-test('writes one comment with the link, and changes it after that', t => {
-  const first = comment(t, 'online', { url });
+test('writes one comment that says where the preview is, and changes it after that', t => {
+  const first = comment(t, 'online', { name });
   assert.equal(first.to, 'POST 12/comments');
-  assert.match(first.text, /\(https:\/\/pr-12\.example\.workers\.dev\).*abcdef1\./);
+  assert.match(first.text, /abcdef1\./);
+  assert.ok(first.text.includes(`\n\`\`\`\n${name}\n\`\`\`\n`), first.text); // GitHub puts a copy button next to it.
   const others = [{ by: 'someone', body: '<!-- preview --> mine' }, { body: 'Another check' }];
-  assert.equal(comment(t, 'online', { url, comments: others }).to, 'POST 12/comments');
-  assert.equal(comment(t, 'online', { url, comments: [...others, ours] }).to, 'PATCH comments/3');
+  assert.equal(comment(t, 'online', { name, comments: others }).to, 'POST 12/comments');
+  assert.equal(comment(t, 'online', { name, comments: [...others, ours] }).to, 'PATCH comments/3');
 });
 
-test('says when there’s no room, and how to make some', t => {
-  const { to, text } = comment(t, 'full');
+test('says why a change to the tables has no preview, and what to do', t => {
+  const { to, text } = comment(t, 'migration');
   assert.equal(to, 'POST 12/comments');
-  assert.match(text, /no room.*#remove-a-preview-by-hand.*example\.com\/run/);
+  assert.match(text, /no preview of abcdef1.*tables.*#preview-a-change-to-the-tables/);
 });
 
-test('says when it didn’t work, with the earlier link if there was one', t => {
-  assert.doesNotMatch(comment(t, 'failed').text, /workers\.dev/);
-  const { to, text } = comment(t, 'failed', { comments: [ours] });
-  assert.equal(to, 'PATCH comments/1');
-  assert.ok(text.includes(`(${url})`), text);
+test('says when it didn’t work, and where the earlier one is if there was one', t => {
+  for (const state of ['failed', 'migration']) {
+    assert.ok(!comment(t, state).text.includes(name));
+    const { to, text } = comment(t, state, { comments: [ours] });
+    assert.equal(to, 'PATCH comments/1');
+    assert.ok(text.includes(`\n${name}\n`), text);
+  }
 });
 
 test('says when it’s gone, but not on a pull request that never had one', t => {
   assert.equal(comment(t, 'removed'), null);
   const { to, text } = comment(t, 'removed', { comments: [ours] });
   assert.equal(to, 'PATCH comments/1');
-  assert.doesNotMatch(text, /workers\.dev/);
+  assert.ok(!text.includes(name));
   assert.match(comment(t, 'stuck', { comments: [ours] }).text, /couldn’t be removed/);
 });
 

@@ -1,37 +1,46 @@
 #!/usr/bin/env bash
 # Says on the pull request how its preview is doing, in one comment that gets new words each time.
-# In the environment: STATE and URL from .github/preview.js, PULL (its number), COMMIT, and RUN (the log).
+# In the environment: STATE and NAME from .github/preview.js, PULL (its number), COMMIT, and RUN (the log).
 # STATE can also be "failed" if the preview didn't get online, and "stuck" if it couldn't be removed.
+# Never put a preview's address here: it gives away the live one, and this is public.
 set -euo pipefail
 
 # Someone can type anything to remove a preview by hand. .github/preview.js already says what's wrong then.
 [[ $PULL =~ ^[1-9][0-9]*$ ]] || exit 0
 
 mark='<!-- preview -->'
-by_hand="https://github.com/$GITHUB_REPOSITORY#remove-a-preview-by-hand"
+readme="https://github.com/$GITHUB_REPOSITORY"
 
 # Only our own: anyone can write a comment with the same mark.
 comments=$(gh api --paginate "repos/$GITHUB_REPOSITORY/issues/$PULL/comments?per_page=100" --jq '
   .[] | select(.user.login == "github-actions[bot]" and (.body | startswith("<!-- preview -->"))) | "\(.id) \(.body | gsub("\\s+"; " "))"')
 read -r id old <<< "$comments" || true
 
+# The only place that says where a preview is.
+where() {
+  printf '%s\n\n```\n%s\n```' 'Open the live app, and in its address replace `boardmania`, the part before the first dot, with:' "$1"
+}
+# An earlier push may still be online.
+before=
+if [[ ${old:-} =~ pr-[0-9]+-boardmania-preview ]]; then
+  before="
+
+The one from before may still work. $(where "${BASH_REMATCH[0]}")"
+fi
+
 case $STATE in
   online)
-    text="**[Try this pull request]($URL)** in a preview, now with ${COMMIT:0:7}.
+    text="**You can try this pull request** in a preview, now with ${COMMIT:0:7}. $(where "$NAME")
 
-It has records of its own, which start empty. Anyone with the link can open and change them, so only use made-up games and photos. It goes away when the pull request closes." ;;
-  full)
-    text="**There’s no room for a preview of this pull request.** Each one needs a database, and all 10 that Cloudflare’s free plan allows are in use. Close a pull request that’s done, or [remove a preview by hand]($by_hand). Then choose **Re-run all jobs** in [this run]($RUN)." ;;
+Only use made-up games and photos. All previews share their test records, so those can change or disappear. The preview goes away when the pull request closes." ;;
+  migration)
+    text="**There’s no preview of ${COMMIT:0:7}, because it changes the database’s tables.** All previews share one test database, and that only changes after a merge. To try this one, [give the branch a database of its own]($readme#preview-a-change-to-the-tables).$before" ;;
   removed)
-    text='The preview and its records are gone. Reopening this pull request, or pushing to it while it’s open, makes a new one that starts empty.' ;;
+    text='The preview is gone. Reopening this pull request, or pushing to it while it’s open, makes a new one.' ;;
   stuck)
-    text="**The preview couldn’t be removed.** [The log]($RUN) says why. Once that’s solved, [remove it by hand]($by_hand)." ;;
+    text="**The preview couldn’t be removed.** [The log]($RUN) says why. Once that’s solved, [remove it by hand]($readme#remove-a-preview-by-hand)." ;;
   *)
-    text="**The preview of ${COMMIT:0:7} didn’t work.** [The log]($RUN) says why."
-    # An earlier push may still be online.
-    if [[ ${old:-} =~ https://[a-z0-9.-]+\.workers\.dev ]]; then
-      text+=" [The one from before](${BASH_REMATCH[0]}) may still work."
-    fi ;;
+    text="**The preview of ${COMMIT:0:7} didn’t work.** [The log]($RUN) says why.$before" ;;
 esac
 
 if [[ -n ${id:-} ]]; then

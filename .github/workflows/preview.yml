@@ -1,9 +1,9 @@
 name: Preview
 
 # Gives every open pull request its own copy of the app online, and removes it when the pull request closes.
-# It's in a Cloudflare account with only previews. Its two secrets, PREVIEW_CLOUDFLARE_API_TOKEN and
-# PREVIEW_CLOUDFLARE_ACCOUNT_ID, can't reach the live app. Never use the live ones here. The README says how to
-# make them. Without them, and for a fork, there's no preview. Merging never waits for one.
+# Previews are on a Worker of their own and share one staging database, which only deploy.yml changes.
+# PREVIEW_CLOUDFLARE_API_TOKEN may only change that Worker. Never use the live token here. The README says how to
+# make it. Without it, and for a fork, there's no preview. Merging never waits for one.
 # Never change this to pull_request_target: that would give the secrets to a stranger's code.
 on:
   pull_request:
@@ -79,7 +79,7 @@ jobs:
     timeout-minutes: 10
     outputs:
       state: ${{ steps.preview.outputs.state }}
-      url: ${{ steps.preview.outputs.url }}
+      name: ${{ steps.preview.outputs.name }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -139,7 +139,7 @@ jobs:
       - env:
           GH_TOKEN: ${{ github.token }}
           STATE: ${{ (needs.remove.result == 'failure' && 'stuck') || needs.remove.outputs.state || needs.online.outputs.state || 'failed' }}
-          URL: ${{ needs.online.outputs.url }}
+          NAME: ${{ needs.online.outputs.name }}
           PULL: ${{ github.event.pull_request.number || inputs.number }}
           COMMIT: ${{ github.event.pull_request.head.sha }}
           RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}

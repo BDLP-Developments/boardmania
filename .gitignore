@@ -7,3 +7,4 @@ dist/
 !migrations/*.sql
 test-results/
 playwright-report/
+wrangler.preview.json

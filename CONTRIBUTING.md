@@ -75,7 +75,11 @@ This repository is a fork too, so choose `BDLP-Developments/boardmania` as the b
 
 ### Try it on your phone
 
-A pull request from a branch in this repository gets a [preview](README.md#previews): its own copy of the app online. A comment has the link a few minutes after you open it. Only use made-up games there, because anyone can open it.
+A pull request from a branch in this repository gets a [preview](README.md#previews): its own copy of the app online. A few minutes after you open it, a comment says how to get there from the live app's address. Never write either address in the pull request. Only use made-up games there: all previews share their test records.
+
+**If you add or change a migration,** there's no preview until you [give the branch a database of its own](README.md#preview-a-change-to-the-tables). The check `checks` then fails until you take that out again, before merging.
+
+**If a preview breaks after something else was merged,** bring your branch up to date with `main` and push.
 
 ### Pictures
 

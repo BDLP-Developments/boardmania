@@ -58,6 +58,7 @@ export default {
       return Response.json([...reached]);
     }
     const kind = request.headers.get('X-Bucket');
+    if (kind === 'preview') return app.fetch(request, { ...env, PHOTO_ROOM: 5000 }, context);
     const bucket = kind?.startsWith('hold ') ? real => holding(real, kind.split(' ')) : buckets[kind];
     return app.fetch(request, bucket ? { ...env, PHOTOS: bucket(env.PHOTOS) } : env, context);
   },
@@ -271,6 +272,16 @@ test('photos stop before 9 GB', async () => {
     await more.remove(12);
     for (let tries = 0; (await more.add(13)).status === 507 && tries < 50; tries++) await new Promise(done => setTimeout(done, 100));
     assert.equal((await rowsOf(more)).length, 1);
+  });
+});
+
+test('a preview has less room for photos', async () => {
+  const play = await newPlay(await newGroup());
+  const [{ bytes }] = await sql('SELECT bytes FROM photo_totals');
+  await pretend(5000 - bytes - 1001, async () => {
+    assert.equal((await play.add(1, 'preview')).status, 200);
+    assert.equal((await play.add(2, 'preview')).status, 507);
+    assert.equal((await play.add(2)).status, 200);
   });
 });
 
