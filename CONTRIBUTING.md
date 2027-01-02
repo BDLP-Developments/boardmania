@@ -6,12 +6,36 @@ Thanks for helping out! This is how a change gets from an idea to the people who
 
 ## Where to start
 
-Work is tracked in [issues](https://github.com/BDLP-Developments/boardmania/issues), labelled `now`, `next` or `later`. Pick one, or open a new one with the story or bug template.
+Work is tracked in [issues](https://github.com/BDLP-Developments/boardmania/issues), where the label `next` or `later` says how soon we want something. Pick one, or open a new one with the story or bug template.
 
 - **Start with what a player gets:** "As a …, I want …, so …".
 - **Under "Done when",** write what someone can see or do, so anyone can check it.
 - **Ask first if it's big or something is unclear.** Comment on the issue before you build. A new library always needs a yes from the owner.
 - **For a new screen or look, make a few prototypes first.** Simple pictures or a mockup will do. Share them in a comment on the issue, and the owner picks one.
+
+### Show what you're working on
+
+Every issue can have a [status](https://docs.github.com/en/issues/tracking-your-work-with-issues/learning-about-issues/about-issue-statuses) that says where the work stands: Backlog, Todo, In progress, In review or Done. It's in the menu under the issue's title. GitHub still calls this a preview, so it may change.
+
+1. **Check that nobody is on it.** Look at who's assigned, the status and the comments.
+2. **Assign yourself.** An agent assigns whoever it works for.
+3. **Then set it to In progress.** Do it in this order, because assigning someone moves an issue from Backlog to Todo.
+4. **Write "Closes #12" in the pull request to `main`.** GitHub moves the issue to In review when the pull request is ready for review, and to Done when it's merged.
+
+**If you stop,** take yourself off the issue and set it back to Backlog.
+
+**No menu?** Setting a status takes triage access or higher. Comment on the issue when you start, stop or open a pull request, and a maintainer sets it for you.
+
+`gh issue` has no option for the status yet (2.108.0). On the command line, and for agents, this works:
+
+```sh
+# See the status
+gh api repos/BDLP-Developments/boardmania/issues/<n> --jq .status.name
+# Set it
+gh api -X PATCH repos/BDLP-Developments/boardmania/issues/<n> -f status='In progress'
+# List what's being worked on
+gh issue list -R BDLP-Developments/boardmania --search 'status:"in progress"'
+```
 
 ## Get it running
 

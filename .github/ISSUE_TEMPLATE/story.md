@@ -37,4 +37,4 @@ Builds on #… Part of #…
 - **Tell players about it:** a main feature they’d notice gets an entry in `src/news.ts`, and small fixes share one. [AGENTS.md](https://github.com/BDLP-Developments/boardmania/blob/main/AGENTS.md#whats-new) says how.
 - **Something unclear?** Ask here before building. Under "Still to decide", go with the suggestion unless someone objects.
 
-<!-- Add a label: now, next or later. This repository is public, so leave out the live app's address and anything about real groups. -->
+<!-- Add a label: next or later. This repository is public, so leave out the live app's address and anything about real groups. -->
