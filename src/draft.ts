@@ -34,6 +34,8 @@ export interface Draft {
   untimed?: boolean;
   /** The result as it was saved, to tell whether an edit changes it. */
   resultBefore?: string;
+  /** The day it was saved with, which can be later than today here if a friend in a time zone ahead logged it. */
+  dateBefore?: Day;
 }
 
 export const chosenPlayers = ({ names, playing }: Draft) => names.filter(name => playing.has(same(name)));
@@ -112,6 +114,12 @@ export function scoreProblem(group: Group, draft: Draft): string {
   // Maybe it's only the other way round.
   const fix = outscored(players, winners, scores, !lowest).length ? 'Change who won, or fix the scores.' : `Change who won, fix the scores, or tap “${other} points”.`;
   return `${listNames(best)} ${best.length === 1 ? 'has' : 'have'} the ${most} points. ${fix}`;
+}
+
+/** What's wrong with the day they picked, or ''. The day a game was saved with can always stay. */
+export function dateProblem({ date, dateBefore }: Draft, today: Day): string {
+  if (!date) return 'Pick the day you played.';
+  return date > today && date !== dateBefore ? 'Please enter a date no later than today.' : '';
 }
 
 /** How the server keeps an ending. A winning team with everyone in it beat the game. */

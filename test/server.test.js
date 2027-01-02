@@ -8,16 +8,35 @@ const { once } = require('node:events');
 const { randomBytes } = require('node:crypto');
 
 // Runs the real app in Cloudflare's local runtime, with its own empty database.
-// The tests share it, so each one makes its own group.
+// The tests share it, so each one makes its own group. A test can say what time it is for the server.
 const root = path.join(__dirname, '..');
 const wrangler = path.join(root, 'node_modules', 'wrangler', 'bin', 'wrangler.js');
 const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'boardmania-'));
 const options = { cwd: root, env: { ...process.env, CI: '1', WRANGLER_SEND_METRICS: 'false' } };
+const entry = path.join(dataDir, 'app.js');
+fs.writeFileSync(entry, `
+import app from ${JSON.stringify(path.join(root, 'server.js'))};
+
+const RealDate = Date;
+let now = null;
+globalThis.Date = class extends RealDate {
+  constructor(...date) { super(...(date.length ? date : [Date.now()])); }
+  static now() { return now ?? RealDate.now(); }
+};
+
+export default {
+  fetch(request, env, context) {
+    const time = request.headers.get('X-Now');
+    now = time && RealDate.parse(time);
+    return app.fetch(request, env, context);
+  },
+};
+`);
 let server;
 let address;
 
 async function start() {
-  server = spawn(process.execPath, [wrangler, 'dev', '--port', '0', '--inspector-port', '0', '--persist-to', dataDir], { ...options, stdio: ['ignore', 'pipe', 'pipe'] });
+  server = spawn(process.execPath, [wrangler, 'dev', entry, '--config', path.join(root, 'wrangler.jsonc'), '--port', '0', '--inspector-port', '0', '--persist-to', dataDir], { ...options, stdio: ['ignore', 'pipe', 'pipe'] });
   let output = '';
   address = await new Promise((resolve, reject) => {
     const read = chunk => {
@@ -101,6 +120,37 @@ test('logging and editing stop at today in the player’s time zone', async () =
     assert.equal(response.data.error, 'Please enter a date no later than today.');
   }
   assert.deepEqual((await request(group)).data.plays, [saved.data]);
+});
+
+test('around midnight, today’s game is never refused, and a later one still is', async () => {
+  const group = await newGroup();
+  const log = async (now, date, zone) => (await request(`${group}/plays`, 'POST', { game: 'Chess', players: ['Alex'], winners: ['Alex'], date, ...zone }, { 'X-Now': now })).status;
+  // A page from before time zones were sent, and a browser that doesn't know its own. It may be the next day there already.
+  for (const zone of [{}, { timeZone: '' }, { timeZone: null }, { timeZone: 'Etc/Unknown' }]) {
+    assert.equal(await log('2026-06-10T22:30:00Z', '2026-06-11', zone), 201, JSON.stringify(zone)); // 00:30 in Amsterdam.
+    assert.equal(await log('2026-06-10T22:30:00Z', '2026-06-12', zone), 400, JSON.stringify(zone)); // Not tomorrow anywhere.
+    assert.equal(await log('2026-06-10T09:00:00Z', '2026-06-11', zone), 400, JSON.stringify(zone));
+  }
+  // A phone's clock can be a little ahead of the server's.
+  const timeZone = 'Europe/Amsterdam';
+  assert.equal(await log('2026-06-10T21:56:00Z', '2026-06-11', { timeZone }), 201);
+  assert.equal(await log('2026-06-10T21:54:00Z', '2026-06-11', { timeZone }), 400);
+  assert.equal(await log('2026-06-10T21:56:00Z', '2026-06-12', { timeZone }), 400);
+});
+
+test('a game that was saved with a later date can be changed without touching the date', async () => {
+  const group = await newGroup();
+  const now = { 'X-Now': '2026-06-10T18:00:00Z' };
+  const tokyo = { game: 'Chess', date: '2026-06-11', players: ['Alex', 'Sam'], winners: ['Alex'], timeZone: 'Asia/Tokyo' };
+  const { data: play, status } = await request(`${group}/plays`, 'POST', tokyo, now);
+  assert.equal(status, 201);
+  const put = some => request(`${group}/plays/${play.id}`, 'PUT', { ...tokyo, timeZone: 'America/New_York', ...some }, now);
+  const changed = await put({ winners: ['Sam'] });
+  assert.equal(changed.status, 200);
+  assert.deepEqual([changed.data.winners, changed.data.date], [['Sam'], '2026-06-11']);
+  assert.equal((await put({ date: '2026-06-12' })).status, 400); // Another later day is a mistake.
+  assert.equal((await put({ date: '2026-06-10' })).status, 200);
+  assert.equal((await put({})).status, 400); // It isn't the saved date any more.
 });
 
 test('a wrong address or a broken request gets an error the page can show', async () => {
