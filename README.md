@@ -77,6 +77,112 @@ To run a separate copy on another account:
 2. Add R2 to the account in Cloudflare's dashboard. It's a subscription of its own, which is free up to its allowance.
 3. Create the bucket with `npx wrangler r2 bucket create boardmania-photos`. Leave its storage class at Standard, because the free allowance doesn't cover the other one, and don't give it a public address.
 
+### Previews
+
+Every open pull request from a branch in this repository gets its own copy of the app online, so you can try a change on a real phone before it reaches everyone. A comment on the pull request says how to get there, and each push updates the same copy. It goes away when the pull request closes. `.github/workflows/preview.yml` does this, and no merge waits for it.
+
+- **Previews never use anything live.** They're on a Worker of their own, `boardmania-preview`, with one test database, `boardmania-staging`, and one bucket, `boardmania-preview-photos`. If the settings name the live database or bucket, nothing goes online.
+- **They share their test records.** Another preview can change or break them, so only use made-up games and photos. Anyone who knows the address can open a preview.
+- **Never write a preview's address down in public.** It ends like the live app's, so it gives that away. That's why the comment only says what to replace.
+- **Photos stop at about 100 MB** for all previews together, and at 10 MB in a database a branch has for itself. The live app and previews share the 10 GB that's free, and Cloudflare's free daily limits too: a very busy preview could use up what the live app needs that day.
+- **No preview** for a fork, which doesn't get the secrets, for docs and chores that skip the tests, or for [a change to the tables](#preview-a-change-to-the-tables). With a merge conflict, GitHub doesn't start the workflow, so solve that first.
+
+#### When the tables of staging change
+
+Only a deploy from `main` updates staging, in the job `staging` of `.github/workflows/deploy.yml`. It runs after the live app is online, so if it fails, the live app is complete and only previews wait. Choose **Re-run failed jobs** then. The next deploy also tries again.
+
+A preview that's already online keeps its older code. Most migrations only add something, and older code doesn't mind. If one removes or renames something, an older preview can break: bring the branch up to date with `main` and push. Running the workflow again isn't enough, because that uses the same code as before. Right after a merge with a migration, a new preview can also be ahead of staging until that deploy is done.
+
+#### Preview a change to the tables
+
+A pull request that adds, changes, renames or deletes a file in `migrations` gets no preview on staging, and its comment says so. Give the branch a database of its own, signed in to Cloudflare with `npx wrangler login`:
+
+1. Make the database, with a name for your branch. It shows an ID:
+
+   ```sh
+   npx wrangler d1 create boardmania-votes --update-config=false
+   ```
+
+2. Add both to `.github/preview.json` as `own`, and leave `staging` as it is:
+
+   ```json
+   {
+     "staging": { … },
+     "own": { "name": "boardmania-votes", "id": "the ID" }
+   }
+   ```
+
+3. Make its tables, then commit and push. Do this again after every new migration, also one that comes from `main`:
+
+   ```sh
+   node .github/preview.js migrate
+   ```
+
+4. Before merging, take `own` out again. Until then the check `checks` fails, so it can't reach `main`. It also fails if `staging` isn't the database that `main` has.
+5. Once the pull request is closed, delete the database:
+
+   ```sh
+   npx wrangler d1 delete boardmania-votes
+   ```
+
+If you change a migration that already ran there, it doesn't run again: delete the database and make a new one. The free plan allows 10 databases in the account, with the live one and staging.
+
+#### Set up previews
+
+This is needed once, in the account of the live app. Keep to this order. The secrets turn previews on, so they come last: before that, staging has no tables and every preview would be broken.
+
+1. Make the staging database. Put the ID it shows in `.github/preview.json`, under `staging`, in a pull request. Don't merge it yet. The ID isn't a secret.
+
+   ```sh
+   npx wrangler d1 create boardmania-staging --update-config=false
+   ```
+
+2. Make the bucket, without a public address, and have it delete photos after 30 days:
+
+   ```sh
+   npx wrangler r2 bucket create boardmania-preview-photos --update-config=false
+   npx wrangler r2 bucket lifecycle add boardmania-preview-photos old-photos --expire-days 30
+   ```
+
+3. Make the Worker on Cloudflare's dashboard: under **Workers & Pages**, create one from the **Hello World** example and call it `boardmania-preview`. Give it no database or bucket. Then open its **Domains** tab, and under **Worker URL** turn **Production** off and **Preview** on. The token below can't make a Worker, only change this one.
+4. Make an account-owned API token, under **Manage account > Settings > Account API tokens**. Start from scratch, choose **Specified Workers** and only `boardmania-preview`, and give it **Editor**. Add nothing else, so nothing for D1, R2 or other Workers.
+5. Test that the token may upload the page, because Cloudflare's guides don't agree on that:
+
+   ```sh
+   node .github/preview-token.js
+   ```
+
+   It asks for the account's ID and the token, which stay hidden, and puts nothing online. If it says "It worked", go on. If not, stop here and don't give the token more access: a wider one could change the live app.
+6. Merge the pull request from step 1. Wait until the job `staging` of that deploy is green: it makes the tables.
+7. Add two secrets to this repository. Without them, previews are skipped:
+   - `PREVIEW_CLOUDFLARE_API_TOKEN`: that token.
+   - `PREVIEW_CLOUDFLARE_ACCOUNT_ID`: the account's ID.
+8. Bring open pull requests up to date with `main`, and push. Each then gets its preview.
+
+To use another staging database later, first merge an empty `id`, which stops previews, and then the new one.
+
+The token can't open the live database or change the live app. But Cloudflare lets whoever may change a Worker connect it to any database in the account, so someone who can push here could still do that on purpose.
+
+Settings for previews are in `.github/preview.js`, not in `wrangler.jsonc`. If the app starts to use something new from Cloudflare, add it there too, with something only for previews.
+
+#### Empty staging
+
+The bucket deletes photos after 30 days, but the database still counts them. If previews say there's no room for more photos, forget the photos there:
+
+```sh
+npx wrangler d1 execute boardmania-staging --remote --command "DELETE FROM photos; DELETE FROM unused_files; UPDATE photo_totals SET bytes = 0"
+```
+
+#### Remove a preview by hand
+
+If one stays behind, such as after closing a pull request with a merge conflict, go to **Actions > Preview > Run workflow** and fill in the pull request's number. Or run this, here for number 12:
+
+```sh
+gh workflow run preview.yml -R BDLP-Developments/boardmania -f number=12
+```
+
+It's fine to do that twice. If it doesn't work, delete the preview `pr-12` of the Worker `boardmania-preview` on Cloudflare's dashboard.
+
 ### Old photos
 
 This is only for a separate copy that was online before photos were kept in R2. If any photo is still in its database, `npm run deploy` stops with "Some photos are still in the database". Nothing is lost then: the photos are still there, and the app that was online still is. To move them:

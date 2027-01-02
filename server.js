@@ -32,8 +32,15 @@ function text(value, max) {
 
 const PHOTOS_PER_PLAY = 6;
 const PHOTO_BYTES = 900_000;
-// R2 holds 10 GB for free and charges for more, so photos stop before that.
+// R2 holds 10 GB for free and charges for more, so photos stop before that. A preview gets less, from .github/preview.js.
 const PHOTO_ROOM = 9_000_000_000;
+// The live app has no setting for it. One that isn't a number means no photos at all, because the database counts
+// any text as more than every number, and then they'd never stop.
+function photoRoom(setting) {
+  if (setting === undefined) return PHOTO_ROOM;
+  const room = ['number', 'string'].includes(typeof setting) ? Number(setting) : 0;
+  return room > 0 ? Math.min(room, PHOTO_ROOM) : 0;
+}
 // For every group together. R2 charges for writing too, so nobody can add and remove photos all day.
 const UPLOADS_A_DAY = 1000;
 // The free plan's database holds 500 MB. Photos stop well before that, so there's always room to log games.
@@ -340,18 +347,18 @@ const photosOf = (db, groupId, playId) => db.prepare('SELECT id, play_id AS play
 
 // Makes room for a file and gives it a name, or says why there's no room. All in one go, so photos that are
 // sent at the same moment can't go over a limit together.
-async function reserveFile(db, bucket, size, again = true) {
+async function reserveFile(db, bucket, size, room, again = true) {
   const file = `${randomId(24)}.jpg`; // Not the group's id, which can be the secret in its link.
   const [reserved, , { results: [{ full }] }] = await db.batch([
     db.prepare(`INSERT INTO unused_files (file, size, delete_after) SELECT ?1, ?2, datetime('now', '+1 hour') FROM photo_totals
-      WHERE bytes + ?2 < ?3 AND (day <> date('now') OR uploads < ?4)`).bind(file, size, PHOTO_ROOM, UPLOADS_A_DAY),
+      WHERE bytes + ?2 < ?3 AND (day <> date('now') OR uploads < ?4)`).bind(file, size, room, UPLOADS_A_DAY),
     db.prepare(`UPDATE photo_totals SET bytes = bytes + ?2, uploads = CASE WHEN day = date('now') THEN uploads + 1 ELSE 1 END, day = date('now')
       WHERE EXISTS (SELECT 1 FROM unused_files WHERE file = ?1)`).bind(file, size),
-    db.prepare('SELECT bytes + ?1 >= ?2 AS full FROM photo_totals').bind(size, PHOTO_ROOM),
+    db.prepare('SELECT bytes + ?1 >= ?2 AS full FROM photo_totals').bind(size, room),
   ]);
   if (reserved.meta.changes) return file;
   // Files that couldn't be deleted earlier may be all that's in the way.
-  if (full && again && await deleteUnusedFiles(db, bucket)) return reserveFile(db, bucket, size, false);
+  if (full && again && await deleteUnusedFiles(db, bucket)) return reserveFile(db, bucket, size, room, false);
   throw full ? problem(507, NO_ROOM) : problem(429, 'Too many photos were added today. Please try again tomorrow.');
 }
 
@@ -457,7 +464,7 @@ async function renameGame(db, groupId, plays, from, to) {
   ];
 }
 
-async function handle(request, { DB: db, PHOTOS: bucket }, context) {
+async function handle(request, { DB: db, PHOTOS: bucket, PHOTO_ROOM: setting }, context) {
   const { method } = request;
   const url = new URL(request.url);
   const origin = request.headers.get('Origin');
@@ -558,7 +565,7 @@ async function handle(request, { DB: db, PHOTOS: bucket }, context) {
     const notSaved = { error: 'We couldn’t save that photo. Please try again.' };
     if (before.results.length >= PHOTOS_PER_PLAY) return send(409, tooMany);
     if (before.meta.size_after > DATABASE_ROOM) return send(507, { error: NO_ROOM });
-    const file = await reserveFile(db, bucket, jpeg.length);
+    const file = await reserveFile(db, bucket, jpeg.length, photoRoom(setting));
     try {
       await bucket.put(file, jpeg, { httpMetadata: { contentType: 'image/jpeg' } });
     } catch (error) {

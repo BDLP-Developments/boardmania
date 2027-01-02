@@ -1,0 +1,147 @@
+name: Preview
+
+# Gives every open pull request its own copy of the app online, and removes it when the pull request closes.
+# Previews are on a Worker of their own and share one staging database, which only deploy.yml changes.
+# PREVIEW_CLOUDFLARE_API_TOKEN may only change that Worker. Never use the live token here. The README says how to
+# make it. Without it, and for a fork, there's no preview. Merging never waits for one.
+# Never change this to pull_request_target: that would give the secrets to a stranger's code.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, closed]
+  workflow_dispatch: # To remove one by hand.
+    inputs:
+      number:
+        description: Number of the pull request whose preview should go
+        required: true
+
+permissions:
+  contents: read
+
+concurrency: # One at a time for each pull request, so removing it can't overtake putting it online.
+  group: preview-${{ github.event.pull_request.number || inputs.number }}
+
+jobs:
+  # Are both secrets there, and is this not a fork? If not, all the other jobs are skipped.
+  secrets:
+    if: ${{ github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    outputs:
+      there: ${{ steps.look.outputs.there }}
+    steps:
+      - id: look
+        env:
+          THERE: ${{ secrets.PREVIEW_CLOUDFLARE_API_TOKEN != '' && secrets.PREVIEW_CLOUDFLARE_ACCOUNT_ID != '' }} # Only true or false.
+        run: |
+          echo "there=$THERE" | tee -a "$GITHUB_OUTPUT"
+          [[ $THERE == true ]] || echo "::notice::No previews: PREVIEW_CLOUDFLARE_API_TOKEN and PREVIEW_CLOUDFLARE_ACCOUNT_ID aren’t both there. The README says how to make them."
+
+  # Runs code from the pull request and its packages, so it gets no secrets.
+  build:
+    needs: secrets
+    if: ${{ needs.secrets.outputs.there == 'true' && github.event_name == 'pull_request' && github.event.action != 'closed' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      skip: ${{ steps.rule.outputs.skip }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 2 # The pull request merged into its base, and the base before that.
+      - id: rule # Docs and chores that skip the tests need no preview either.
+        env:
+          TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          skip=$(.github/can-skip.sh HEAD^1)
+          echo "skip=$skip" | tee -a "$GITHUB_OUTPUT"
+      - uses: actions/setup-node@v7
+        if: ${{ steps.rule.outputs.skip != 'true' }}
+        with:
+          node-version: 22
+          cache: npm
+      - if: ${{ steps.rule.outputs.skip != 'true' }}
+        run: npm ci && npm run build
+      - uses: actions/upload-artifact@v7
+        if: ${{ steps.rule.outputs.skip != 'true' }}
+        with:
+          name: page
+          path: dist
+          if-no-files-found: error
+          retention-days: 1
+
+  # Has the secrets, so it only runs Wrangler and our own script: no build, and no scripts from packages.
+  online:
+    needs: build
+    if: ${{ needs.build.outputs.skip != 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      state: ${{ steps.preview.outputs.state }}
+      name: ${{ steps.preview.outputs.name }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0 # To see which migrations the branch deleted, and which ones main added later.
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - uses: actions/download-artifact@v8
+        with:
+          name: page
+          path: dist
+      - id: preview
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.PREVIEW_CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.PREVIEW_CLOUDFLARE_ACCOUNT_ID }}
+          NUMBER: ${{ github.event.pull_request.number }}
+        run: node .github/preview.js online "$NUMBER"
+
+  remove:
+    needs: secrets
+    if: ${{ needs.secrets.outputs.there == 'true' && (github.event_name == 'workflow_dispatch' || github.event.action == 'closed') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      state: ${{ steps.preview.outputs.state }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - id: preview
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.PREVIEW_CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.PREVIEW_CLOUDFLARE_ACCOUNT_ID }}
+          NUMBER: ${{ github.event.pull_request.number || inputs.number }}
+        run: node .github/preview.js remove "$NUMBER"
+
+  # The only job that can write on the pull request. It never sees the secrets.
+  comment:
+    needs: [secrets, build, online, remove]
+    if: ${{ !cancelled() && needs.secrets.outputs.there == 'true' && needs.build.outputs.skip != 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          STATE: ${{ (needs.remove.result == 'failure' && 'stuck') || needs.remove.outputs.state || needs.online.outputs.state || 'failed' }}
+          NAME: ${{ needs.online.outputs.name }}
+          PULL: ${{ github.event.pull_request.number || inputs.number }}
+          COMMIT: ${{ github.event.pull_request.head.sha }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: .github/preview-comment.sh

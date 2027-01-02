@@ -58,6 +58,8 @@ export default {
       return Response.json([...reached]);
     }
     const kind = request.headers.get('X-Bucket');
+    // With this setting for how many bytes of photos fit.
+    if (kind?.startsWith('room ')) return app.fetch(request, { ...env, PHOTO_ROOM: JSON.parse(kind.slice(5)) }, context);
     const bucket = kind?.startsWith('hold ') ? real => holding(real, kind.split(' ')) : buckets[kind];
     return app.fetch(request, bucket ? { ...env, PHOTOS: bucket(env.PHOTOS) } : env, context);
   },
@@ -271,6 +273,27 @@ test('photos stop before 9 GB', async () => {
     await more.remove(12);
     for (let tries = 0; (await more.add(13)).status === 507 && tries < 50; tries++) await new Promise(done => setTimeout(done, 100));
     assert.equal((await rowsOf(more)).length, 1);
+  });
+});
+
+test('a preview has less room for photos, and an odd setting never means more', async () => {
+  const play = await newPlay(await newGroup());
+  const [{ bytes }] = await sql('SELECT bytes FROM photo_totals');
+  const full = [507, 'There’s no room for more photos. Remove some old ones first.'];
+  const add = async (number, setting) => {
+    const { status, data } = await play.add(number, `room ${JSON.stringify(setting)}`);
+    return status === 200 ? 200 : [status, data.error];
+  };
+  await pretend(5000 - bytes - 2001, async () => {
+    assert.equal(await add(1, 5000), 200);
+    assert.equal(await add(2, '5000'), 200); // How Cloudflare's dashboard would save it.
+    for (const setting of [5000, '5000', '', ' ', 'lots', '5000 bytes', null, 0, -1, true, [9e9], {}]) assert.deepEqual(await add(3, setting), full, JSON.stringify(setting));
+    assert.equal((await play.add(3)).status, 200);
+  });
+  // Never more than the live app.
+  const [now] = await sql('SELECT bytes FROM photo_totals');
+  await pretend(9_000_000_000 - now.bytes, async () => {
+    for (const setting of [1e12, '1e12', 'Infinity']) assert.deepEqual(await add(4, setting), full, setting);
   });
 });
 
