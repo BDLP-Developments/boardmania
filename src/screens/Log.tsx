@@ -395,20 +395,27 @@ async function saveLog() {
   if (!isOpen(id)) return;
   if (!page.get().group) return openGroup(id); // They left and came back; what's loading may not have this game yet.
   const { misspelled: _, ...said } = extras;
-  if (Object.keys(said).length) {
+  if (!already && (Object.keys(said).length || owners.length)) {
     const group = theGroup();
-    const known = group.games.find(({ name }) => name === same(play.game));
-    page.set({ group: { ...group, games: [...group.games.filter(other => other !== known), { tags: [], ...known, name: same(play.game), ...said }] } });
+    const key = same(play.game);
+    const known = group.games.find(({ name }) => name === key);
+    const listed = owners.length ? { listed: known?.listed ?? play.game } : {};
+    const others = (group.owners ?? []).filter(owner => owner.game !== key || !owners.some(name => same(name) === same(owner.name)));
+    page.set({ group: {
+      ...group,
+      games: [...group.games.filter(other => other !== known), { tags: [], ...known, name: key, ...said, ...listed }],
+      owners: [...others, ...owners.map(name => ({ game: key, name }))],
+    } });
   }
   if (editing) {
     const renamed = theGroup().plays.some(entry => entry.id === play.id && same(entry.game) !== same(play.game));
     setPlays(theGroup().plays.map(entry => (entry.id === play.id ? play : entry)), changes);
     toast(missed ? MISSED : `${play.game} is updated.`);
-    if (renamed || owners.length) await catchUp(); // Its ratings moved along, and its place on the list if it was misspelled.
+    if (renamed) await catchUp(); // Its ratings moved along, and its place on the list if it was misspelled.
     return;
   }
   setPlays([...theGroup().plays.filter(entry => entry.id !== play.id), play], changes);
-  if (owners.length) void catchUp(); // The reply doesn't say who owns it.
+  if (already) void catchUp(); // What was saved about the game itself may not be what's on this screen.
   toTop();
   if (!missed && already) return toast(`${play.game} was in the books already. Tap it to change anything.`);
   if (!missed && changes?.some(({ kind }) => kind === 'changed')) return toast(`${play.game} is updated. This took the place of what was logged before.`);
@@ -517,7 +524,7 @@ function TheGame() {
   const group = useGroup();
   const draft = useDraft();
   const { recent, game, typedGame, tags } = draft;
-  const title = typedGame.trim() || game;
+  const title = spelling(group, draft, typedGame.trim()) || game; // As Next has it, so the answers are about the same game.
   const matches = suggestions(group, draft, typedGame.trim());
   const exact = matches.length === 1 && matches[0] === typedGame.trim();
   return (

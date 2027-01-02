@@ -668,8 +668,15 @@ async function handle(request, { DB: db, PHOTOS: bucket }, context) {
     // Saving without changing anything, or again after a lost reply, isn't worth a mention.
     // Photos are sent on their own, so the page says when they change.
     const same = body.photosChanged !== true && Object.keys(details).every(key => JSON.stringify(details[key]) === JSON.stringify(before[key]));
-    const saved = await db.batch([...updates, ...scoring, ...owners, ...(same ? [] : [noteChange(db, id, playInUrl, 'changed', body)]), changesOf(db, id, playInUrl)]);
-    if (!saved[0].meta.changes) return send(404, { error: 'Play not found.' });
+    // A friend may just have removed it. Then this fails on text that isn't JSON, so nothing else is saved either.
+    const stillThere = db.prepare("SELECT CASE WHEN EXISTS (SELECT 1 FROM plays WHERE group_id = ? AND id = ?) THEN 1 ELSE json('gone') END").bind(id, playInUrl);
+    let saved;
+    try {
+      saved = await db.batch([stillThere, ...updates, ...scoring, ...owners, ...(same ? [] : [noteChange(db, id, playInUrl, 'changed', body)]), changesOf(db, id, playInUrl)]);
+    } catch (error) {
+      if ((await readPlays(db, id)).some(play => play.id === playInUrl)) throw error;
+      return send(404, { error: 'Play not found.' });
+    }
     if (tags) await saveTags(db, id, details.game, tags, { onlyIfNone: true }).run();
     return send(200, { ...withPlaces({ id: playInUrl, ...details }), changes: saved.at(-1).results });
   }
