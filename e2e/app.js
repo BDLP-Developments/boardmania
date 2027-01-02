@@ -11,6 +11,13 @@ async function prepare(page, problems, ignore) {
   });
   page.on('pageerror', error => problems.push(String(error)));
   await page.clock.setFixedTime(new Date(NOW));
+  // A page that's being reloaded may still start a request, such as its regular look for news. WebKit refuses that with an error,
+  // which nobody sees. So when a test reloads, the old page starts no more. What it asked before goes on, and can still go wrong.
+  const reload = page.reload.bind(page);
+  page.reload = async options => {
+    await page.evaluate(() => { window.fetch = () => new Promise(() => {}); });
+    return reload(options);
+  };
 }
 
 const test = base.extend({

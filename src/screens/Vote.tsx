@@ -2,7 +2,7 @@
 
 import { addressOf, catchUp, onGroupChange, page, playerCalled, regulars, request, saveToGroup, signature, theGroup, theGroupId, useGroup, watching } from '../group.ts';
 import { onSubmit, Problem, TaskButton } from '../parts/form.tsx';
-import { busy, closePopup, drawNow, focusOn, isOnScreen, problemIn, release, setProblem, showScreen } from '../popups.ts';
+import { busy, closePopup, drawNow, focusOn, isOnScreen, problemIn, release, setProblem, setRules, showScreen } from '../popups.ts';
 import { ownersOf, same } from '../stats.ts';
 import { createStore } from '../store.ts';
 import { toast } from '../toast.ts';
@@ -15,18 +15,24 @@ import { table } from './table.ts';
 
 const MARKS: [Mark, string][] = [['want', 'Want'], ['ok', 'OK'], ['pass', 'Pass']];
 
+/**
+ * What someone is choosing. It belongs to one person and one vote, and lasts until they leave it. So it starts afresh for
+ * someone else, for another vote, and when they open the vote again. As long as it's open, it stays with the person the
+ * page names, also if another tab says that this phone is someone else's now.
+ */
 interface Ballot {
-  /** Which vote it's for. */
   vote: string;
+  /** Who it belongs to, or '' if they haven't said. */
+  name: string;
   /** One for each game. */
   marks: Mark[];
-  /** Whether they're changing a vote they sent. */
-  again: boolean;
+  /** Whether they're filling it in or changing it, so they stay on the form. Sending it or going back ends that. */
+  choosing: boolean;
   /** Whether it asks if they really want to call the vote off. */
   callingOff: boolean;
 }
 
-const ballot = createStore<Ballot>({ vote: '', marks: [], again: false, callingOff: false });
+const ballot = createStore<Ballot>({ vote: '', name: '', marks: [], choosing: false, callingOff: false });
 
 /** The vote that's on, or how it ended, until they've played the game that won. An older server doesn't send any. */
 export function tonightsVote({ vote, changes = [], plays }: Group): Vote | null {
@@ -36,14 +42,44 @@ export function tonightsVote({ vote, changes = [], plays }: Group): Vote | null 
   return played ? null : vote;
 }
 
-export const myBallot = (vote: Vote) => vote.mine.find(({ name }) => same(name) === same(signature()));
+const ballotOf = (vote: Vote | null | undefined, who: string) => vote?.mine.find(({ name }) => same(name) === same(who));
+export const myBallot = (vote: Vote) => ballotOf(vote, signature());
+
+/** Who is voting, or '' if they haven't said. */
+const voter = () => ballot.get().name;
+
+/**
+ * Whether what's filled in is for another vote, or from someone else. As long as it's open, it only goes to whoever holds
+ * the phone now if there's no player with that name any more: they may have a new name.
+ */
+function isNotTheirs(vote: Vote) {
+  const { vote: id, name } = ballot.get();
+  return id !== vote.id || Boolean(name && same(name) !== same(signature()) && !(voteShowing() && playerCalled(name)));
+}
+
+const voterBallot = (vote: Vote) => ballotOf(vote, voter());
+
+/** What they sent, or OK everywhere if they haven't voted. */
+const sentMarks = (vote: Vote, who = voter()): Mark[] => [...(ballotOf(vote, who)?.marks ?? vote.games.map(() => 'ok' as const))];
+
+/** Someone who takes over while another was choosing stays on the form. */
+const startAfresh = (vote: Vote, name = signature(), choosing = false) => ballot.set({ vote: vote.id, name, marks: sentMarks(vote, name), choosing });
+
+const isSame = (some: Mark[], others?: Mark[]) => some.join() === others?.join();
+/** Whether there's something in it that they'd lose. */
+const isChanged = (vote: Vote) => ballot.get().choosing && !isSame(ballot.get().marks, sentMarks(vote));
+
+let onItsWay: Mark[] | null = null; // what's being sent
+
+/** For when the pop-up closes. What's still being sent stays, in case it doesn't get through. */
+export const leaveBallot = () => { if (ballot.get().marks !== onItsWay) ballot.set({ vote: '' }); };
 
 type VoteScreen = 'vote-form' | 'vote-wait' | 'vote-result';
 
 /** Which screen shows the vote now. */
 function voteScreen(vote: Vote): VoteScreen {
   if (vote.winner !== null) return 'vote-result';
-  return watching() || (myBallot(vote) && !ballot.get().again) ? 'vote-wait' : 'vote-form';
+  return watching() || (voterBallot(vote) && !ballot.get().choosing) ? 'vote-wait' : 'vote-form';
 }
 
 let instead = () => {};
@@ -53,7 +89,7 @@ export const onNoVote = (then: () => void) => { instead = then; };
 export function showVote() {
   const vote = tonightsVote(theGroup());
   if (!vote) return instead();
-  if (ballot.get().vote !== vote.id) ballot.set({ vote: vote.id, marks: vote.games.map(() => 'ok'), again: false });
+  if (isNotTheirs(vote)) startAfresh(vote);
   ballot.set({ callingOff: false });
   const screen = voteScreen(vote);
   release('picker/send', 'picker/count', 'picker/call-off');
@@ -64,15 +100,25 @@ export function showVote() {
     screen,
     title: `${screen}-title`,
     show() {
-      if (screen === 'vote-wait') ballot.set({ again: false });
+      if (screen === 'vote-wait') ballot.set({ choosing: false });
       showVote();
     },
     // Nothing comes before a vote, except on the way to changing your own.
-    first: screen !== 'vote-form' || !ballot.get().again,
+    first: screen !== 'vote-form' || !voterBallot(vote),
   });
 }
 
+// This instead of what the form had in it when it opened: after a failed try, that's what they still have to send.
+setRules('picker', { unsaved: () => isOnScreen('picker', 'vote-form') && isChanged(theGroup().vote!) });
+
 const voteShowing = () => (['vote-form', 'vote-wait', 'vote-result'] as const).some(screen => isOnScreen('picker', screen));
+
+/** Someone else votes here, or the same person under another name. */
+function voteAs(vote: Vote, name: string) {
+  // Whoever filled in a first vote may only see now that it has the wrong name on it. They keep their choices.
+  if (isChanged(vote) && !voterBallot(vote)) ballot.set({ name });
+  else if (same(name) !== same(voter())) startAfresh(vote, name, ballot.get().choosing);
+}
 
 /** Goes to another screen when the vote needs one. What friends did meanwhile shows by itself, without touching what they're filling in. */
 function refreshVote() {
@@ -81,28 +127,42 @@ function refreshVote() {
   if (!vote) {
     closePopup('picker');
     toast('That vote is over.');
-  } else if (vote.id !== ballot.get().vote || !isOnScreen('picker', voteScreen(vote))) showVote();
+    return;
+  }
+  if (vote.id === ballot.get().vote && isNotTheirs(vote)) voteAs(vote, signature());
+  if (vote.id !== ballot.get().vote || !isOnScreen('picker', voteScreen(vote))) showVote();
 }
 onGroupChange(refreshVote);
 
-const voteAsSomeoneElse = () => askWhoIAm(refreshVote, regulars(), true);
+const voteAsSomeoneElse = () => askWhoIAm(name => {
+  const vote = page.get().group && tonightsVote(theGroup());
+  if (!name || !vote || !voteShowing()) return;
+  voteAs(vote, name);
+  refreshVote();
+}, regulars(), true);
 
 // ---------- Voting ----------
 
 async function sendVote() {
-  const { vote, marks, again } = ballot.get();
-  if (!signature()) await new Promise(resolve => { askWhoIAm(resolve, regulars(), true); });
+  const { vote, marks } = ballot.get();
+  const name = voter() || await new Promise<string | null>(resolve => { askWhoIAm(resolve, regulars(), true); });
   if (!page.get().group) return;
-  const name = signature();
   if (!name || theGroup().vote?.id !== vote || !isOnScreen('picker')) return; // A vote needs a name, so nobody votes twice.
-  ballot.set({ again: false }); // So the reply shows how it's going.
+  ballot.set({ name, choosing: false }); // So the reply shows how it's going.
+  onItsWay = marks;
   try {
     await saveToGroup('PUT ballot', { vote, name, marks });
-    ballot.set({ marks: ballot.get().marks.map(() => 'ok') }); // Someone else may vote on this phone next.
   } catch (error) {
-    ballot.set({ again });
+    // Only the answer may have got lost. Otherwise they get their choices back to send again, unless they've moved on.
+    const arrived = () => isSame(marks, ballotOf(page.get().group?.vote, name)?.marks);
+    const giveBack = () => { if (ballot.get().marks === marks) ballot.set({ choosing: !arrived() }); };
+    giveBack();
     await catchUp(); // It may be over.
-    throw error;
+    giveBack();
+    refreshVote();
+    if (!arrived()) throw error;
+  } finally {
+    if (onItsWay === marks) onItsWay = null;
   }
 }
 
@@ -118,12 +178,12 @@ const votedInWords = ({ voters }: Vote) => (voters.length ? `${list(voters)} vot
 export function VoteForm() {
   const { vote, marks } = useVote();
   if (!vote) return null;
-  const me = signature();
-  const voted = myBallot(vote);
+  const me = voter();
+  const voted = voterBallot(vote);
   const elsewhere = me && !voted && vote.voters.some(name => same(name) === same(me));
-  const mark = (index: number, value: Mark) => ballot.set({ marks: ballot.get().marks.map((old, at) => (at === index ? value : old)) });
+  const mark = (index: number, value: Mark) => ballot.set({ marks: ballot.get().marks.map((old, at) => (at === index ? value : old)), choosing: true });
   return (
-    <form id="vote-form" noValidate onSubmit={onSubmit(() => busy('picker/send', sendVote, problemIn('vote-error')))}>
+    <form id="vote-form" data-kept noValidate onSubmit={onSubmit(() => busy('picker/send', sendVote, problemIn('vote-error')))}>
       <h2 id="vote-form-title" tabIndex={-1}>What do you want to play?</h2>
       {!voted && <p>You’ll see how it’s going once you’ve voted.</p>}
       <div id="ballot" className="ballot">
@@ -149,7 +209,7 @@ export function VoteForm() {
 const countVotes = () => saveToGroup('POST count-votes', { vote: theGroup().vote!.id });
 
 function changeVote() {
-  ballot.set({ marks: [...myBallot(theGroup().vote!)!.marks], again: true });
+  ballot.set({ marks: sentMarks(theGroup().vote!), choosing: true });
   showVote();
 }
 
