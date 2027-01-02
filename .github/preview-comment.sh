@@ -12,8 +12,14 @@ mark='<!-- preview -->'
 readme="https://github.com/$GITHUB_REPOSITORY"
 
 # Only our own: anyone can write a comment with the same mark.
-comments=$(gh api --paginate "repos/$GITHUB_REPOSITORY/issues/$PULL/comments?per_page=100" --jq '
-  .[] | select(.user.login == "github-actions[bot]" and (.body | startswith("<!-- preview -->"))) | "\(.id) \(.body | gsub("\\s+"; " "))"')
+problem=$(mktemp)
+if ! comments=$(gh api --paginate "repos/$GITHUB_REPOSITORY/issues/$PULL/comments?per_page=100" --jq '
+  .[] | select(.user.login == "github-actions[bot]" and (.body | startswith("<!-- preview -->"))) | "\(.id) \(.body | gsub("\\s+"; " "))"' 2> "$problem"); then
+  cat "$problem" >&2
+  # Someone removed a preview by hand with a number that no pull request has. Then there's nothing to say.
+  [[ $STATE == removed ]] && grep -q 'HTTP 404' "$problem" && exit 0
+  exit 1
+fi
 read -r id old <<< "$comments" || true
 
 # The only place that says where a preview is.
@@ -34,7 +40,7 @@ case $STATE in
 
 Only use made-up games and photos. All previews share their test records, so those can change or disappear. The preview goes away when the pull request closes." ;;
   migration)
-    text="**There’s no preview of ${COMMIT:0:7}, because it changes the database’s tables.** All previews share one test database, and that only changes after a merge. To try this one, [give the branch a database of its own]($readme#preview-a-change-to-the-tables).$before" ;;
+    text="**There’s no preview of ${COMMIT:0:7}, because it changes files in \`migrations\`.** All previews share one test database, and its tables only change after a merge. To try this one, [give the branch a database of its own]($readme#preview-a-change-to-the-tables).$before" ;;
   removed)
     text='The preview is gone. Reopening this pull request, or pushing to it while it’s open, makes a new one.' ;;
   stuck)

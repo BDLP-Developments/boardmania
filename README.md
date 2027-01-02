@@ -95,7 +95,7 @@ A preview that's already online keeps its older code. Most migrations only add s
 
 #### Preview a change to the tables
 
-A pull request that adds or changes a file in `migrations` gets no preview on staging, and its comment says so. Give the branch a database of its own, signed in to Cloudflare with `npx wrangler login`:
+A pull request that adds, changes, renames or deletes a file in `migrations` gets no preview on staging, and its comment says so. Give the branch a database of its own, signed in to Cloudflare with `npx wrangler login`:
 
 1. Make the database, with a name for your branch. It shows an ID:
 
@@ -103,10 +103,13 @@ A pull request that adds or changes a file in `migrations` gets no preview on st
    npx wrangler d1 create boardmania-votes --update-config=false
    ```
 
-2. Put both in `.github/preview.json`, and leave `staging` as it is:
+2. Add both to `.github/preview.json` as `own`, and leave `staging` as it is:
 
    ```json
-   "own": { "name": "boardmania-votes", "id": "the ID" }
+   {
+     "staging": { … },
+     "own": { "name": "boardmania-votes", "id": "the ID" }
+   }
    ```
 
 3. Make its tables, then commit and push. Do this again after every new migration, also one that comes from `main`:
@@ -115,7 +118,7 @@ A pull request that adds or changes a file in `migrations` gets no preview on st
    node .github/preview.js migrate
    ```
 
-4. Before merging, set `"own"` back to `null`. Until then the check `checks` fails, so it can't reach `main`.
+4. Before merging, take `own` out again. Until then the check `checks` fails, so it can't reach `main`. It also fails if `staging` isn't the database that `main` has.
 5. Once the pull request is closed, delete the database:
 
    ```sh
@@ -126,9 +129,9 @@ If you change a migration that already ran there, it doesn't run again: delete t
 
 #### Set up previews
 
-This is needed once, in the account of the live app. Do it in this order:
+This is needed once, in the account of the live app. Keep to this order. The secrets turn previews on, so they come last: before that, staging has no tables and every preview would be broken.
 
-1. Make the staging database, and put its ID in `.github/preview.json`, under `staging`. The ID isn't a secret. The next deploy from `main` makes its tables.
+1. Make the staging database. Put the ID it shows in `.github/preview.json`, under `staging`, in a pull request. Don't merge it yet. The ID isn't a secret.
 
    ```sh
    npx wrangler d1 create boardmania-staging --update-config=false
@@ -143,9 +146,20 @@ This is needed once, in the account of the live app. Do it in this order:
 
 3. Make the Worker on Cloudflare's dashboard: under **Workers & Pages**, create one from the **Hello World** example and call it `boardmania-preview`. Give it no database or bucket. Then open its **Domains** tab, and under **Worker URL** turn **Production** off and **Preview** on. The token below can't make a Worker, only change this one.
 4. Make an account-owned API token, under **Manage account > Settings > Account API tokens**. Start from scratch, choose **Specified Workers** and only `boardmania-preview`, and give it **Editor**. Add nothing else, so nothing for D1, R2 or other Workers.
-5. Add two secrets to this repository. Without them, previews are skipped:
+5. Test that the token may upload the page, because Cloudflare's guides don't agree on that:
+
+   ```sh
+   node .github/preview-token.js
+   ```
+
+   It asks for the account's ID and the token, which stay hidden, and puts nothing online. If it says "It worked", go on. If not, stop here and don't give the token more access: a wider one could change the live app.
+6. Merge the pull request from step 1. Wait until the job `staging` of that deploy is green: it makes the tables.
+7. Add two secrets to this repository. Without them, previews are skipped:
    - `PREVIEW_CLOUDFLARE_API_TOKEN`: that token.
    - `PREVIEW_CLOUDFLARE_ACCOUNT_ID`: the account's ID.
+8. Bring open pull requests up to date with `main`, and push. Each then gets its preview.
+
+To use another staging database later, first merge an empty `id`, which stops previews, and then the new one.
 
 The token can't open the live database or change the live app. But Cloudflare lets whoever may change a Worker connect it to any database in the account, so someone who can push here could still do that on purpose.
 

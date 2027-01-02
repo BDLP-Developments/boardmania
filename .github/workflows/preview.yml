@@ -84,6 +84,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+          fetch-depth: 0 # To see which migrations the branch deleted, and which ones main added later.
       - uses: actions/setup-node@v7
         with:
           node-version: 22

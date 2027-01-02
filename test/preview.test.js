@@ -1,7 +1,9 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { spawnSync } = require('node:child_process');
+const { spawn, spawnSync } = require('node:child_process');
+const { once } = require('node:events');
 const { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } = require('node:fs');
+const { createServer } = require('node:http');
 const { tmpdir } = require('node:os');
 const { join, resolve } = require('node:path');
 
@@ -39,7 +41,7 @@ save();
 `;
 
 // A branch with these databases and migrations, next to a main that has one migration.
-function branch(t, { databases = {}, migrations = {}, onMain = {}, app = live, ...start } = {}) {
+function branch(t, { databases = {}, mainDatabases, migrations = {}, onMain = {}, app = live, ...start } = {}) {
   const folder = mkdtempSync(join(tmpdir(), 'preview-'));
   t.after(() => rmSync(folder, { recursive: true }));
   const file = name => join(folder, name);
@@ -60,14 +62,20 @@ function branch(t, { databases = {}, migrations = {}, onMain = {}, app = live, .
   git('switch', '-q', '-c', 'branch');
   commit(migrations);
   git('switch', '-q', 'main');
+  if (mainDatabases) {
+    writeFileSync(file('.github/preview.json'), JSON.stringify(mainDatabases));
+    git('add', '.github');
+  }
   commit(onMain);
   git('switch', '-q', 'branch');
+  mkdirSync(file('.github'), { recursive: true }); // Git takes it along with main's file.
 
   writeFileSync(file('npx'), standIn, { mode: 0o755 });
   writeFileSync(file('wrangler.jsonc'), `// A comment\n${JSON.stringify(app)}`);
-  writeFileSync(file('.github/preview.json'), JSON.stringify({ staging: STAGING, own: null, ...databases }));
   writeFileSync(file('account.json'), JSON.stringify({ previews: [], ran: [], ...start }));
-  return (action, { number = '12', ...env } = {}) => {
+  const write = databases => writeFileSync(file('.github/preview.json'), typeof databases === 'string' ? databases : JSON.stringify({ staging: STAGING, ...databases }));
+  write(databases);
+  const run = (action, { number = '12', ...env } = {}) => {
     writeFileSync(file('output'), '');
     const { status, stdout, stderr } = spawnSync(process.execPath, [script, action, number], {
       cwd: folder, encoding: 'utf8',
@@ -75,6 +83,7 @@ function branch(t, { databases = {}, migrations = {}, onMain = {}, app = live, .
     });
     return { status, log: stdout + stderr, output: readFileSync(file('output'), 'utf8'), ...JSON.parse(readFileSync(file('account.json'), 'utf8')), hacked: existsSync(file('hacked')) };
   };
+  return Object.assign(run, { write });
 }
 
 const ONLINE = 'name=pr-12-boardmania-preview\nstate=online\n';
@@ -134,15 +143,39 @@ test('stops if its settings name the live database or bucket', t => {
   }
 });
 
-test('stops if a database isn’t filled in, or "own" is the shared one', t => {
-  for (const databases of [{ staging: { ...STAGING, id: '' } }, { own: {} }, { own: { ...OWN, id: 'boardmania-votes' } }, { own: STAGING }, { own: { ...OWN, id: STAGING.id } }]) {
-    const { status, ran } = branch(t, { databases })('online');
-    assert.deepEqual({ status, ran }, { status: 1, ran: [] }, JSON.stringify(databases));
+test('stops if a live name in wrangler.jsonc is written in capitals', t => {
+  const app = { ...live, d1_databases: [{ ...live.d1_databases[0], database_id: ` ${OWN.id.replaceAll('2', 'A')}` }] };
+  const { status, log, ran } = branch(t, { app, databases: { own: { ...OWN, id: OWN.id.replaceAll('2', 'a') } } })('online');
+  assert.deepEqual([status, ran], [1, []]);
+  assert.match(log, /belongs to the live app/);
+});
+
+test('stops at anything odd in the settings, and can still remove a preview then', t => {
+  const { name, id } = OWN;
+  const odd = [
+    '', '{', 'null', '[]', '{}',
+    ...[null, undefined, '', 'boardmania-staging', [], {}, { id: STAGING.id }, { name: STAGING.name }, { ...STAGING, name: null }, { ...STAGING, name: '' }, { ...STAGING, id: null }, { ...STAGING, id: '' }, { ...STAGING, id: 1 }].map(staging => ({ staging })),
+    ...[null, '', false, 0, [], {}, name, { id }, { name }, { id, name: null }, { id, name: '' }, { id, name: [name] }, { name, id: null }, { name, id: '' }, { name, id: [id] }, { name, id: name }, STAGING, { ...OWN, id: STAGING.id }, { ...OWN, name: STAGING.name }].map(own => ({ own })),
+  ];
+  const run = branch(t, { previews: ['pr-12'] });
+  for (const databases of odd) {
+    run.write(databases);
+    const { status, output, ran } = run('online');
+    assert.deepEqual({ status, output, ran }, { status: 1, output: '', ran: [] }, JSON.stringify(databases));
+  }
+  for (const databases of ['{', { staging: null }, { own: null }]) {
+    run.write(databases);
+    assert.equal(run('remove').output, 'state=removed\n', JSON.stringify(databases));
   }
 });
 
+test('says what’s wrong with a database that isn’t filled in yet', t => {
+  const { log } = branch(t, { databases: { staging: { ...STAGING, id: '' }, own: { ...OWN, id: '' } } })('online');
+  assert.match(log, /needs a "name", and the "id"/);
+});
+
 test('keeps a change to the tables off staging, unless the branch has a database of its own', t => {
-  for (const migrations of [{ '0002_votes.sql': 'new' }, { '0001_start.sql': 'changed' }, { '0001_start.sql': null, '0001_begin.sql': 'first' }]) {
+  for (const migrations of [{ '0002_votes.sql': 'new' }, { '0001_start.sql': 'changed' }, { '0001_start.sql': null, '0001_begin.sql': 'first' }, { '0001_start.sql': null }]) {
     const { status, log, output, ran } = branch(t, { migrations })('online');
     assert.deepEqual({ status, output, ran }, { status: 0, output: 'state=migration\n', ran: [] }, log);
     const own = branch(t, { migrations, databases: { own: OWN } })('online');
@@ -157,6 +190,8 @@ test('a branch that misses a migration from main still gets a preview', t => {
   assert.equal(branch(t, { onMain: { '0002_votes.sql': 'new' } })('online').output, ONLINE);
   // The same one on both, such as after bringing the branch up to date.
   assert.equal(branch(t, { onMain: { '0002_votes.sql': 'new' }, migrations: { '0002_votes.sql': 'new' } })('online').output, ONLINE);
+  // But one that deletes a migration too doesn't.
+  assert.equal(branch(t, { onMain: { '0002_votes.sql': 'new' }, migrations: { '0001_start.sql': null } })('online').output, 'state=migration\n');
 });
 
 test('only main changes the tables of staging', t => {
@@ -178,13 +213,29 @@ test('a deploy goes well before there’s a staging database', t => {
   assert.deepEqual({ status, ran }, { status: 0, ran: [] });
 });
 
-test('can’t be merged while the branch has a database of its own', t => {
-  assert.equal(branch(t)('mergeable').status, 0);
-  for (const databases of [{ own: OWN }, { staging: OWN }]) {
-    const { status, log } = branch(t, { databases })('mergeable');
-    assert.equal(status, 1);
-    assert.match(log, /^::error .*set "own" to null/m);
+test('can’t be merged with a database for only this branch, wherever it is', t => {
+  const main = { staging: STAGING };
+  const empty = { staging: { ...STAGING, id: '' } };
+  const merges = [
+    [{}, main], [{}, empty], [{}, undefined], [{}, {}], // The first one that fills in the ID, too.
+    [empty, empty], [empty, main], // Empty only means no previews.
+  ];
+  for (const [databases, mainDatabases] of merges) {
+    const { status, log } = branch(t, { databases, mainDatabases })('mergeable');
+    assert.equal(status, 0, `${JSON.stringify([databases, mainDatabases])}\n${log}`);
   }
+  const run = branch(t, { mainDatabases: main });
+  for (const databases of [
+    ...[OWN, null, '', false, {}].map(own => ({ own })),
+    { staging: OWN }, { staging: { ...STAGING, id: OWN.id } }, { staging: { ...STAGING, id: LIVE_ID } }, { staging: { ...STAGING, id: 'typo' } },
+    { staging: null }, { staging: { id: STAGING.id } }, { staging: { ...STAGING, id: null } }, '{}', '{',
+  ]) {
+    run.write(databases);
+    assert.equal(run('mergeable').status, 1, JSON.stringify(databases));
+  }
+  assert.match(branch(t, { databases: { own: OWN } })('mergeable').log, /^::error .*Take out "own"/m);
+  // Also before main has an ID.
+  for (const id of [LIVE_ID, 'typo']) assert.equal(branch(t, { databases: { staging: { ...STAGING, id } }, mainDatabases: empty })('mergeable').status, 1, id);
 });
 
 test('removes only this preview, and can do that twice', t => {
@@ -237,12 +288,13 @@ test('only takes the number of a pull request', t => {
 });
 
 // What the pull request says about it: .github/preview-comment.sh, with a stand-in for GitHub's comments.
-function comment(t, state, { comments = [], name = '', pull = '12' } = {}) {
+function comment(t, state, { comments = [], name = '', pull = '12', problem = '', fails = false } = {}) {
   const folder = mkdtempSync(join(tmpdir(), 'preview-comment-'));
   t.after(() => rmSync(folder, { recursive: true }));
   writeFileSync(join(folder, 'comments'), JSON.stringify(comments.map(({ by = 'github-actions[bot]', body }, at) => ({ id: at + 1, user: { login: by }, body }))));
   // Like gh, it leaves the --jq to jq. Then it keeps what would be sent: how, where to, and the words.
   writeFileSync(join(folder, 'gh'), `#!/usr/bin/env bash
+if [[ $2 == --paginate && -n '${problem}' ]]; then echo '${problem}' >&2; exit 1; fi
 if [[ $2 == --paginate ]]; then jq -r "$5" "${folder}/comments"; exit; fi
 for word; do [[ $word != body=* ]] || body=\${word#body=}; done
 [[ $2 == -X ]] && to="$3 $4" || to="POST $2"
@@ -252,7 +304,7 @@ printf '%s\\n%s' "$to" "$body" > "${folder}/sent"
     encoding: 'utf8',
     env: { ...process.env, PATH: `${folder}:${process.env.PATH}`, GITHUB_REPOSITORY: 'someone/boardmania', STATE: state, NAME: name, PULL: pull, COMMIT: 'abcdef1234567890', RUN: 'https://example.com/run' },
   });
-  assert.equal(status, 0, stderr);
+  assert.equal(status, fails ? 1 : 0, stderr);
   if (!existsSync(join(folder, 'sent'))) return null;
   const [to, mark, ...text] = readFileSync(join(folder, 'sent'), 'utf8').split('\n');
   assert.equal(mark, '<!-- preview -->');
@@ -297,4 +349,52 @@ test('says when it’s gone, but not on a pull request that never had one', t =>
 
 test('says nothing if what someone typed isn’t the number of a pull request', t => {
   for (const pull of ['', '0', '#12', 'pr-12', '12 ', '../12', '12/comments?x=']) assert.equal(comment(t, 'stuck', { pull }), null, pull);
+});
+
+test('removing by hand goes well with a number that no pull request has', t => {
+  const problem = 'gh: Not Found (HTTP 404)';
+  assert.equal(comment(t, 'removed', { problem }), null);
+  // Anything else that goes wrong still fails.
+  assert.equal(comment(t, 'online', { problem, name, fails: true }), null);
+  assert.equal(comment(t, 'removed', { problem: 'gh: Server Error (HTTP 500)', fails: true }), null);
+});
+
+// The owner's test of the token: .github/preview-token.js, with a stand-in for Cloudflare.
+async function tryToken(answer, typed = `${ACCOUNT}\nmade-up_token\n`) {
+  const asked = [];
+  const server = createServer(async (request, response) => {
+    let body = '';
+    for await (const chunk of request) body += chunk;
+    asked.push({ to: `${request.method} ${request.url}`, token: request.headers.authorization, body });
+    response.end(answer);
+  }).listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  const child = spawn(process.execPath, [resolve(__dirname, '../.github/preview-token.js')], { env: { ...process.env, CLOUDFLARE_API_BASE_URL: `http://127.0.0.1:${server.address().port}` } });
+  let log = '';
+  for (const stream of [child.stdout, child.stderr]) stream.on('data', chunk => { log += chunk; });
+  child.stdin.end(typed);
+  const [status] = await once(child, 'close');
+  server.close();
+  assert.doesNotMatch(log, /made-up_token|temporary-key|0123456789abcdef/);
+  return { status, log, asked };
+}
+
+test('the test of the token only asks to upload for the preview Worker, and says if that worked', async () => {
+  const good = await tryToken(JSON.stringify({ success: true, errors: [], result: { jwt: 'temporary-key', buckets: [] } }));
+  assert.equal(good.status, 0, good.log);
+  assert.match(good.log, /It worked/);
+  assert.equal(good.asked.length, 1);
+  assert.equal(good.asked[0].to, `POST /accounts/${ACCOUNT}/workers/scripts/boardmania-preview/assets-upload-session`);
+  assert.equal(good.asked[0].token, 'Bearer made-up_token');
+});
+
+test('the test of the token gives Cloudflare’s reason, and never the token or the temporary key', async () => {
+  const refused = await tryToken(JSON.stringify({ success: false, errors: [{ code: 10000, message: 'Authentication error for made-up_token' }], result: { jwt: 'temporary-key' } }));
+  assert.equal(refused.status, 1);
+  assert.match(refused.log, /didn’t work[^]*10000: Authentication error for \[token\]/);
+  for (const answer of ['temporary-key', 'null', '{"success":"temporary-key"}']) assert.equal((await tryToken(answer)).status, 1);
+  for (const typed of ['', 'made-up_token\n', `${ACCOUNT}\n\n`, `${ACCOUNT}\nmade-up_token and more\n`]) {
+    const { status, asked } = await tryToken('{}', typed);
+    assert.deepEqual([status, asked], [1, []]);
+  }
 });
