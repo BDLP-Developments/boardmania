@@ -4,9 +4,11 @@
 # STATE can also be "failed" if the preview didn't get online, and "stuck" if it couldn't be removed.
 set -euo pipefail
 
+# Someone can type anything to remove a preview by hand. .github/preview.js already says what's wrong then.
+[[ $PULL =~ ^[1-9][0-9]*$ ]] || exit 0
+
 mark='<!-- preview -->'
 by_hand="https://github.com/$GITHUB_REPOSITORY#remove-a-preview-by-hand"
-[[ $STATE != off ]] || exit 0
 
 # Only our own: anyone can write a comment with the same mark.
 comments=$(gh api --paginate "repos/$GITHUB_REPOSITORY/issues/$PULL/comments?per_page=100" --jq '

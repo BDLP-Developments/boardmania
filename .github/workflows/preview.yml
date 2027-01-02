@@ -21,9 +21,26 @@ concurrency: # One at a time for each pull request, so removing it can't overtak
   group: preview-${{ github.event.pull_request.number || inputs.number }}
 
 jobs:
+  # Are both secrets there, and is this not a fork? If not, all the other jobs are skipped.
+  secrets:
+    if: ${{ github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    outputs:
+      there: ${{ steps.look.outputs.there }}
+    steps:
+      - id: look
+        env:
+          THERE: ${{ secrets.PREVIEW_CLOUDFLARE_API_TOKEN != '' && secrets.PREVIEW_CLOUDFLARE_ACCOUNT_ID != '' }} # Only true or false.
+        run: |
+          echo "there=$THERE" | tee -a "$GITHUB_OUTPUT"
+          [[ $THERE == true ]] || echo "::notice::No previews: PREVIEW_CLOUDFLARE_API_TOKEN and PREVIEW_CLOUDFLARE_ACCOUNT_ID aren’t both there. The README says how to make them."
+
   # Runs code from the pull request and its packages, so it gets no secrets.
   build:
-    if: ${{ github.event_name == 'pull_request' && github.event.action != 'closed' && github.event.pull_request.head.repo.full_name == github.repository }}
+    needs: secrets
+    if: ${{ needs.secrets.outputs.there == 'true' && github.event_name == 'pull_request' && github.event.action != 'closed' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
@@ -84,7 +101,8 @@ jobs:
         run: node .github/preview.js online "$NUMBER"
 
   remove:
-    if: ${{ github.event_name == 'workflow_dispatch' || (github.event.action == 'closed' && github.event.pull_request.head.repo.full_name == github.repository) }}
+    needs: secrets
+    if: ${{ needs.secrets.outputs.there == 'true' && (github.event_name == 'workflow_dispatch' || github.event.action == 'closed') }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     outputs:
@@ -107,8 +125,8 @@ jobs:
 
   # The only job that can write on the pull request. It never sees the secrets.
   comment:
-    needs: [build, online, remove]
-    if: ${{ !cancelled() && needs.build.outputs.skip != 'true' && (needs.build.result != 'skipped' || needs.remove.result != 'skipped') }}
+    needs: [secrets, build, online, remove]
+    if: ${{ !cancelled() && needs.secrets.outputs.there == 'true' && needs.build.outputs.skip != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:

@@ -176,7 +176,7 @@ test('only takes the number of a pull request', t => {
 });
 
 // What the pull request says about it: .github/preview-comment.sh, with a stand-in for GitHub's comments.
-function comment(t, state, { comments = [], url = '' } = {}) {
+function comment(t, state, { comments = [], url = '', pull = '12' } = {}) {
   const folder = mkdtempSync(join(tmpdir(), 'preview-comment-'));
   t.after(() => rmSync(folder, { recursive: true }));
   writeFileSync(join(folder, 'comments'), JSON.stringify(comments.map(({ by = 'github-actions[bot]', body }, at) => ({ id: at + 1, user: { login: by }, body }))));
@@ -189,7 +189,7 @@ printf '%s\\n%s' "$to" "$body" > "${folder}/sent"
 `, { mode: 0o755 });
   const { status, stderr } = spawnSync(resolve(__dirname, '../.github/preview-comment.sh'), {
     encoding: 'utf8',
-    env: { ...process.env, PATH: `${folder}:${process.env.PATH}`, GITHUB_REPOSITORY: 'someone/boardmania', STATE: state, URL: url, PULL: '12', COMMIT: 'abcdef1234567890', RUN: 'https://example.com/run' },
+    env: { ...process.env, PATH: `${folder}:${process.env.PATH}`, GITHUB_REPOSITORY: 'someone/boardmania', STATE: state, URL: url, PULL: pull, COMMIT: 'abcdef1234567890', RUN: 'https://example.com/run' },
   });
   assert.equal(status, 0, stderr);
   if (!existsSync(join(folder, 'sent'))) return null;
@@ -231,4 +231,6 @@ test('says when it’s gone, but not on a pull request that never had one', t =>
   assert.match(comment(t, 'stuck', { comments: [ours] }).text, /couldn’t be removed/);
 });
 
-test('says nothing without the secrets', t => assert.equal(comment(t, 'off', { comments: [ours] }), null));
+test('says nothing if what someone typed isn’t the number of a pull request', t => {
+  for (const pull of ['', '0', '#12', 'pr-12', '12 ', '../12', '12/comments?x=']) assert.equal(comment(t, 'stuck', { pull }), null, pull);
+});
