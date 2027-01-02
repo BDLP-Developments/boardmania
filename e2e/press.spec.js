@@ -6,6 +6,17 @@ const look = control => control.evaluate(element => [element, ...element.querySe
   return [transform, filter, boxShadow, backgroundColor].join();
 }).join('\n'));
 
+/** The lowest contrast between the words in it and what's behind them. Nothing it's used on is see-through. */
+const contrast = control => control.evaluate(element => {
+  const numbers = color => color.match(/[\d.]+/g).map(Number);
+  const light = color => numbers(color).slice(0, 3).map(part => (part / 255 <= .04 ? part / 255 / 12.92 : ((part / 255 + .055) / 1.055) ** 2.4)).reduce((sum, part, at) => sum + part * [.2126, .7152, .0722][at], 0);
+  const behind = part => { const { backgroundColor } = getComputedStyle(part); return numbers(backgroundColor)[3] === 0 ? behind(part.parentElement) : backgroundColor; };
+  return Math.min(...[element, ...element.querySelectorAll('*')].filter(part => [...part.childNodes].some(node => node.nodeType === Node.TEXT_NODE)).map(part => {
+    const [more, less] = [light(getComputedStyle(part).color), light(behind(part))].sort((a, b) => b - a);
+    return (more + .05) / (less + .05);
+  }));
+});
+
 /** Holds a finger on it, and then moves it away so nothing opens. */
 async function press(page, control, { shows = true } = {}) {
   await control.scrollIntoViewIfNeeded();
@@ -14,7 +25,10 @@ async function press(page, control, { shows = true } = {}) {
   const before = await look(control);
   const same = () => expect.poll(() => look(control), String(control)).toBe(before);
   await page.mouse.down();
-  if (shows) await expect.poll(() => look(control), String(control)).not.toBe(before);
+  if (shows) {
+    await expect.poll(() => look(control), String(control)).not.toBe(before);
+    expect(await contrast(control), `${control} is easy to read`).toBeGreaterThan(4.5);
+  }
   else await same();
   await page.evaluate(() => window.dispatchEvent(new PointerEvent('pointercancel'))); // The browser says this when a finger starts to scroll.
   await same();
@@ -57,5 +71,25 @@ test('every kind of control shows a finger on it until it scrolls, and without t
   await press(page, page.locator('#log .chips button').first());
   await page.locator('#log .chips button').first().click();
   await page.getByRole('button', { name: 'Next' }).click();
-  await press(page, page.locator('#log .tile').first());
+  const tile = page.locator('#log .tile').first();
+  for (const colorScheme of ['light', 'dark']) { // Once picked and once not.
+    await page.emulateMedia({ colorScheme });
+    await press(page, tile);
+    await tile.click();
+  }
+  await page.keyboard.press('Escape');
+});
+
+test('words stay easy to read under a finger, picked or not, in light and dark', async ({ page, newGroup }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await open(page, await newGroup({ plays: GAMES, games: ['Azul', 'Uno'].map(game => ({ game, owners: ['Kim'] })) }));
+  await page.getByRole('button', { name: 'Pick a game' }).click();
+  await page.getByRole('button', { name: 'Skip' }).click();
+  const games = page.locator('#picker-chips button');
+  await games.first().click();
+  for (const colorScheme of ['light', 'dark']) {
+    await page.emulateMedia({ colorScheme });
+    await press(page, games.first());
+    await press(page, games.last());
+  }
 });

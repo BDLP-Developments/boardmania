@@ -16,7 +16,7 @@
   --gold: #ffc61a; --race-cup: #fff;
   --die-face: #fff; --die-side: #c9b8f5; --die-tinted: #e6dcff;
   --toast-bg: #2b1740; --backdrop: #2b1740b3; --scrim-light: #ffffff2e; --dot: #ea3546;
-  --press: #ffe58a; --press-table: #fff1b8; --press-light: .9;
+  --press: var(--press-paper); --press-paper: #ffe58a; --press-table: #fff1b8;
   --photo-bg: #160a23; --photo-btn: #160a23b3;
   --glass: #d8c9fb; --timer-glass: #b7a0f0; --sand: #ffc61a; --cap: #5a2bd6; --cap-side: #3a1b91;
   --chevron: url("/chevron.svg"); --calendar: url("/calendar.svg");
@@ -46,7 +46,7 @@
   --select-table: #291a3d; --title-pill: #432f61; --logo-ring: #432f61;
   --error: #ff9aaa; --race-cup: #ffc61a;
   --toast-bg: #0f0818; --backdrop: #0a0412cc;
-  --press: #503a78; --press-table: #432f61; --press-light: 1.5;
+  --press-paper: #503a78; --press-table: #432f61;
   --glass: #5a4380; --timer-glass: #6d5398; --cap: #a98bff; --cap-side: #7a56e0;
   --chevron: url("/chevron-dark.svg"); --calendar: url("/calendar-dark.svg");
 }
@@ -66,18 +66,22 @@ h1 { font-size: clamp(38px, 10vw, 56px); }
 h2 { font-size: 26px; }
 button, input, select, textarea { font: inherit; color: inherit; }
 button, select, label:has(input[type=radio], input[type=checkbox]) { cursor: pointer; }
-/* While a finger is on something, it turns yellow, or lilac in the dark. It doesn't move and its corners stay nearly square, or a tap on
-   its edge would miss. Buttons, the group menu, the stars and the button in a message have their own look, and `drag.ts` moves the pieces
-   around the table. With `:where` it gives way to any other rule. */
+/* While a finger is on something, its background changes to `--press`. It doesn't move and its corners stay nearly square, or a tap on its
+   edge would miss. Buttons, the group menu, the stars and the button in a message have their own look. */
 :where(button, a, select, input[type=date], label:has(input[type=radio], input[type=checkbox])):where(:root:not(.scrolling) :active:not(:disabled, [aria-disabled='true'], .button, .more .link, .my-stars button, .toast-action, .token)) {
-  border-radius: 4px; box-shadow: inset 0 0 0 100vmax var(--press), 0 0 0 4px var(--press);
+  border-radius: 4px; background-color: var(--press) !important; box-shadow: 0 0 0 4px var(--press);
 }
-/* What already has a color, a shadow or a picture there keeps it, and gets a bit darker, or lighter in the dark. */
-:where(select, input[type=date], .ahead, .waiting button, [aria-pressed='true']):where(:active) { box-shadow: none; }
-:is(select, input[type=date], .ahead, .waiting button, button[aria-pressed='true'], .chips button, .tile, .piece-choice:has(:checked), .group-list a, .vote-banner, .someone-new, button.tabletop, .bank-seat):active:where(:root:not(.scrolling) :not(:disabled, .my-stars button)), .token:active .disc { filter: brightness(var(--press-light)); }
-.ahead, .bank-seat, .token { --press-light: .9; } /* They're as light in the dark. */
-.home, .race-side { --press: var(--press-table); }
-.log, .photo, .turn.up { --press: var(--scrim-light); } /* What's on it is white. */
+:root:not(.scrolling) :is([data-mode='set'], [data-mode='play']) .token:active .disc { background: var(--press); }
+/* The color for each kind goes with its words: yellow or lilac under dark ones at day and light ones at night. Later ones win. */
+:where(.home, .race-side) { --press: var(--press-table); }
+:where(.log, .turn.up) { --press: var(--scrim-light); }
+:where(.tile, .chips button, .waiting button, .log input) { --press: var(--press-paper); }
+:where(.chips [aria-pressed='true'], .game-chips [aria-pressed='true'], .tile:has(:checked), .ahead) { --press: var(--highlight-dark); }
+:where(#picker-chips button) { --press: var(--press-paper); }
+:where(.log-period [aria-pressed='true'], .timer-modes [aria-pressed='true'], .kinds label:has(:checked), .vote-banner) { --press: var(--violet-dark); }
+:where(.tabletop:has(.up)) { --press: var(--danger-dark); }
+:where(.bank-seat, .token) { --press: var(--die-side); }
+:where(.photo) { --press: var(--photo-bg); }
 :focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
 .defs { position: absolute; }
 
@@ -407,10 +411,10 @@ dialog::backdrop { background: var(--backdrop); }
 .kinds { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 16px 0 12px; padding: 5px; border-radius: 16px; background: var(--pale); }
 /* The real button lies over the whole choice, out of sight, so a tap lands on the button itself. Safari can lose quick taps on the words around it. */
 .kinds input, .tile input, .piece-choice input { position: absolute; z-index: 1; inset: 0; width: 100%; min-height: 0; height: 100%; margin: 0; padding: 0; opacity: 0; cursor: inherit; }
-.kinds label { position: relative; }
+.kinds label { position: relative; border-radius: 12px; box-shadow: none; }
 .card .kinds label { margin: 0; }
 .kinds span { display: grid; place-items: center; min-height: 44px; border-radius: 12px; }
-.kinds :checked + span { background: var(--violet); color: #fff; }
+.kinds label:has(:checked) { background: var(--violet); color: #fff; }
 .kinds :focus-visible + span { outline: 3px solid var(--ink); outline-offset: 2px; }
 .player-head { display: flex; align-items: center; gap: 16px; padding-right: 46px; }
 .card .player-head h2 { padding-right: 0; }
