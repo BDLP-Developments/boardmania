@@ -17,7 +17,7 @@
   .tabletop .bank-minutes { font-size: 18px; }
 }
 
-.bank-view { display: flex; flex-direction: column; overflow-y: auto; }
+.bank-view { display: flex; flex-direction: column; overflow: hidden auto; }
 .bank-field[data-oval=true] { min-height: 500px; }
 .bank-view .table-head { position: relative; inset: auto; flex: none; margin: 14px 14px 0; }
 .bank-view .dock { position: relative; inset: auto; flex: none; width: calc(100% - 20px); margin: 8px auto calc(10px + env(safe-area-inset-bottom)); }
@@ -45,7 +45,7 @@
 .bank-seat b { max-width: 95%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 400 18cqw/1.1 var(--title); }
 .bank-seat span { font: 400 24cqw/1 var(--title); }
 .bank-seat small {
-  position: absolute; bottom: -14px; padding: 2px 7px; border-radius: 12px; white-space: nowrap;
+  position: absolute; bottom: -12px; padding: 2px 7px; border-radius: 12px; white-space: nowrap;
   background: #ede6ff; box-shadow: 0 0 0 2px var(--dark); font-size: clamp(11px, 12cqw, 15px); font-weight: 900; line-height: 1.2;
 }
 .bank-seat .running { background: #ffd02e; }
