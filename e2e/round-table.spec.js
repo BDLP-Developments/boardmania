@@ -366,6 +366,14 @@ test('Bank mode gives a new fifth player their own clock and rings when it runs 
   const clocks = table(page).locator('.bank-seat');
   await expect(clocks).toHaveCount(5);
   await button(page, 'Start all').click();
+  await button(page, 'Turn icons').click();
+  // Corner clocks are turned at an angle, so their labels stick out the most.
+  await clocks.evaluateAll(all => Promise.all(all.flatMap(clock => clock.getAnimations().map(({ finished }) => finished))));
+  expect(await clocks.locator('small').evaluateAll(labels => labels.map(label => {
+    const { left, right } = label.getBoundingClientRect();
+    return left >= 0 && right <= innerWidth;
+  }))).toEqual(Array(5).fill(true));
+  await button(page, 'Face me').click();
   await later(page, 15);
   const alex = clocks.filter({ hasText: 'Alex' });
   await alex.click();

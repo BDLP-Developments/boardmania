@@ -50,6 +50,8 @@ export function BankLimits() {
   }</Popup>;
 }
 
+const LABEL = 18; // Room for Running or Paused outside a clock, whichever way it's turned.
+
 // Try smaller clocks before giving up the oval. Include the status badges and the center controls.
 function positions(count: number, width: number, height: number) {
   if (count > MOST_AROUND || !width || !height) return null;
@@ -57,8 +59,8 @@ function positions(count: number, width: number, height: number) {
   const controls = height >= 610 ? 148 : height <= 480 ? 78 : 110;
   const largest = Math.min(154, Math.floor((width - 150) / 2));
   for (let size = largest; size >= 68; size -= 2) {
-    const wide = (width - size) / 2 - 10;
-    const high = (height - size) / 2 - 18;
+    const wide = (width - size) / 2 - LABEL;
+    const high = (height - size) / 2 - LABEL;
     const along = edgeOf(middle, wide, high, Math.min(high, wide));
     const points = Array.from({ length: count }, (_, i) => along(i / count));
     const fits = points.every((p, i) => {
