@@ -65,6 +65,9 @@ export function edgeOf(middle: Point, wide: number, high: number, bend: number):
   };
 }
 
+/** How far to turn something so its top points to the middle, and whoever sits there can read it. Never more than half a turn. */
+export const turnToSeat = (middle: Point, { x, y }: Point) => Math.atan2(middle.x - x, y - middle.y) * 180 / Math.PI;
+
 /** Where this many people sit on a screen this wide, between two heights. `least` is how high a table above rows has to be. */
 export function seatsFor(count: number, width: number, top: number, bottom: number, least = 44): Seats {
   const height = bottom - top;
