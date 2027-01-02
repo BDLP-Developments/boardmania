@@ -32,6 +32,25 @@ test('every piece has a seat on the screen, and no two overlap', () => {
   }
 });
 
+test('a clock turned to its seat has its top towards the middle, and takes the short way there', () => {
+  const middle = { x: 195, y: 300 };
+  for (const [wide, high] of [[130, 250], [250, 130]]) { // Upright and sideways.
+    for (let count = 2; count <= 8; count++) {
+      const along = rules.edgeOf(middle, wide, high, Math.min(wide, high));
+      for (let seat = 0; seat < count; seat++) {
+        const { x, y } = along(seat / count);
+        const angle = rules.turnToSeat(middle, { x, y });
+        const turn = angle * Math.PI / 180;
+        const far = Math.hypot(x - middle.x, y - middle.y);
+        const what = `seat ${seat} of ${count}, ${wide} by ${high}`;
+        // From its seat, going up from the clock's own point of view ends in the middle.
+        assert.ok(Math.hypot(x + far * Math.sin(turn) - middle.x, y - far * Math.cos(turn) - middle.y) < .001, what);
+        assert.ok(Math.abs(angle) <= 180, what);
+      }
+    }
+  }
+});
+
 test('a phone gets back the game or what they had chosen, but only the same evening before it starts', () => {
   const setup = { game: 'Azul', order: ['Mira', 'Otis'], first: 'Otis', guests: ['Otis'] };
   const ready = { ...empty, setup, seen: [['Mira', 'a1', 0]], seenGame: 'a1' };

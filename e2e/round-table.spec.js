@@ -366,6 +366,14 @@ test('Bank mode gives a new fifth player their own clock and rings when it runs 
   const clocks = table(page).locator('.bank-seat');
   await expect(clocks).toHaveCount(5);
   await button(page, 'Start all').click();
+  await button(page, 'Turn icons').click();
+  // Corner clocks are turned at an angle, so their labels stick out the most.
+  await clocks.evaluateAll(all => Promise.all(all.flatMap(clock => clock.getAnimations().map(({ finished }) => finished))));
+  expect(await clocks.locator('small').evaluateAll(labels => labels.map(label => {
+    const { left, right } = label.getBoundingClientRect();
+    return left >= 0 && right <= innerWidth;
+  }))).toEqual(Array(5).fill(true));
+  await button(page, 'Face me').click();
   await later(page, 15);
   const alex = clocks.filter({ hasText: 'Alex' });
   await alex.click();
@@ -429,6 +437,18 @@ test('Bank mode keeps eight clocks around the oval, including on a small phone',
       return button.contains(document.elementFromPoint(x + width / 2, y + height / 2));
     }))).toBe(true);
   }
+  // Turned, everyone's piece is nearer the middle than their time. Upright, it's above it.
+  const turned = () => seats.evaluateAll(buttons => {
+    const middle = element => { const { x, y, width, height } = element.getBoundingClientRect(); return [x + width / 2, y + height / 2]; };
+    const [x, y] = middle(document.querySelector('.bank-field'));
+    const far = element => { const [left, top] = middle(element); return Math.hypot(left - x, top - y); };
+    return buttons.map(button => far(button.querySelector('.piece')) < far(button.querySelector('span')));
+  });
+  const upright = () => seats.evaluateAll(buttons => buttons.every(button => button.style.transform.endsWith('rotate(0deg)')));
+  await button(page, 'Turn icons').click();
+  await expect.poll(turned).toEqual(Array(8).fill(true));
+  await button(page, 'Face me').click();
+  expect(await upright()).toBe(true);
   await seats.last().click();
   await expect(seats.last()).toContainText('Paused');
   await expect(seats.first()).toContainText('Running');
