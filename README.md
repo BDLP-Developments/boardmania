@@ -77,6 +77,36 @@ To run a separate copy on another account:
 2. Add R2 to the account in Cloudflare's dashboard. It's a subscription of its own, which is free up to its allowance.
 3. Create the bucket with `npx wrangler r2 bucket create boardmania-photos`. Leave its storage class at Standard, because the free allowance doesn't cover the other one, and don't give it a public address.
 
+### Previews
+
+Every open pull request from a branch in this repository gets its own copy of the app online, so you can try a change on a real phone before it reaches everyone. A comment on the pull request has the link, and each push updates the same copy. It goes away when the pull request closes. `.github/workflows/preview.yml` does this, and no merge waits for it.
+
+- **Each preview has its own database,** which starts empty and gets the pull request's own migrations. All previews share one bucket for photos, with room for about 100 MB from each. None of it can reach the live app: previews are in a second Cloudflare account, with a token for only that account.
+- **Anyone with the link can open one,** so only use made-up games and photos.
+- **If you change a migration you already pushed,** it doesn't run again. Close and reopen the pull request for a new database.
+- **There's room for 10,** because Cloudflare's free plan allows 10 databases. After that, the comment says there's no room, and nothing fails.
+- **No preview** for a fork, which doesn't get the secrets, or for docs and chores that skip the tests. With a merge conflict, GitHub doesn't start the workflow, so solve that first.
+
+It needs this once:
+
+1. A second Cloudflare account with nothing else in it. Open **Workers & Pages** there once, and choose a `workers.dev` subdomain that may be public.
+2. R2 in that account, with a bucket called `boardmania-preview-photos`, without a public address. Under its **Settings > Object Lifecycle Rules**, add a rule that deletes objects 30 days after they were uploaded: removing a preview leaves its photos behind, because the token can't reach them.
+3. Two secrets in this repository. Without them, previews are skipped:
+   - `PREVIEW_CLOUDFLARE_API_TOKEN`: a token for that account only, with **Workers Scripts: Edit** and **D1: Edit**.
+   - `PREVIEW_CLOUDFLARE_ACCOUNT_ID`: that account's ID.
+
+The Worker, `boardmania-preview`, is made with the first preview. Settings for previews are in `.github/preview.js`, not in `wrangler.jsonc`. If the app starts to use something new from Cloudflare, add it there too, with something only for previews.
+
+#### Remove a preview by hand
+
+If one stays behind, such as after closing a pull request with a merge conflict, go to **Actions > Preview > Run workflow** and fill in the pull request's number. Or run this, here for number 12:
+
+```sh
+gh workflow run preview.yml -R BDLP-Developments/boardmania -f number=12
+```
+
+It's fine to do that twice. If it doesn't work, sign in to the preview account on Cloudflare's dashboard. Delete the preview `pr-12` of the Worker `boardmania-preview`, and then the D1 database `boardmania-pr-12`.
+
 ### Old photos
 
 This is only for a separate copy that was online before photos were kept in R2. If any photo is still in its database, `npm run deploy` stops with "Some photos are still in the database". Nothing is lost then: the photos are still there, and the app that was online still is. To move them:

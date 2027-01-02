@@ -73,6 +73,10 @@ This repository is a fork too, so choose `BDLP-Developments/boardmania` as the b
 - **Fill in the [template](.github/pull_request_template.md):** what changes for players, how to check it, and pictures.
 - **Tell players about main features** in the same pull request, with an entry in What's new. Small fixes share one short line, and changes nobody notices get none. [What's new](AGENTS.md#whats-new) has the rules.
 
+### Try it on your phone
+
+A pull request from a branch in this repository gets a [preview](README.md#previews): its own copy of the app online. A comment has the link a few minutes after you open it. Only use made-up games there, because anyone can open it.
+
 ### Pictures
 
 Show what changed, with made-up games. Put before and after next to each other where that helps. Check the page at 320, 390 and 1280 pixels wide, and in light and dark if colors or layout changed. If there's nothing to see, say so and show something else, such as test output.
@@ -83,7 +87,7 @@ Pictures are uploaded to GitHub, never committed to any branch, so the repositor
 
 If a change needs one that isn't merged yet, start from that branch and choose it as the base. Say in the description what it builds on. This takes write access. From a fork, wait with the second one until the first is merged.
 
-- **Until the base is `main`, only the title is checked.** Run the other checks yourself.
+- **Until the base is `main`, only the title is checked.** Run the other checks yourself. It does get a preview.
 - **After the lowest one is merged,** its commits are on `main` as one new commit, and the branches above still have the old ones. On GitHub, change the base of the next one to `main`. Any others keep the branch below them as their base. Then do this for each branch, from the bottom up:
 
   ```sh

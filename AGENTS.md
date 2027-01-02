@@ -55,6 +55,7 @@ Screen tests are by far the slowest, and every pull request waits for them. So t
 - **Just-watch links can't change anything.** Refuse the change in `server.js`, and hide the button with the class `edits`.
 - **The security headers refuse inline scripts, inline styles in the HTML, and anything from another site.** Don't loosen `public/_headers` to get around that.
 - **Never focus a `<select>` from code.** Safari on iPhones opens it. Focus the title instead.
+- **Previews have their own settings.** If you add something to `wrangler.jsonc`, `.github/preview.js` may need it too, but never with a live name or ID. Only `.github/workflows/preview.yml` uses the `PREVIEW_` secrets, and it never uses the others.
 - **Ask before adding a library.** The page has only React, on purpose.
 
 ## How it should look and read
