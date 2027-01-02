@@ -4,7 +4,7 @@ import {
   type Draft, type Ending, type Joint,
 } from '../draft.ts';
 import { logAs, tableIsLogged, theTable, useTable } from '../gameTimer.ts';
-import { addressOf, catchUp, isOpen, openGroup, page, regulars, saveToGroup, request, RequestError, setNewNames, setPlays, signature, theGroup, theGroupId, useGroup, watching } from '../group.ts';
+import { addressOf, catchUp, isOpen, openGroup, page, regulars, request, RequestError, setNewNames, setPlays, signature, theGroup, theGroupId, useGroup, watching } from '../group.ts';
 import { toTop } from '../keyboard.ts';
 import { addTyped, Chip, MOST_TAGS, onSubmit, optionsFrom, OptionPicker, OWNER_LENGTH, OwnerPicker, Problem, ScoringPicker, TAG_LENGTH, tagOptions, TaskButton, Tile, type Options } from '../parts/form.tsx';
 import { followMoreBelow } from '../parts/fade.ts';
@@ -339,14 +339,11 @@ async function saveLog() {
   if (by === null || !stillOpen()) return; // They went back, or left while it was asking.
   const draft = theDraft();
   const { editing, game } = draft;
-  // Wait until Save so abandoning the log doesn't create an inventory entry.
-  if (draft.owners.chosen.length && needsOwner(theGroup(), draft, game)) {
-    await saveToGroup('POST add-game', { game, owners: draft.owners.chosen, tags: draft.tags.chosen, lowestWins: draftLowest(theGroup(), draft) });
-    if (!stillOpen()) return;
-  }
   const details = detailsOf(theGroup(), draft);
   const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   const extras = extrasOf(theGroup(), draft, draft.tags.chosen);
+  // Together with the game, so it can't end up in Inventory without the time they played it.
+  const owners = needsOwner(theGroup(), draft, game) ? draft.owners.chosen : [];
   const newPhotos = draft.photos.some(photo => !photo.saved) || draft.removed.length > 0;
   const photosChanged = newPhotos && !draft.noted ? { photosChanged: true } : {}; // Trying again isn't another change.
   const plays = `${addressOf(id)}/plays`;
@@ -354,7 +351,7 @@ async function saveLog() {
   const version = draft.fromTable ? { version: draft.fromTable } : {};
   let reply: SavedPlay;
   try {
-    reply = editing ? await request(`${plays}/${draft.id}`, 'PUT', { ...details, timeZone, ...extras, ...photosChanged, by }) : await request(plays, 'POST', { id: draft.id, ...version, ...details, timeZone, ...extras, by });
+    reply = editing ? await request(`${plays}/${draft.id}`, 'PUT', { ...details, timeZone, ...extras, owners, ...photosChanged, by }) : await request(plays, 'POST', { id: draft.id, ...version, ...details, timeZone, ...extras, owners, by });
   } catch (error) {
     if (editing && error instanceof RequestError && error.status === 404 && !error.noGroup) {
       if (stillOpen()) closePopup('log');
@@ -407,10 +404,11 @@ async function saveLog() {
     const renamed = theGroup().plays.some(entry => entry.id === play.id && same(entry.game) !== same(play.game));
     setPlays(theGroup().plays.map(entry => (entry.id === play.id ? play : entry)), changes);
     toast(missed ? MISSED : `${play.game} is updated.`);
-    if (renamed) await catchUp(); // Its ratings moved along, and its place on the list if it was misspelled.
+    if (renamed || owners.length) await catchUp(); // Its ratings moved along, and its place on the list if it was misspelled.
     return;
   }
   setPlays([...theGroup().plays.filter(entry => entry.id !== play.id), play], changes);
+  if (owners.length) void catchUp(); // The reply doesn't say who owns it.
   toTop();
   if (!missed && already) return toast(`${play.game} was in the books already. Tap it to change anything.`);
   if (!missed && changes?.some(({ kind }) => kind === 'changed')) return toast(`${play.game} is updated. This took the place of what was logged before.`);

@@ -57,8 +57,8 @@ export function withName(names: ReadonlySet<string>, name: string, isIn: boolean
 }
 
 /** The group's own name for a game, or '' if it doesn't have it. */
-export function gameCalled(group: Group, typed: string, games = gamesOf(group)): string {
-  const names = games.map(({ name }) => name);
+export function gameCalled(group: Group, typed: string): string {
+  const names = gamesOf(group).map(({ name }) => name);
   // The closest match wins, so "Uno!" stays "Uno!" in a group that plays both that and "Uno".
   return names.find(name => same(name) === same(typed)) || names.find(name => plain(name) && plain(name) === plain(typed)) || '';
 }

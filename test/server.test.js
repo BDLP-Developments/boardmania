@@ -630,6 +630,29 @@ test('a game can be added with its types and owners', async () => {
   assert.equal((await request(group)).data.games.length, 1);
 });
 
+test('a new game and its owners are saved together with the play, or not at all', async () => {
+  const group = await newGroup();
+  const root = { game: 'Root', date: '2026-02-28', players: ['Sam', 'Kim'], winners: ['Sam'] };
+  const owned = async () => {
+    const { data: { plays, games, owners } } = await request(group);
+    return [plays.length, games.map(({ listed }) => listed), owners];
+  };
+  for (const bad of [{ date: '2999-01-01' }, { winners: ['Lee'] }, { owners: 'Sam' }]) {
+    assert.equal((await request(`${group}/plays`, 'POST', { ...root, owners: ['Sam'], ...bad })).status, 400, JSON.stringify(bad));
+  }
+  assert.deepEqual(await owned(), [0, [], []]);
+
+  const id = 'ab'.repeat(12);
+  for (let sent = 0; sent < 2; sent++) assert.equal((await request(`${group}/plays`, 'POST', { id, ...root, owners: ['Sam'] })).status, 201); // Sent again after a lost reply.
+  assert.deepEqual(await owned(), [1, ['Root'], [{ game: 'root', name: 'Sam' }]]);
+
+  // Changing it to another new game keeps the first one.
+  assert.equal((await request(`${group}/plays/${id}`, 'PUT', { ...root, game: 'Azul', winners: ['Lee'], owners: ['Kim'] })).status, 400);
+  assert.equal((await owned())[2].length, 1);
+  assert.equal((await request(`${group}/plays/${id}`, 'PUT', { ...root, game: 'Azul', owners: ['Kim'] })).status, 200);
+  assert.deepEqual((await owned())[2], [{ game: 'azul', name: 'Kim' }, { game: 'root', name: 'Sam' }]);
+});
+
 test('places are worked out from the scores', async () => {
   const group = await newGroup();
   const azul = { game: 'Azul', date: '2026-02-28', players: ['Alex', 'Sam', 'Kim', 'Lee'], winners: ['Sam'] };

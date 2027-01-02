@@ -615,6 +615,8 @@ async function handle(request, { DB: db, PHOTOS: bucket }, context) {
     const before = version && await find();
     const tags = body.tags === undefined ? [] : [saveTags(db, id, details.game, readTags(body.tags), { onlyIfNone: true })];
     const scoring = body.lowestWins === undefined ? [] : [saveScoring(db, id, details.game, readScoring(body.lowestWins))];
+    // Saved together, so a game can't be in Inventory without the play it came with. An older page adds its owners first, on its own.
+    const owners = saveOwners(db, id, details.game, readOwners({ add: body.owners }));
     // The page picks the id, so a retry after a lost reply updates the game instead of adding it again.
     // A version that has arrived already stays as it is, because a friend may have changed it since. Then this fails on text
     // that isn't JSON, so nothing else in the batch is saved either, also if both were sent at the same moment.
@@ -622,7 +624,7 @@ async function handle(request, { DB: db, PHOTOS: bucket }, context) {
     try {
       saved = await db.batch([db.prepare(`INSERT INTO plays (group_id, id, details) VALUES (?1, ?2, ?3) ON CONFLICT (group_id, id) DO UPDATE SET details = excluded.details
         WHERE CASE WHEN ?4 IS NULL OR COALESCE(json_extract(plays.details, '$.version'), 0) < ?4 THEN 1 ELSE json('already ' || plays.id) END`)
-        .bind(id, playId, JSON.stringify(details), version), noteChange(db, id, playId, before ? 'changed' : 'logged', body), ...tags, ...scoring, changesOf(db, id, playId)]);
+        .bind(id, playId, JSON.stringify(details), version), noteChange(db, id, playId, before ? 'changed' : 'logged', body), ...tags, ...scoring, ...owners, changesOf(db, id, playId)]);
     } catch (error) {
       const now = version && await find();
       if (!now || !(now.version >= version)) throw error;
@@ -635,6 +637,7 @@ async function handle(request, { DB: db, PHOTOS: bucket }, context) {
     const details = readPlay(body);
     const tags = body.tags === undefined ? null : readTags(body.tags);
     const scoring = body.lowestWins === undefined ? [] : [saveScoring(db, id, details.game, readScoring(body.lowestWins))];
+    const owners = saveOwners(db, id, details.game, readOwners({ add: body.owners }));
     const plays = await readPlays(db, id);
     const before = plays.find(play => play.id === playInUrl);
     if (!before) return send(404, { error: 'Play not found.' });
@@ -665,7 +668,7 @@ async function handle(request, { DB: db, PHOTOS: bucket }, context) {
     // Saving without changing anything, or again after a lost reply, isn't worth a mention.
     // Photos are sent on their own, so the page says when they change.
     const same = body.photosChanged !== true && Object.keys(details).every(key => JSON.stringify(details[key]) === JSON.stringify(before[key]));
-    const saved = await db.batch([...updates, ...scoring, ...(same ? [] : [noteChange(db, id, playInUrl, 'changed', body)]), changesOf(db, id, playInUrl)]);
+    const saved = await db.batch([...updates, ...scoring, ...owners, ...(same ? [] : [noteChange(db, id, playInUrl, 'changed', body)]), changesOf(db, id, playInUrl)]);
     if (!saved[0].meta.changes) return send(404, { error: 'Play not found.' });
     if (tags) await saveTags(db, id, details.game, tags, { onlyIfNone: true }).run();
     return send(200, { ...withPlaces({ id: playInUrl, ...details }), changes: saved.at(-1).results });

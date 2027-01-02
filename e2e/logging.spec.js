@@ -201,9 +201,16 @@ test('losing the connection while saving leaves exactly one game', { tag: '@both
   await open(page, group);
   await upToWinner(page, 'Chess', ['Sam', 'Kim']);
   await tap(page, 'Kim');
-  await page.route('**/plays', async route => { await route.fetch(); await route.abort(); });
+  await page.route('**/plays', route => route.abort()); // It never arrives.
   await save(page);
   await notNow(page);
+  await expect(popup(page, /^Who won/).getByRole('alert')).toHaveText('Can’t reach Boardmania. Check your connection and try again.');
+  expect((await group.read()).owners).toEqual([]); // Or Inventory would have it with 0 plays.
+  await page.unroute('**/plays');
+  await page.route('**/plays', async route => { await route.fetch(); await route.abort(); }); // Only the reply gets lost.
+  await save(page);
+  await expect.poll(async () => (await group.read()).plays.length).toBe(GAMES.length + 1);
+  await expect(page.getByRole('button', { name: 'Save game' })).toBeEnabled();
   await expect(popup(page, /^Who won/).getByRole('alert')).toHaveText('Can’t reach Boardmania. Check your connection and try again.');
   await page.unroute('**/plays');
   await save(page);
@@ -211,6 +218,9 @@ test('losing the connection while saving leaves exactly one game', { tag: '@both
   expect((await group.read()).plays.filter(({ game }) => game === 'Chess')).toHaveLength(1);
   await page.getByRole('button', { name: 'Recap', exact: true }).click();
   await expect(page.getByRole('button', { name: /^Chess/ })).toHaveCount(1);
+  await popup(page, 'Recap').getByRole('button', { name: 'Close' }).click();
+  await page.getByRole('button', { name: 'Inventory', exact: true }).click();
+  await expect(popup(page, 'Inventory').getByRole('button', { name: /Chess.*Owned by Sam.*1 play this year/ })).toBeVisible();
 });
 
 test('opening a logged game, changing it, and removing it', { tag: '@both' }, async ({ page, newGroup }) => {
