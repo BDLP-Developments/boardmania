@@ -7,7 +7,7 @@ import { Hourglass } from '../parts/Hourglass.tsx';
 import { lookOf, Piece } from '../parts/pieces.tsx';
 import { CloseButton, Popup } from '../parts/Popup.tsx';
 import { closePopup, isOnScreen } from '../popups.ts';
-import { edgeOf, MOST_AROUND, type Setup } from '../roundTable.ts';
+import { edgeOf, MOST_AROUND, turnToSeat, type Setup } from '../roundTable.ts';
 import type { TimedGame } from '../timedGame.ts';
 import { SoundSwitch } from './Timer.tsx';
 
@@ -50,6 +50,8 @@ export function BankLimits() {
   }</Popup>;
 }
 
+const LABEL = 18; // Room for Running or Paused outside a clock, whichever way it's turned.
+
 // Try smaller clocks before giving up the oval. Include the status badges and the center controls.
 function positions(count: number, width: number, height: number) {
   if (count > MOST_AROUND || !width || !height) return null;
@@ -57,8 +59,8 @@ function positions(count: number, width: number, height: number) {
   const controls = height >= 610 ? 148 : height <= 480 ? 78 : 110;
   const largest = Math.min(154, Math.floor((width - 150) / 2));
   for (let size = largest; size >= 68; size -= 2) {
-    const wide = (width - size) / 2 - 10;
-    const high = (height - size) / 2 - 18;
+    const wide = (width - size) / 2 - LABEL;
+    const high = (height - size) / 2 - LABEL;
     const along = edgeOf(middle, wide, high, Math.min(high, wide));
     const points = Array.from({ length: count }, (_, i) => along(i / count));
     const fits = points.every((p, i) => {
@@ -66,9 +68,7 @@ function positions(count: number, width: number, height: number) {
       if (count > 1 && Math.hypot(p.x - q.x, p.y - q.y) < size + 20) return false;
       return Math.abs(p.x - middle.x) > size / 2 + 65 || Math.abs(p.y - middle.y) > size / 2 + controls;
     });
-    if (fits) return { size, points: points.map(p => ({
-      ...p, angle: 180 - Math.atan2(p.x - middle.x, middle.y - p.y) * 180 / Math.PI,
-    })) };
+    if (fits) return { size, points: points.map(p => ({ ...p, angle: turnToSeat(middle, p) })) };
   }
   return null;
 }

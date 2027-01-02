@@ -4,7 +4,7 @@ import {
   type Draft, type Ending, type Joint,
 } from '../draft.ts';
 import { logAs, tableIsLogged, theTable, useTable } from '../gameTimer.ts';
-import { addressOf, catchUp, isOpen, openGroup, page, regulars, saveToGroup, request, RequestError, setNewNames, setPlays, signature, theGroup, theGroupId, useGroup, watching } from '../group.ts';
+import { addressOf, catchUp, isOpen, openGroup, page, regulars, request, RequestError, setNewNames, setPlays, signature, theGroup, theGroupId, useGroup, watching } from '../group.ts';
 import { toTop } from '../keyboard.ts';
 import { addTyped, Chip, MOST_TAGS, onSubmit, optionsFrom, OptionPicker, OWNER_LENGTH, OwnerPicker, Problem, ScoringPicker, TAG_LENGTH, tagOptions, TaskButton, Tile, type Options } from '../parts/form.tsx';
 import { followMoreBelow } from '../parts/fade.ts';
@@ -339,14 +339,11 @@ async function saveLog() {
   if (by === null || !stillOpen()) return; // They went back, or left while it was asking.
   const draft = theDraft();
   const { editing, game } = draft;
-  // Wait until Save so abandoning the log doesn't create an inventory entry.
-  if (draft.owners.chosen.length && needsOwner(theGroup(), draft, game)) {
-    await saveToGroup('POST add-game', { game, owners: draft.owners.chosen, tags: draft.tags.chosen, lowestWins: draftLowest(theGroup(), draft) });
-    if (!stillOpen()) return;
-  }
   const details = detailsOf(theGroup(), draft);
   const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   const extras = extrasOf(theGroup(), draft, draft.tags.chosen);
+  // Together with the game, so it can't end up in Inventory without the time they played it.
+  const owners = needsOwner(theGroup(), draft, game) ? draft.owners.chosen : [];
   const newPhotos = draft.photos.some(photo => !photo.saved) || draft.removed.length > 0;
   const photosChanged = newPhotos && !draft.noted ? { photosChanged: true } : {}; // Trying again isn't another change.
   const plays = `${addressOf(id)}/plays`;
@@ -354,7 +351,7 @@ async function saveLog() {
   const version = draft.fromTable ? { version: draft.fromTable } : {};
   let reply: SavedPlay;
   try {
-    reply = editing ? await request(`${plays}/${draft.id}`, 'PUT', { ...details, timeZone, ...extras, ...photosChanged, by }) : await request(plays, 'POST', { id: draft.id, ...version, ...details, timeZone, ...extras, by });
+    reply = editing ? await request(`${plays}/${draft.id}`, 'PUT', { ...details, timeZone, ...extras, owners, ...photosChanged, by }) : await request(plays, 'POST', { id: draft.id, ...version, ...details, timeZone, ...extras, owners, by });
   } catch (error) {
     if (editing && error instanceof RequestError && error.status === 404 && !error.noGroup) {
       if (stillOpen()) closePopup('log');
@@ -398,10 +395,17 @@ async function saveLog() {
   if (!isOpen(id)) return;
   if (!page.get().group) return openGroup(id); // They left and came back; what's loading may not have this game yet.
   const { misspelled: _, ...said } = extras;
-  if (Object.keys(said).length) {
+  if (!already && (Object.keys(said).length || owners.length)) {
     const group = theGroup();
-    const known = group.games.find(({ name }) => name === same(play.game));
-    page.set({ group: { ...group, games: [...group.games.filter(other => other !== known), { tags: [], ...known, name: same(play.game), ...said }] } });
+    const key = same(play.game);
+    const known = group.games.find(({ name }) => name === key);
+    const listed = owners.length ? { listed: known?.listed ?? play.game } : {};
+    const others = (group.owners ?? []).filter(owner => owner.game !== key || !owners.some(name => same(name) === same(owner.name)));
+    page.set({ group: {
+      ...group,
+      games: [...group.games.filter(other => other !== known), { tags: [], ...known, name: key, ...said, ...listed }],
+      owners: [...others, ...owners.map(name => ({ game: key, name }))],
+    } });
   }
   if (editing) {
     const renamed = theGroup().plays.some(entry => entry.id === play.id && same(entry.game) !== same(play.game));
@@ -411,6 +415,7 @@ async function saveLog() {
     return;
   }
   setPlays([...theGroup().plays.filter(entry => entry.id !== play.id), play], changes);
+  if (already) void catchUp(); // What was saved about the game itself may not be what's on this screen.
   toTop();
   if (!missed && already) return toast(`${play.game} was in the books already. Tap it to change anything.`);
   if (!missed && changes?.some(({ kind }) => kind === 'changed')) return toast(`${play.game} is updated. This took the place of what was logged before.`);
@@ -519,7 +524,7 @@ function TheGame() {
   const group = useGroup();
   const draft = useDraft();
   const { recent, game, typedGame, tags } = draft;
-  const title = typedGame.trim() || game;
+  const title = spelling(group, draft, typedGame.trim()) || game; // As Next has it, so the answers are about the same game.
   const matches = suggestions(group, draft, typedGame.trim());
   const exact = matches.length === 1 && matches[0] === typedGame.trim();
   return (

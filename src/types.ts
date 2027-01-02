@@ -138,6 +138,8 @@ export interface PlayDetails {
 interface PlayExtras {
   tags?: string[];
   lowestWins?: boolean;
+  /** Who to add as owners of the game, which puts it in Inventory. */
+  owners?: string[];
   by: string;
 }
 

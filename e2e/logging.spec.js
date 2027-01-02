@@ -201,16 +201,62 @@ test('losing the connection while saving leaves exactly one game', { tag: '@both
   await open(page, group);
   await upToWinner(page, 'Chess', ['Sam', 'Kim']);
   await tap(page, 'Kim');
-  await page.route('**/plays', async route => { await route.fetch(); await route.abort(); });
+  await page.route('**/plays', route => route.abort()); // It never arrives.
   await save(page);
   await notNow(page);
   await expect(popup(page, /^Who won/).getByRole('alert')).toHaveText('Can’t reach Boardmania. Check your connection and try again.');
+  expect((await group.read()).owners).toEqual([]); // Or Inventory would have it with 0 plays.
   await page.unroute('**/plays');
+  await page.route('**/plays', async route => { await route.fetch(); await route.abort(); }); // Only the reply gets lost.
+  await save(page);
+  await expect.poll(async () => (await group.read()).plays.length).toBe(GAMES.length + 1);
+  await expect(page.getByRole('button', { name: 'Save game' })).toBeEnabled();
+  await expect(popup(page, /^Who won/).getByRole('alert')).toHaveText('Can’t reach Boardmania. Check your connection and try again.');
+  await page.unroute('**/plays');
+  await page.route('**/api/groups/*', route => route.abort()); // From here on the page only knows what it saved itself.
   await save(page);
   await said(page, /^Kim wins Chess/);
   expect((await group.read()).plays.filter(({ game }) => game === 'Chess')).toHaveLength(1);
   await page.getByRole('button', { name: 'Recap', exact: true }).click();
   await expect(page.getByRole('button', { name: /^Chess/ })).toHaveCount(1);
+  await popup(page, 'Recap').getByRole('button', { name: 'Close' }).click();
+  await page.getByRole('button', { name: 'Inventory', exact: true }).click();
+  await expect(popup(page, 'Inventory').getByRole('button', { name: /Chess.*Owned by Sam.*1 play this year/ })).toBeVisible();
+});
+
+test('another spelling of a game asks only what the group hasn’t said about it, and keeps the answer', async ({ page, newGroup }) => {
+  const group = await newGroup({ games: [{ game: 'Café', owners: ['Sam'], lowestWins: true }], plays: [{ ...GAMES[2], game: 'Orléans' }] }); // Nobody owns Orléans.
+  await open(page, group);
+  const what = popup(page, 'What did you play?');
+  const logIt = async game => {
+    await next(page);
+    for (const name of ['Sam', 'Alex']) {
+      const box = popup(page, `Who played ${game}?`).getByRole('checkbox', { name });
+      if (!await box.isChecked()) await box.locator('..').click();
+    }
+    await next(page);
+    await tap(page, 'Sam');
+    await save(page);
+    if (game === 'Café') await notNow(page); // It only asks once.
+    await said(page, new RegExp(`^Sam wins ${game}`));
+  };
+  await page.getByRole('button', { name: 'Log a game' }).click();
+  await what.getByLabel('Something else').fill('Cafes'); // Another game, so far.
+  await expect(what.getByText('Who has a copy?')).toBeVisible();
+  await what.getByLabel('Something else').fill('Cafe');
+  await expect(what.getByText('Who has a copy?')).toBeHidden();
+  await expect(what.getByText('Who wins?')).toBeHidden();
+  await logIt('Café');
+
+  await page.getByRole('button', { name: 'Log a game' }).click();
+  await what.getByLabel('Something else').fill('Orleans');
+  await what.getByRole('button', { name: 'Fewest points' }).click();
+  await what.getByRole('button', { name: 'Sam', exact: true }).click();
+  await logIt('Orléans');
+  const { games, owners } = await group.read();
+  expect(games.find(({ name }) => name === 'café').lowestWins).toBe(true);
+  expect(games.find(({ name }) => name === 'orléans').lowestWins).toBe(true);
+  expect(owners).toEqual([{ game: 'café', name: 'Sam' }, { game: 'orléans', name: 'Sam' }]);
 });
 
 test('opening a logged game, changing it, and removing it', { tag: '@both' }, async ({ page, newGroup }) => {
