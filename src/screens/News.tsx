@@ -44,11 +44,12 @@ export function News() {
 
 function Entries() {
   const { marked } = dot.use();
-  const days = [...new Set(news.map(({ date }) => date))];
+  const listed = news.filter(({ gone }) => !gone);
+  const days = [...new Set(listed.map(({ date }) => date))];
   return (
     <>
       <h2 id="news-title" tabIndex={-1}>What’s new</h2>
-      {days.map(day => <OneDay key={day} day={day} entries={news.filter(({ date }) => date === day)} marked={marked} />)}
+      {days.map(day => <OneDay key={day} day={day} entries={listed.filter(({ date }) => date === day)} marked={marked} />)}
     </>
   );
 }

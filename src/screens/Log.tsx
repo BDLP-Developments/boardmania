@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import {
-  chosenPlayers, detailsOf, draftLowest, draftTimes, extrasOf, jointWin, resultOf, runnersUp, scoreProblem, settled, spelling, suggestions, withName,
+  chosenPlayers, dateProblem, detailsOf, draftLowest, draftTimes, extrasOf, jointWin, resultOf, runnersUp, scoreProblem, settled, spelling, suggestions, withName,
   type Draft, type Ending, type Joint,
 } from '../draft.ts';
 import { logAs, tableIsLogged, theTable, useTable } from '../gameTimer.ts';
@@ -207,6 +207,7 @@ export function startEdit(play: Play) {
     note,
     noteShown: note !== '',
     date: play.date,
+    dateBefore: play.date,
     photos: photosOf(group, play).map(({ id }) => ({ id, url: photoUrl(id), saved: true })),
     timed: play.times?.some(Boolean) ? { players: play.players, times: play.times } : null,
     resultBefore: resultOf(play),
@@ -314,9 +315,9 @@ async function nextStep(form: HTMLFormElement) {
     }
     const problem = scoreProblem(theGroup(), draft);
     if (problem) return complain(problem);
-    if (!draft.date) return complain('Pick the day you played.');
-    if (draft.date > localDate()) {
-      complain('Please enter a date no later than today.');
+    const wrongDay = dateProblem(draft, localDate());
+    if (wrongDay) {
+      complain(wrongDay);
       return focusOn('date');
     }
     await saveLog();
@@ -581,7 +582,7 @@ function TheWinner() {
   const group = useGroup();
   page.use(); // Who they are can change underneath.
   const draft = useDraft();
-  const { winners, ending, editing } = draft;
+  const { winners, ending, editing, dateBefore } = draft;
   const players = chosenPlayers(draft);
   const alone = players.length === 1;
   const several = winners.size > 1;
@@ -608,7 +609,7 @@ function TheWinner() {
       <Times />
       {draft.fromTable > 0 && group.plays.some(({ id }) => id === draft.id) && <p className="log-again">It’s logged already. Saving puts this one in its place.</p>}
       <label htmlFor="date">Played on</label>
-      <input id="date" type="date" max={localDate()} aria-describedby="log-error" value={draft.date} onChange={event => pick({ date: event.target.value as Day })} />
+      <input id="date" type="date" max={dateBefore && dateBefore > localDate() ? dateBefore : localDate()} aria-describedby="log-error" value={draft.date} onChange={event => pick({ date: event.target.value as Day })} />
       <p id="log-as" className="log-as" hidden={!me}><span>{`${editing ? 'Changing this' : 'Logging this'} as ${me}.`}</span> <button id="log-as-other" type="button" onClick={() => askWhoIAm(() => {}, peopleHere(players), true)}>Not you?</button></p>
     </>
   );

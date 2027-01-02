@@ -95,15 +95,6 @@ function readPlay(body) {
 
   const validDate = /^\d{4}-\d{2}-\d{2}$/.test(date) && !Number.isNaN(Date.parse(`${date}T00:00:00Z`)) && new Date(`${date}T00:00:00Z`).toISOString().slice(0, 10) === date;
   check(game && validDate && players.length >= 1 && players.length <= 20 && unique(players), 'Enter a game, a valid date, and 1–20 different players.');
-  // Use the server clock in the player's time zone. Older clients omit the zone.
-  const timeZone = body.timeZone ?? 'UTC';
-  let today;
-  try {
-    today = new Intl.DateTimeFormat('sv-SE', { timeZone }).format(new Date());
-  } catch {
-    check(false, 'Invalid time zone.');
-  }
-  check(date <= today, 'Please enter a date no later than today.');
   check(['', 'won', 'lost', 'side'].includes(team), 'Invalid request.');
   if (team === 'won' || team === 'lost') winners = team === 'won' ? players : [];
   check(unique(winners) && winners.every(name => players.includes(name)), 'Every winner must be one of the players.');
@@ -115,6 +106,23 @@ function readPlay(body) {
   check(Array.isArray(times) && (!times.length || times.length === players.length) && times.every(time => time === null || (whole(time?.ms, 0, MOST_TURN_TIME) && whole(time.turns, 1, MOST_TURNS))), 'Turn times must be whole numbers, one for each player.');
   times = times.every(time => time === null) ? [] : times.map(time => time && { ms: time.ms, turns: time.turns });
   return { game, date, players, winners, team, scores, times, note };
+}
+
+// A phone's clock can be a little ahead of the server's.
+const CLOCK_AHEAD = 5 * 60 * 1000;
+
+// Refuses a day that hasn't started yet where the player is. Without a time zone we know, such as from an older page,
+// that's the place where it gets a new day first.
+function refuseFuture({ date }, timeZone) {
+  const dayIn = zone => new Intl.DateTimeFormat('sv-SE', { timeZone: zone }).format(Date.now() + CLOCK_AHEAD);
+  const first = 'Pacific/Kiritimati';
+  let today;
+  try {
+    today = dayIn(timeZone || first);
+  } catch {
+    today = dayIn(first);
+  }
+  if (date > today) throw problem(400, 'Please enter a date no later than today.');
 }
 
 // Fills in what older games were saved without. The first ones had one `winner`, or '' for nobody.
@@ -598,6 +606,7 @@ async function handle(request, { DB: db, PHOTOS: bucket }, context) {
     const playId = body?.id ?? randomId(12);
     if (typeof playId !== 'string' || !/^[a-f0-9]{24}$/.test(playId)) return send(400, { error: 'Invalid request.' });
     const details = readPlay(body);
+    refuseFuture(details, body.timeZone);
     // A timed game says which version of it this is. It goes up when they play on after logging it.
     const { version = null } = body;
     if (version !== null && !(Number.isInteger(version) && version >= 1 && version <= 1e6)) return send(400, { error: 'Invalid request.' });
@@ -629,6 +638,8 @@ async function handle(request, { DB: db, PHOTOS: bucket }, context) {
     const plays = await readPlays(db, id);
     const before = plays.find(play => play.id === playInUrl);
     if (!before) return send(404, { error: 'Play not found.' });
+    // A friend in a time zone ahead may have logged it on a day that hasn't started here.
+    if (details.date !== before.date) refuseFuture(details, body.timeZone);
     // A page that was opened before notes existed doesn't send them, so keep what's there.
     if (body.note === undefined) details.note = before.note;
     // The same goes for turn times. Someone who takes them off sends an empty list.

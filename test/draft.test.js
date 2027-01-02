@@ -72,6 +72,17 @@ test('a game that was saved with odd scores can still get a new date', () => {
   assert.notEqual(rules.scoreProblem(group(), draft({ ...editing, scoring: { game: 'Azul', lowest: false } })), '');
 });
 
+test('a later date is a mistake, unless the game was saved with it', () => {
+  const problem = some => rules.dateProblem(draft(some), '2026-02-28');
+  assert.equal(problem({ date: '' }), 'Pick the day you played.');
+  assert.equal(problem({ date: '2026-02-28' }), '');
+  assert.equal(problem({ date: '2026-03-01' }), 'Please enter a date no later than today.');
+  const editing = { editing: true, dateBefore: '2026-03-02' };
+  assert.equal(problem({ ...editing, date: '2026-03-02' }), '');
+  assert.equal(problem({ ...editing, date: '2026-02-27' }), '');
+  for (const date of ['2026-03-01', '2026-03-03']) assert.equal(problem({ ...editing, date }), 'Please enter a date no later than today.');
+});
+
 test('knows whether the fewest points win, also while the name is being corrected', () => {
   const golf = group([play('Golf', ['Sam', 'Kim'], ['Sam'])], [{ name: 'golf', lowestWins: true }]);
   assert.equal(rules.draftLowest(golf, draft({ game: 'GOLF' })), true);
