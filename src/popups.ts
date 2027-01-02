@@ -137,7 +137,9 @@ function goBack(id: PopupId) {
   const saving = isSaving(id);
   const own = rules[id];
   if (own?.back?.(saving)) return;
-  const before = own?.before ? own.before(saving) : onTop.includes(id) ? null : path.at(-2);
+  // Something on top of this one may have closed without going back, such as a game that was removed. Then it's still on the path.
+  const at = path.findLastIndex(({ popup }) => popup === id);
+  const before = own?.before ? own.before(saving) : onTop.includes(id) ? null : path[at - 1];
   if (before?.popup !== id) closePopup(id);
   // A play opens on top of Recap. Keep the log's position, date range and focused entry on return.
   if (before?.popup === 'recap' && isOnScreen('recap')) arrive(before);

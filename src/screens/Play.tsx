@@ -4,7 +4,7 @@ import { onSubmit, Problem, TaskButton, widestWord } from '../parts/form.tsx';
 import { Piece } from '../parts/pieces.tsx';
 import { Popup } from '../parts/Popup.tsx';
 import { photosOf } from '../photos.ts';
-import { busy, closePopup, drawNow, focusOn, isOnScreen, nameX, problemIn, release, setProblem, setRules, showScreen } from '../popups.ts';
+import { busy, closeAll, closePopup, drawNow, focusOn, isOnScreen, nameX, problemIn, release, setProblem, setRules, showScreen } from '../popups.ts';
 import { averageTurn, closeFinish, eveningAt, eveningOf, localDate, lowestWins, ordinal, placeOf, playNameFit, same, wonBy } from '../stats.ts';
 import { createStore } from '../store.ts';
 import { toast } from '../toast.ts';
@@ -84,7 +84,7 @@ function ThePlay() {
       <Problem id="play-error" />
       <div id="play-actions" className="actions edits" hidden={writing || asking}>
         {eveningOf(group, play) === eveningAt() && (
-          <button id="play-again" className="button edits" type="button" onClick={() => { closePopup('play'); startLog(play.game, play.players.map(same), true); }}>Play again</button>
+          <button id="play-again" className="button edits" type="button" onClick={() => { closeAll(); startLog(play.game, play.players.map(same), true); }}>Play again</button>
         )}
         <TaskButton id="play-edit" task="play/edit" className="link edits" onClick={() => busy('play/edit', editPlay, error => setProblem('play-error', error.message))}>Change this game</TaskButton>
         <button id="play-remove" className="link edits" type="button" onClick={() => ask(true, 'play-remove-no')}>Remove this game</button>

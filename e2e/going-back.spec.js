@@ -1,4 +1,4 @@
-const { test, expect, GAMES, open, popup } = require('./app');
+const { test, expect, GAMES, open, popup, said, tapTile } = require('./app');
 
 const outside = page => page.mouse.click(5, 5);
 
@@ -39,6 +39,44 @@ test('from one pop-up to another, and back again', async ({ page, newGroup }) =>
   await expect(popup(page, 'The Table recap')).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog')).toHaveCount(0);
+});
+
+test('Recap closes the first time after changing, removing or playing a game again from it', { tag: '@both' }, async ({ page, newGroup }) => {
+  // For this page the last one is tomorrow: a friend is in a time zone ahead.
+  const plays = [...GAMES, { ...GAMES[3], game: 'Golf', date: '2025-12-30' }, { ...GAMES[3], game: 'Chess', date: '2025-12-31' }];
+  const group = await newGroup({ plays });
+  await open(page, group);
+  const recap = popup(page, 'The Table recap');
+  const openGame = async game => {
+    await page.getByRole('button', { name: 'Recap', exact: true }).click();
+    await recap.getByRole('button', { name: new RegExp(`^${game}`) }).first().click();
+  };
+  const closesAtOnce = async close => {
+    await expect(page.getByRole('dialog')).toHaveCount(1);
+    await close();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+  };
+
+  await openGame('Chess');
+  await popup(page, 'Chess').getByRole('button', { name: 'Change this game' }).click();
+  for (let step = 0; step < 2; step++) await page.getByRole('button', { name: 'Next', exact: true }).click();
+  await tapTile(popup(page, 'Who won Chess?'), 'Sam');
+  await expect(page.getByLabel('Played on')).toHaveValue('2025-12-31');
+  await page.getByRole('button', { name: 'Save changes' }).click();
+  await popup(page, 'Who are you?').getByRole('button', { name: 'Not now' }).click();
+  await said(page, 'Chess is updated.');
+  expect((await group.read()).plays.at(-1)).toMatchObject({ game: 'Chess', date: '2025-12-31', winners: ['Sam'] });
+  await closesAtOnce(() => recap.getByRole('button', { name: 'Close' }).click());
+
+  await openGame('Pandemic');
+  await popup(page, 'Pandemic').getByRole('button', { name: 'Remove this game' }).click();
+  await popup(page, 'Pandemic').getByRole('button', { name: 'Yes, remove it' }).click();
+  await said(page, 'Pandemic is off the board.');
+  await closesAtOnce(() => page.keyboard.press('Escape'));
+
+  await openGame('Golf');
+  await popup(page, 'Golf').getByRole('button', { name: 'Play again' }).click();
+  await closesAtOnce(() => popup(page, 'Who won Golf?').getByRole('button', { name: 'Close' }).click());
 });
 
 test('asks before leaving something that isn’t saved', async ({ page, newGroup }) => {

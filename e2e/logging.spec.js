@@ -400,6 +400,7 @@ test('playing again in one tap from the toast and from tonight’s games', async
   await save(page);
   await said(page, /^Zoe wins Golf/);
 
+  await page.getByRole('button', { name: 'Recap', exact: true }).click();
   await expect(page.getByRole('button', { name: /^Golf/ })).toHaveCount(3);
   const saved = await group.read();
   const golfs = saved.plays.filter(({ game }) => game === 'Golf');
