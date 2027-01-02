@@ -109,4 +109,4 @@ The list in `src/news.ts` is what players read under What's new.
   { date: '2026-12-28', title: 'Photos of game night', text: 'Add up to six photos to a game, while you log it or later.' },
   ```
 
-- **A new entry brings the dot back.** Editing the words of one doesn't. Don't remove old ones: phones remember how many they've seen, so the next new entry would get no dot.
+- **A new entry brings the dot back.** Editing the words of one doesn't. Don't remove old ones: phones remember how many they've seen, so the next new entry would get no dot. If one no longer holds, give it `gone: true`: that hides it and keeps the count right.

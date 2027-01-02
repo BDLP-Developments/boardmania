@@ -10,9 +10,13 @@ export interface News {
   title: string;
   /** What someone can do now and where, in a sentence or two, without technical words. */
   text: string;
+  /** It no longer holds, so the list leaves it out. It stays in here, because phones remember how many they've seen. */
+  gone?: true;
 }
 
 export const news: News[] = [
+  { date: '2027-01-01', title: 'Your game log is in Recap', text: 'It moved there from your group’s page. Tap Recap and scroll past the awards to find past games, with a month, six months or all time to choose from.' },
+  { date: '2027-01-01', title: 'Small fixes', text: 'Recap closes with one tap again, and today’s game saves right after midnight.' },
   { date: '2027-01-01', title: 'More room at the table', text: 'In Bank mode, each player gets a bank of time to use however they choose throughout the game. Up to eight clocks now fit around the table.' },
   { date: '2027-01-01', title: 'Bank time for a whole game', text: 'Choose Bank mode when you set the table. Start all the clocks together, then tap your own piece to pause or resume. Classic mode still gives you fresh time each turn.' },
   { date: '2026-12-31', title: 'Game Inventory', text: 'See how many times you’ve played each game this year. Tap a game for its all-time total. When you log a game, suggestions come from your group’s collection. For a new game, choose or add an owner as you log it.' },
@@ -30,7 +34,7 @@ export const news: News[] = [
   { date: '2026-12-29', title: 'An icon for your Home Screen', text: 'Add Boardmania to the Home Screen on your iPhone, and it gets its own icon and name.' },
   { date: '2026-12-29', title: 'What’s new', text: 'This list. A dot at the top of your group says when there’s something you haven’t seen.' },
   { date: '2026-12-29', title: 'Clearer picks in Pick a game', text: 'It’s easier to see at a glance which games are picked.' },
-  { date: '2026-12-28', title: 'Your game log is in Recap', text: 'Find past games below the awards, with a month, six months or all time to choose from. Tap a game to see the scores, notes and photos.' },
+  { date: '2026-12-28', title: 'Share the recap as a picture', text: 'Sharing a recap now sends a picture your friends can look at right in the chat.', gone: true },
   { date: '2026-12-28', title: 'Everyone fits on the Winner step', text: 'On a computer, the last question when you log a game fits better, and a soft fade shows when there’s more below.' },
   { date: '2026-12-28', title: 'Long names stay whole', text: 'Long player names no longer break in the middle of a word.' },
   { date: '2026-12-28', title: 'Small fixes on phones', text: 'Save stays in view while you write what happened, and Pick a game notices when a friend renames a game.' },

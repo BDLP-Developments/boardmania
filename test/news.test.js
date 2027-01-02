@@ -24,3 +24,13 @@ test('starts at the whole list on a first visit, or if what was saved makes no s
 test('a phone that saved a version has seen everything up to that one', () => {
   assert.deepEqual(['1.46', '1.50', '1.51'].map(old => seenCount(null, old, 70)), [60, 64, 65]);
 });
+
+test('whoever had read everything before the game log moved into Recap hears about it', () => {
+  const unseen = news.slice(0, news.length - seenCount('75', '1.51')); // There were 75 by then.
+  assert.ok(unseen.some(({ title }) => title === 'Your game log is in Recap'));
+});
+
+test('an entry that no longer holds keeps its place, so the count of who saw what stays right', () => {
+  assert.equal(news.at(-seenCount(null, '1.46')).title, 'What’s new'); // The newest in version 1.46.
+  assert.deepEqual(news.filter(({ gone }) => gone).map(({ title }) => title), ['Share the recap as a picture']);
+});
