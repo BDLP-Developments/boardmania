@@ -5,6 +5,7 @@ import { App } from './App.tsx';
 import { Mishap } from './parts/Mishap.tsx';
 import { catchUp, checkDay, route } from './group.ts';
 import './keyboard.ts';
+import './press.ts';
 import { announceSeason } from './screens/Seasons.tsx';
 import { followVotes } from './screens/Vote.tsx';
 

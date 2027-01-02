@@ -16,6 +16,7 @@
   --gold: #ffc61a; --race-cup: #fff;
   --die-face: #fff; --die-side: #c9b8f5; --die-tinted: #e6dcff;
   --toast-bg: #2b1740; --backdrop: #2b1740b3; --scrim-light: #ffffff2e; --dot: #ea3546;
+  --press: var(--press-paper); --press-paper: #ffe58a; --press-table: #fff1b8;
   --photo-bg: #160a23; --photo-btn: #160a23b3;
   --glass: #d8c9fb; --timer-glass: #b7a0f0; --sand: #ffc61a; --cap: #5a2bd6; --cap-side: #3a1b91;
   --chevron: url("/chevron.svg"); --calendar: url("/calendar.svg");
@@ -45,12 +46,13 @@
   --select-table: #291a3d; --title-pill: #432f61; --logo-ring: #432f61;
   --error: #ff9aaa; --race-cup: #ffc61a;
   --toast-bg: #0f0818; --backdrop: #0a0412cc;
+  --press-paper: var(--violet-dark); --press-table: var(--violet-dark);
   --glass: #5a4380; --timer-glass: #6d5398; --cap: #a98bff; --cap-side: #7a56e0;
   --chevron: url("/chevron-dark.svg"); --calendar: url("/calendar-dark.svg");
 }
 :where([data-theme='dark']) .c7 { --p: #7a6d96; --s: #51466b; }
 
-* { box-sizing: border-box; min-width: 0; touch-action: manipulation; } /* Quick taps don't zoom the page. */
+* { box-sizing: border-box; min-width: 0; touch-action: manipulation; -webkit-tap-highlight-color: transparent; } /* Quick taps don't zoom the page, and Safari's grey box doesn't flash over what they open. */
 [hidden] { display: none !important; }
 /* With a link that can only look, everything that changes something is gone. */
 .watching-only .edits, body:not(.watching-only) .watching { display: none !important; }
@@ -64,6 +66,22 @@ h1 { font-size: clamp(38px, 10vw, 56px); }
 h2 { font-size: 26px; }
 button, input, select, textarea { font: inherit; color: inherit; }
 button, select, label:has(input[type=radio], input[type=checkbox]) { cursor: pointer; }
+/* While a finger is on something, its background changes to `--press`. It doesn't move and its corners stay nearly square, or a tap on its
+   edge would miss. Buttons, the group menu, the stars and the button in a message have their own look. */
+:where(button, a, select, input[type=date], label:has(input[type=radio], input[type=checkbox])):where(:root:not(.scrolling) :active:not(:disabled, [aria-disabled='true'], .button, .more .link, .my-stars button, .toast-action, .token)) {
+  border-radius: 4px; background-color: var(--press) !important; box-shadow: 0 0 0 4px var(--press);
+}
+:root:not(.scrolling) :is([data-mode='set'], [data-mode='play']) .token:active .disc { background: var(--press); }
+/* The color for each kind is never the one it already has, and goes with its words: yellow under dark ones, deep violet under light ones.
+   Later ones win. */
+:where(.home, .race-side) { --press: var(--press-table); }
+:where(.log, .photo) { --press: var(--violet-dark); }
+:where(.tile, .chips button, .waiting button, .log input) { --press: var(--press-paper); }
+:where(.chips [aria-pressed='true'], .game-chips [aria-pressed='true'], .tile:has(:checked), .ahead) { --press: var(--highlight-dark); }
+:where(#picker-chips button) { --press: var(--press-paper); }
+:where(.log-period [aria-pressed='true'], .timer-modes [aria-pressed='true'], .kinds label:has(:checked), .vote-banner) { --press: var(--violet-dark); }
+:where(.turn.up, .tabletop:has(.up)) { --press: var(--danger-dark); }
+:where(.bank-seat, .token) { --press: var(--die-side); }
 :focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
 .defs { position: absolute; }
 
@@ -78,7 +96,7 @@ textarea { display: block; padding: 12px 16px; resize: vertical; }
 input::placeholder, textarea::placeholder { color: var(--placeholder); font-weight: 600; opacity: 1; }
 label { display: block; font-weight: 800; }
 .button { display: inline-flex; align-items: center; justify-content: center; min-height: 52px; padding: 0 24px; border: 0; border-radius: 16px; background: var(--violet); box-shadow: 0 5px 0 var(--violet-dark); color: #fff; font: 400 20px/1.1 var(--title); letter-spacing: .3px; text-decoration: none; white-space: nowrap; transition: transform .08s, box-shadow .08s; }
-.button:active { transform: translateY(4px); box-shadow: 0 1px 0 var(--violet-dark); }
+.button:active:where(:root:not(.scrolling) :not(:disabled)) { transform: translateY(4px); box-shadow: 0 1px 0 var(--violet-dark); }
 .button:disabled { opacity: .6; cursor: progress; }
 .button.big { width: 100%; min-height: 60px; font-size: 23px; }
 .button.quiet { min-height: 44px; padding: 0 16px; border-radius: 13px; background: var(--paper); box-shadow: 0 4px 0 var(--table-dark); color: var(--ink); font-size: 17px; }
@@ -141,7 +159,7 @@ label { display: block; font-weight: 800; }
 .more svg { width: 23px; height: 23px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 @media (hover: hover) { .more .link:hover { background: white; color: var(--violet); } }
 .more .link:focus-visible { background: white; color: var(--violet); }
-.more .link:active { background: var(--highlight); color: var(--dark); transform: translateY(2px); }
+.more .link:active:where(:root:not(.scrolling) :not(:disabled)) { background: var(--highlight); color: var(--dark); transform: translateY(2px); }
 @media (max-width: 360px) {
   .more { margin-inline: -7px; }
   .more .link { padding-inline: 2px; }
@@ -393,10 +411,10 @@ dialog::backdrop { background: var(--backdrop); }
 .kinds { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 16px 0 12px; padding: 5px; border-radius: 16px; background: var(--pale); }
 /* The real button lies over the whole choice, out of sight, so a tap lands on the button itself. Safari can lose quick taps on the words around it. */
 .kinds input, .tile input, .piece-choice input { position: absolute; z-index: 1; inset: 0; width: 100%; min-height: 0; height: 100%; margin: 0; padding: 0; opacity: 0; cursor: inherit; }
-.kinds label { position: relative; }
+.kinds label { position: relative; border-radius: 12px; box-shadow: none; }
 .card .kinds label { margin: 0; }
 .kinds span { display: grid; place-items: center; min-height: 44px; border-radius: 12px; }
-.kinds :checked + span { background: var(--violet); color: #fff; }
+.kinds label:has(:checked) { background: var(--violet); color: #fff; }
 .kinds :focus-visible + span { outline: 3px solid var(--ink); outline-offset: 2px; }
 .player-head { display: flex; align-items: center; gap: 16px; padding-right: 46px; }
 .card .player-head h2 { padding-right: 0; }
@@ -775,7 +793,7 @@ dialog::backdrop { background: var(--backdrop); }
 .star.filled { fill: var(--gold); stroke: var(--dark); }
 .my-stars { display: flex; gap: 6px; margin-top: 8px; }
 .my-stars button { width: 48px; height: 48px; padding: 5px; border: 0; border-radius: 12px; background: none; }
-.my-stars button:active { transform: scale(.88); }
+.my-stars button:active:where(:root:not(.scrolling) :not(:disabled)) { transform: scale(.88); }
 .my-stars button:disabled { opacity: .6; cursor: progress; }
 .stars-as { margin-top: 6px; color: var(--soft); font-size: 15px; overflow-wrap: anywhere; }
 .log-times { margin: 18px 0; }
@@ -820,7 +838,7 @@ dialog::backdrop { background: var(--backdrop); }
 #round-table .toast { left: calc(50% - 29px); top: 10px; flex-wrap: nowrap; gap: 10px; max-width: calc(100% - 86px); min-height: 48px; max-height: 52px; padding: 2px 10px 2px 14px; border-radius: 14px; font-size: 15px; line-height: 1.1; }
 #round-table .toast span { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
 #round-table .toast-action { min-height: 40px; padding: 6px 11px; font-size: 15px; }
-.toast-action:active { transform: translateY(1px); }
+.toast-action:active:where(:root:not(.scrolling) *) { transform: translateY(1px); }
 .toast-action:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
 @media (max-width: 639px) {
   dialog .toast { max-width: calc(100% - 156px); } /* Clear of the X. */
